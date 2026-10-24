@@ -8,8 +8,25 @@ import { useDataMode, useNovoRh } from "../../../novo-rh.module.tsx";
 import { ProfilePanel } from "./ProfilePanel.tsx";
 import { FeaturesPage } from "./FeaturesPage.tsx";
 import { SettingsView } from "./SettingsView.tsx";
+import { SchedulesPanel } from "../time/SchedulesPanel.tsx";
+import { HolidaysPanel } from "../time/HolidaysPanel.tsx";
+import { VacationPanel } from "../time/VacationPanel.tsx";
+import { FlowsPanel, TypesPanel } from "../absences/ConfigPanels.tsx";
 
-type Section = TopicKey | "catalogs" | "company" | "advanced";
+/**
+ * Calendários e ausências: só aqui, nas Configurações (decisão do utilizador,
+ * 2026-10-24) — saíram dos menus de Assiduidade e Ausências.
+ */
+const CALENDARS = [
+  { key: "schedules", label: "cfg.cal.schedules", Panel: SchedulesPanel },
+  { key: "holidays", label: "cfg.cal.holidays", Panel: HolidaysPanel },
+  { key: "vacation", label: "cfg.cal.vacation", Panel: VacationPanel },
+  { key: "absenceTypes", label: "cfg.cal.absenceTypes", Panel: TypesPanel },
+  { key: "flows", label: "cfg.cal.flows", Panel: FlowsPanel },
+] as const satisfies readonly { key: string; label: MessageKey; Panel: () => React.JSX.Element }[];
+type CalendarKey = (typeof CALENDARS)[number]["key"];
+
+type Section = TopicKey | CalendarKey | "catalogs" | "company" | "advanced";
 
 /** Catálogos do Novo RH: geridos nas áreas respetivas. */
 const CATALOGS: { key: MessageKey; hint: MessageKey; to: string }[] = [
@@ -37,7 +54,9 @@ export function SettingsHubView() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const raw = params.get("tema") as Section | null;
-  const section: Section = raw && (TOPICS.some((x) => x.key === raw) || ["catalogs", "company", "advanced"].includes(raw)) ? raw : "features";
+  const section: Section =
+    raw && (TOPICS.some((x) => x.key === raw) || CALENDARS.some((c) => c.key === raw) || ["catalogs", "company", "advanced"].includes(raw)) ? raw : "features";
+  const calendar = CALENDARS.find((c) => c.key === section);
   const go = (s: Section) => setParams({ tema: s }, { replace: true });
   const item = (s: Section, label: string) => (
     <li key={s}>
@@ -61,6 +80,10 @@ export function SettingsHubView() {
           <ul>{TOPICS.map((x) => item(x.key, t(`cfg.topic.${x.key}` as MessageKey)))}</ul>
         </div>
         <div>
+          <p className="px-3 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400">{t("cfg.group.calendars")}</p>
+          <ul>{CALENDARS.map((c) => item(c.key, t(c.label)))}</ul>
+        </div>
+        <div>
           <p className="px-3 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400">{t("cfg.group.other")}</p>
           <ul>
             {item("catalogs", t("cfg.catalogs"))}
@@ -73,6 +96,7 @@ export function SettingsHubView() {
       <div className="min-w-0">
         {section === "features" && <FeaturesPage />}
         {section !== "features" && TOPICS.some((x) => x.key === section) && <TopicPage topic={TOPICS.find((x) => x.key === section)!} onAdvanced={() => go("advanced")} />}
+        {calendar && <calendar.Panel />}
         {section === "catalogs" && <LinkCards title={t("cfg.catalogs")} intro={t("cfg.catalogs.intro")} items={CATALOGS} />}
         {section === "company" && <CompanyPage />}
         {section === "advanced" && <SettingsView />}
