@@ -1,113 +1,63 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useBankStatementsModule } from "../../bank-statements.module.tsx";
 import { useBankAccountsModule } from "../../../bank-accounts/bank-accounts.module.tsx";
-import type { AccountMonthStatDTO } from "../../domain/entities/bank-statement.ts";
+import { shiftMonth, summarizeYear } from "../../domain/services/account-year.ts";
+import { lastKnownBalance, monthStatementBalances, statementsOfMonth } from "../../domain/services/statement-overview.ts";
+import type { BankStatementSummaryDTO } from "../../domain/entities/bank-statement.ts";
+import { useToast, ToastContainer } from "../../../../components/Toast.tsx";
+import { maskIban } from "../../domain/services/statement-account.ts";
 import { PageFooter } from "../../../../components/PageFooter.tsx";
+import {
+  AppIcon,
+  Button,
+  Dialog,
+  IconChevronLeft,
+  IconChevronRight,
+  IconLayers,
+  IconMenu,
+  IconRepeat,
+  NUMERIC,
+  PAGE_BG,
+  PAGE_TITLE,
+  SegmentedControl,
+  SURFACE,
+} from "../../../../components/ui/index.ts";
 import { ImportModal } from "./ImportModal.tsx";
+import { MonthSummary, MonthsBoard, MonthsTable, YearMetricsStrip } from "./AccountYearViews.tsx";
+import { eur } from "./money.ts";
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+type Layout = "table" | "board";
+const LAYOUT_STORAGE_KEY = "mezza.bank-account.months-layout";
 
-const MONTH_NAMES = [
-  "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-  "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
-];
-
-function pctColor(pct: number): string {
-  if (pct >= 80) return "text-emerald-600";
-  if (pct >= 50) return "text-amber-600";
-  return "text-red-600";
-}
-
-function pctBarColor(pct: number): string {
-  if (pct >= 80) return "bg-emerald-400";
-  if (pct >= 50) return "bg-amber-400";
-  return "bg-red-400";
-}
-
-function fromCents(cents: number): string {
-  return (cents / 100).toLocaleString("pt-PT", { style: "currency", currency: "EUR" });
-}
-
-// ── MonthCard ─────────────────────────────────────────────────────────────────
-
-function MonthCard({
-  stat,
-  monthIndex,
-  onClick,
-}: {
-  stat: AccountMonthStatDTO | null;
-  monthIndex: number; // 0-based
-  onClick: () => void;
-}) {
-  const name = MONTH_NAMES[monthIndex];
-
-  if (!stat) {
-    return (
-      <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50 p-4 flex flex-col gap-2 opacity-50">
-        <p className="text-sm font-semibold text-stone-400">{name}</p>
-        <p className="text-xs text-stone-300">Sem dados</p>
-      </div>
-    );
+/** Tabela por defeito; a escolha fica no browser (mesmo padrão das colunas dos fornecedores). */
+function loadLayout(): Layout {
+  try {
+    return localStorage.getItem(LAYOUT_STORAGE_KEY) === "board" ? "board" : "table";
+  } catch {
+    return "table";
   }
-
-  const sales = Math.round(stat.salesReconciledPercent);
-  const expenses = Math.round(stat.expensesReconciledPercent);
-  const balance = stat.balanceCents;
-
-  return (
-    <button
-      onClick={onClick}
-      className="rounded-xl border border-[#F5C992]/40 bg-white p-4 flex flex-col gap-3 text-left hover:border-[#ED5C32]/40 hover:shadow-sm transition-all"
-    >
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-stone-800">{name}</p>
-        <span className="text-xs text-stone-400">{stat.totalMovements} mov.</span>
-      </div>
-
-      <div className="space-y-1.5">
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] text-stone-400">Vendas conciliadas</span>
-            <span className={`text-[10px] font-semibold ${pctColor(sales)}`}>{sales}%</span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-stone-100">
-            <div
-              className={`h-1.5 rounded-full ${pctBarColor(sales)}`}
-              style={{ width: `${sales}%` }}
-            />
-          </div>
-        </div>
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] text-stone-400">Despesas conciliadas</span>
-            <span className={`text-[10px] font-semibold ${pctColor(expenses)}`}>{expenses}%</span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-stone-100">
-            <div
-              className={`h-1.5 rounded-full ${pctBarColor(expenses)}`}
-              style={{ width: `${expenses}%` }}
-            />
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between">
-        <p className="text-[10px] text-stone-400">
-          {stat.reconciledMovements}/{stat.totalMovements} conciliados
-        </p>
-        <p className={`text-xs font-semibold ${balance < 0 ? "text-red-600" : "text-emerald-600"}`}>
-          {balance >= 0 ? "+" : ""}
-          {fromCents(balance)}
-        </p>
-      </div>
-    </button>
-  );
 }
 
-// ── Main View ─────────────────────────────────────────────────────────────────
+function saveLayout(layout: Layout) {
+  try {
+    localStorage.setItem(LAYOUT_STORAGE_KEY, layout);
+  } catch {
+    // localStorage indisponível (ex: modo privado) — a preferência simplesmente não persiste.
+  }
+}
 
+/** «12345678903» → «•••• 8903» (o número completo não aparece no cabeçalho). */
+function maskAccountNumber(n: string): string {
+  return n.length > 4 ? `•••• ${n.slice(-4)}` : n;
+}
+
+/**
+ * Vista da conta (task «Bancos V3»): cabeçalho único, uma faixa de indicadores, os 12 meses em Tabela
+ * (predefinida) ou Quadro, e o resumo de um mês (com ou sem extrato) no mesmo contentor. Os saldos
+ * continuam nos dados — na página só o último saldo conhecido, datado, no cabeçalho.
+ */
 export function BankAccountCalendarView() {
   const { api } = useBankStatementsModule();
   const bankAccountsApi = useBankAccountsModule().api;
@@ -115,9 +65,21 @@ export function BankAccountCalendarView() {
   const navigate = useNavigate();
   const qc = useQueryClient();
 
-  const currentYear = new Date().getFullYear();
+  const today = new Date();
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth() + 1;
   const [year, setYear] = useState(currentYear);
+  const [layout, setLayoutState] = useState<Layout>(loadLayout);
+  /** `null` = visão anual; um número = resumo desse mês. */
+  const [openMonth, setOpenMonth] = useState<number | null>(null);
   const [showImport, setShowImport] = useState(false);
+  const [deleting, setDeleting] = useState<BankStatementSummaryDTO[] | null>(null);
+  const { toasts, show: showToast } = useToast();
+
+  const setLayout = (l: Layout) => {
+    setLayoutState(l);
+    saveLayout(l);
+  };
 
   const { data: accountDetail } = useQuery({
     queryKey: ["bank-accounts:account", accountId],
@@ -131,10 +93,44 @@ export function BankAccountCalendarView() {
     enabled: !!bankId,
   });
 
-  const { data: calendar, isLoading } = useQuery({
+  const { data: calendar, isLoading, isError } = useQuery({
     queryKey: ["bank-calendar", accountId, year],
     queryFn: () => api.getAccountCalendar(accountId!, year),
     enabled: !!accountId,
+  });
+
+  // Mesma chave da página Bancos (partilha a cache).
+  const { data: allStatements = [] } = useQuery({
+    queryKey: ["bank-statements", "overview"],
+    queryFn: () => api.listStatements(),
+  });
+
+  // Eliminar um extrato para o voltar a importar: os movimentos dele saem e as faturas ligadas voltam ao estado certo.
+  // Um ou vários («Eliminar todos»), um a um; se algum falhar, os outros seguem e o aviso diz quantos saíram.
+  const deleteMut = useMutation({
+    mutationFn: async (list: BankStatementSummaryDTO[]) => {
+      let ok = 0;
+      const failed: string[] = [];
+      for (const s of list) {
+        try {
+          await api.deleteStatement(s.id);
+          ok += 1;
+        } catch (e) {
+          failed.push(e instanceof Error ? e.message : "erro");
+        }
+      }
+      return { ok, failed };
+    },
+    onSuccess: ({ ok, failed }) => {
+      void qc.invalidateQueries({ queryKey: ["bank-calendar", accountId] });
+      void qc.invalidateQueries({ queryKey: ["bank-statements"] });
+      void qc.invalidateQueries({ queryKey: ["bank-month", accountId] });
+      void qc.invalidateQueries({ queryKey: ["bank-month-suggestions", accountId] });
+      setDeleting(null);
+      if (failed.length === 0) showToast(ok === 1 ? "Extrato eliminado — já o podes importar outra vez." : `${ok} extratos eliminados — já podes importar o mês outra vez.`);
+      else showToast(`${ok} eliminado${ok === 1 ? "" : "s"}, ${failed.length} não: ${failed[0]}`, "error");
+    },
+    onError: (e: Error) => showToast(`Não foi possível eliminar: ${e.message}`, "error"),
   });
 
   const importMut = useMutation({
@@ -154,116 +150,138 @@ export function BankAccountCalendarView() {
     onError: (e: Error) => alert(`Erro ao importar: ${e.message}`),
   });
 
-  // Build a map month→stat for quick lookup
-  const statByMonth = new Map<number, AccountMonthStatDTO>();
-  for (const s of calendar ?? []) {
-    statByMonth.set(s.month, s);
-  }
+  // Um único agregado para a faixa, a Tabela, o Quadro e o resumo do mês.
+  const months = calendar ?? [];
+  const statByMonth = new Map(months.map((s) => [s.month, s]));
+  const summary = summarizeYear(months);
+  // Saldos sempre do próprio extrato (e só se bate certo) — nunca reconstruídos pelos movimentos.
+  const lastBalance = accountId ? lastKnownBalance(allStatements, accountId) : null;
 
-  // Months to show: 1-12 for past years, 1-currentMonth for current year
-  const visibleMonths =
-    year < currentYear
-      ? Array.from({ length: 12 }, (_, i) => i + 1)
-      : Array.from({ length: new Date().getMonth() + 1 }, (_, i) => i + 1);
+  const accountLabel = accountDetail?.nickname ?? accountDetail?.iban ?? accountDetail?.accountNumber ?? "Conta";
+  const contextIdentifier = accountDetail?.iban ?? accountDetail?.accountNumber ?? undefined;
+  const identifier = accountDetail?.iban
+    ? `IBAN ${maskIban(accountDetail.iban)}`
+    : accountDetail?.accountNumber
+      ? `Conta ${maskAccountNumber(accountDetail.accountNumber)}`
+      : null;
+  const monthUrl = (y: number, m: number) => `/financial/bank-statements/banks/${bankId}/accounts/${accountId}/${y}/${m}`;
 
-  const accountLabel =
-    accountDetail?.nickname ??
-    accountDetail?.iban ??
-    accountDetail?.accountNumber ??
-    "Conta";
+  // Navegação mês a mês no resumo (passa de ano; não vai além do mês corrente).
+  const isAfterNow = (y: number, m: number) => y * 12 + m > currentYear * 12 + currentMonth;
+  const goMonth = (delta: number) => {
+    if (openMonth === null) return;
+    const n = shiftMonth(year, openMonth, delta);
+    setYear(n.year);
+    setOpenMonth(n.month);
+  };
 
-  const contextIdentifier =
-    accountDetail?.iban ?? accountDetail?.accountNumber ?? undefined;
+  const crumbs: [string, (() => void) | null][] = [
+    ["Financeiro", null],
+    ["Bancos", () => navigate("/financial/bank-statements")],
+    [bankDetail?.name ?? "…", () => navigate(`/financial/bank-statements/banks/${bankId}`)],
+    [accountLabel, null],
+  ];
 
   return (
-    <div className="min-h-screen bg-[#FAF6F3]">
-      {/* Header */}
-      <div className="border-b border-[#F5C992]/40 bg-white px-6 py-4">
-        <div className="flex items-center justify-between">
-          <div>
-            {/* Breadcrumb */}
-            <nav className="flex items-center gap-1.5 text-xs text-stone-400 mb-1">
-              <button
-                onClick={() => navigate("/financial/bank-statements")}
-                className="hover:text-stone-600"
-              >
-                Bancos
-              </button>
-              <span>/</span>
-              <button
-                onClick={() => navigate(`/financial/bank-statements/banks/${bankId}`)}
-                className="hover:text-stone-600"
-              >
-                {bankDetail?.name ?? "…"}
-              </button>
-              <span>/</span>
-              <span className="text-stone-600 font-medium">{accountLabel}</span>
+    <div className={`flex min-h-full flex-col ${PAGE_BG}`}>
+      <div className="min-w-0 space-y-5 px-4 py-6 sm:px-8">
+        {/* Cabeçalho (igual em todas as vistas) */}
+        <header className="flex flex-wrap items-start justify-between gap-4 motion-safe:animate-motion-fade-up">
+          <div className="min-w-0">
+            <nav aria-label="Localização" className="mb-3 flex flex-wrap items-center gap-2 text-[13px] text-ink-secondary">
+              {crumbs.map(([label, go], i) => (
+                <Fragment key={i}>
+                  {i > 0 && <IconChevronRight size={12} className="text-ink-muted" />}
+                  {go ? (
+                    <button type="button" onClick={go} className="hover:text-navy-900">{label}</button>
+                  ) : (
+                    <span className={i === crumbs.length - 1 ? "text-navy-900" : ""}>{label}</span>
+                  )}
+                </Fragment>
+              ))}
             </nav>
-            <h1 className="text-xl font-bold text-stone-900">{accountLabel}</h1>
-            {contextIdentifier && (
-              <p className="text-xs text-stone-400 font-mono mt-0.5">{contextIdentifier}</p>
+            <h1 className={PAGE_TITLE}>{accountLabel}</h1>
+            <p className="mt-1.5 text-[15px] text-ink-secondary">{[bankDetail?.name, identifier, "EUR"].filter(Boolean).join("  ·  ")}</p>
+            {lastBalance && (
+              <p className={`mt-1 text-[13px] text-ink-muted ${NUMERIC}`}>
+                Último saldo conhecido: <span className="font-medium text-navy-900">{eur(lastBalance.cents)}</span> · em {lastBalance.date.split("-").reverse().join("/")}
+              </p>
             )}
           </div>
-
-          <div className="flex items-center gap-3">
-            {/* Year picker */}
-            <div className="flex items-center gap-1">
-              <button
-                onClick={() => setYear((y) => y - 1)}
-                disabled={year <= 2020}
-                className="rounded-md p-1 text-stone-400 hover:bg-stone-100 disabled:opacity-30"
-              >
-                <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M12.79 5.23a.75.75 0 01-.02 1.06L8.832 10l3.938 3.71a.75.75 0 11-1.04 1.08l-4.5-4.25a.75.75 0 010-1.08l4.5-4.25a.75.75 0 011.06.02z" clipRule="evenodd" />
-                </svg>
-              </button>
-              <span className="text-sm font-semibold text-stone-700 w-12 text-center">{year}</span>
-              <button
-                onClick={() => setYear((y) => y + 1)}
-                disabled={year >= currentYear}
-                className="rounded-md p-1 text-stone-400 hover:bg-stone-100 disabled:opacity-30"
-              >
-                <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                  <path fillRule="evenodd" d="M7.21 14.77a.75.75 0 01.02-1.06L11.168 10 7.23 6.29a.75.75 0 111.04-1.08l4.5 4.25a.75.75 0 010 1.08l-4.5 4.25a.75.75 0 01-1.06-.02z" clipRule="evenodd" />
-                </svg>
-              </button>
-            </div>
-
-            <button
-              onClick={() => setShowImport(true)}
-              className="flex items-center gap-2 rounded-md bg-gradient-to-r from-[#ED5C32] to-[#EF8935] px-4 py-2 text-sm font-medium text-white hover:opacity-90"
-            >
-              <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                <path d="M10.75 4.75a.75.75 0 00-1.5 0v4.5h-4.5a.75.75 0 000 1.5h4.5v4.5a.75.75 0 001.5 0v-4.5h4.5a.75.75 0 000-1.5h-4.5v-4.5z" />
-              </svg>
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+            <Button icon={<IconRepeat size={16} />} onClick={() => navigate(`/financial/bank-statements/banks/${bankId}/recurring`)}>
+              Movimentos recorrentes
+            </Button>
+            <Button variant="primary" icon={<AppIcon name="upload" size={16} />} onClick={() => setShowImport(true)}>
               Importar extrato
-            </button>
+            </Button>
           </div>
-        </div>
-      </div>
+        </header>
 
-      {/* Month grid */}
-      <div className="p-6">
-        {isLoading ? (
-          <div className="flex items-center justify-center py-20 text-stone-400 text-sm">
-            A carregar calendário…
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-            {visibleMonths.map((month) => (
-              <MonthCard
-                key={month}
-                monthIndex={month - 1}
-                stat={statByMonth.get(month) ?? null}
-                onClick={() =>
-                  navigate(
-                    `/financial/bank-statements/banks/${bankId}/accounts/${accountId}/${year}/${month}`,
-                  )
-                }
-              />
-            ))}
-          </div>
-        )}
+        {/* Faixa única de indicadores */}
+        <YearMetricsStrip summary={summary} year={year} />
+
+        {/* Resumo mensal: Tabela | Quadro | um mês */}
+        <section className={`${SURFACE} p-5 sm:p-6`}>
+          {openMonth === null && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-navy-900">Resumo mensal</h2>
+                <p className="text-[13px] text-ink-secondary">Movimentos, fluxo bancário e conciliação de cada mês.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <SegmentedControl
+                  label="Vista dos meses"
+                  size="sm"
+                  value={layout}
+                  onChange={setLayout}
+                  items={[
+                    { key: "table", label: <span className="inline-flex items-center gap-1.5"><IconMenu size={14} /> Tabela</span> },
+                    { key: "board", label: <span className="inline-flex items-center gap-1.5"><IconLayers size={14} /> Quadro</span> },
+                  ]}
+                />
+                <div className="flex items-center gap-1 rounded-xl border border-line px-1 py-0.5">
+                  <button type="button" onClick={() => setYear((y) => y - 1)} disabled={year <= 2020} aria-label="Ano anterior" className="rounded-lg p-1.5 text-ink-secondary hover:bg-surface-soft disabled:opacity-30">
+                    <IconChevronLeft size={16} />
+                  </button>
+                  <span className={`min-w-[3.5rem] text-center text-sm font-semibold text-navy-900 ${NUMERIC}`}>{year}</span>
+                  <button type="button" onClick={() => setYear((y) => y + 1)} disabled={year >= currentYear} aria-label="Ano seguinte" className="rounded-lg p-1.5 text-ink-secondary hover:bg-surface-soft disabled:opacity-30">
+                    <IconChevronRight size={16} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {isLoading ? (
+            <p className="py-16 text-center text-sm text-ink-secondary">A carregar…</p>
+          ) : isError ? (
+            <p className="py-16 text-center text-sm text-red-600">Não foi possível carregar os meses desta conta.</p>
+          ) : openMonth !== null ? (
+            <MonthSummary
+              stat={statByMonth.get(openMonth)}
+              year={year}
+              month={openMonth}
+              canPrev={year * 12 + openMonth > 2020 * 12 + 1}
+              canNext={(() => {
+                const next = shiftMonth(year, openMonth, 1);
+                return !isAfterNow(next.year, next.month);
+              })()}
+              onPrev={() => goMonth(-1)}
+              onNext={() => goMonth(1)}
+              onBack={() => setOpenMonth(null)}
+              onOpenMovements={() => navigate(monthUrl(year, openMonth))}
+              onImport={() => setShowImport(true)}
+              statements={accountId ? statementsOfMonth(allStatements, accountId, year, openMonth) : []}
+              balances={accountId ? monthStatementBalances(allStatements, accountId, year, openMonth) : { openingCents: null, closingCents: null }}
+              onDeleteStatement={setDeleting}
+            />
+          ) : layout === "table" ? (
+            <MonthsTable months={statByMonth} summary={summary} onOpen={setOpenMonth} onImport={() => setShowImport(true)} />
+          ) : (
+            <MonthsBoard months={statByMonth} onOpen={setOpenMonth} onImport={() => setShowImport(true)} />
+          )}
+        </section>
       </div>
 
       <ImportModal
@@ -275,6 +293,34 @@ export function BankAccountCalendarView() {
         contextAccountIdentifier={contextIdentifier}
         bankAccountId={accountId}
       />
+
+      <Dialog
+        open={!!deleting}
+        title={deleting && deleting.length > 1 ? `Eliminar os ${deleting.length} extratos deste mês?` : "Eliminar este extrato?"}
+        description={
+          deleting && (
+            <>
+              Saem {deleting.reduce((s, x) => s + x.importedMovementsCount, 0)} movimentos importados, com as classificações e
+              conciliações deles. As faturas que esses movimentos pagavam voltam a ficar por conciliar. Depois podes importar outra vez.
+              {deleting.some((s) => s.periodStart.slice(0, 7) !== s.periodEnd.slice(0, 7)) && (
+                <span className="mt-2 block font-medium text-amber-700">
+                  Atenção: há extratos que também cobrem outros meses — os movimentos desses meses saem também.
+                </span>
+              )}
+            </>
+          )
+        }
+        onClose={() => !deleteMut.isPending && setDeleting(null)}
+        actions={
+          <>
+            <Button onClick={() => setDeleting(null)} disabled={deleteMut.isPending}>Cancelar</Button>
+            <Button variant="danger" loading={deleteMut.isPending} onClick={() => deleting && deleteMut.mutate(deleting)}>
+              {deleting && deleting.length > 1 ? `Eliminar ${deleting.length} extratos` : "Eliminar extrato"}
+            </Button>
+          </>
+        }
+      />
+      <ToastContainer toasts={toasts} />
 
       <PageFooter />
     </div>

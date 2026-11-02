@@ -17,8 +17,11 @@ import type {
   InvoiceLineType,
   InvoiceDocumentType,
   SaveDraftResultDTO,
+  LineReadingMeta,
 } from "../../domain/entities/invoice.ts";
-import { VALIDATION_ISSUE_LABELS, DOCUMENT_TYPE_LABELS } from "../../domain/entities/invoice.ts";
+import { CLASSIFICATION_SOURCE_LABELS } from "../../domain/entities/invoice.ts";
+import { readingForPayload, singleSuggestedCategory, suggestedDetailMode } from "../../domain/services/import-suggestions.ts";
+import { VALIDATION_ISSUE_LABELS, DOCUMENT_TYPE_LABELS, OBLIGATION_KIND_LABELS } from "../../domain/entities/invoice.ts";
 import type { CostCenterGroup, CostCenterCategory } from "../../../financial-base/domain/entities/cost-center.ts";
 import { FINANCIAL_MODE_LABELS } from "../../../financial-base/domain/entities/supplier.ts";
 import {
@@ -32,7 +35,7 @@ import {
 import {
   FINANCIAL_MODE_OF, LINE_DETAIL_MODE_OF, initialStockChoice, stockDecision, stockRoutingInput,
 } from "../../domain/services/stock-decision.ts";
-import { restoreDraftHeader, restoreDraftLines } from "../../domain/services/stored-draft.ts";
+import { classificationOnlyChanges, restoreDraftHeader, restoreDraftLines } from "../../domain/services/stored-draft.ts";
 import { checkNif, sameNif } from "../../domain/services/nif.ts";
 import { CostCenterCascadeSelect } from "./CostCenterCascadeSelect.tsx";
 import { AllocationsEditor } from "./AllocationsEditor.tsx";
@@ -332,7 +335,7 @@ function SupplierPanel({
           />
           {groups.length > 0 && (
             <>
-              <p className="text-[11px] font-medium text-stone-400 pt-1">Centro de custo padrão</p>
+              <p className="text-[11px] font-medium text-stone-400 pt-1">Categoria padrão</p>
               <CostCenterCascadeSelect
                 groups={groups}
                 categories={categories}
@@ -439,6 +442,10 @@ interface DraftLine {
   discountValue: string;
   catId: string;
   locationId: string | null;
+  /** Leitor inteligente (E3): metadados da linha lida e subcategoria sugerida. */
+  reading?: LineReadingMeta;
+  suggestedCatId?: string | null;
+  conflict?: boolean;
 }
 
 function newDraftLine(): DraftLine {
@@ -467,10 +474,16 @@ function draftLineToPayload(l: DraftLine, preview: InvoiceAmounts | null): Creat
     costCenterCategoryId: l.catId || null,
     // Optional (D4): omitted means "organization-wide, no store". Never defaulted.
     locationId: l.locationId,
+    ...(l.reading && { reading: readingForPayload(l.reading, l.suggestedCatId ?? null, l.catId) }),
   };
 }
 
 // Normaliza uma taxa de IVA extraída pela IA para uma das opções standard do select
+/** 409 `requiresConfirmation`: há uma revisão de Stock por aplicar que a alteração descartaria. */
+function isStockRemovalConfirmation(err: unknown): err is ApiError {
+  return err instanceof ApiError && err.status === 409 && !!(err.data as { requiresConfirmation?: boolean } | null)?.requiresConfirmation;
+}
+
 function normalizeVatRate(rate: number | null): string {
   if (rate == null) return "";
   const std = [0, 6, 13, 23];
@@ -673,7 +686,7 @@ function EditableLinesSection({ lines, categories, preview, onChange }: Editable
                 {/* Subcategoria CC */}
                 {activeCategories.length > 0 && (
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-stone-500">Subcategoria CC</label>
+                    <label className="mb-1 block text-xs font-medium text-stone-500">Subcategoria</label>
                     <select
                       value={l.catId}
                       onChange={(e) => updateLine(l.key, { catId: e.target.value })}
@@ -684,6 +697,15 @@ function EditableLinesSection({ lines, categories, preview, onChange }: Editable
                         <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
                       ))}
                     </select>
+                    {l.conflict && !l.catId && (
+                      <p className="mt-1 text-[11px] text-amber-700">Este artigo já foi classificado de formas diferentes — escolha a subcategoria.</p>
+                    )}
+                    {l.reading?.classificationSource && l.reading.classificationSource !== "none" && l.catId && l.catId === (l.suggestedCatId ?? "") && (
+                      <p className="mt-1 text-[11px] text-stone-500" title={l.reading.classificationEvidence ?? undefined}>
+                        Sugerida: {CLASSIFICATION_SOURCE_LABELS[l.reading.classificationSource]}
+                        {l.reading.classificationEvidence ? ` — ${l.reading.classificationEvidence}` : ""}
+                      </p>
+                    )}
                   </div>
                 )}
                 {/* Loja (D4): opcional — um custo pode ser da organização e de nenhuma loja */}
@@ -878,6 +900,8 @@ interface Props {
    * valores gravados (`storedAmounts`) e das repartições, não da extração.
    */
   reopenDraft?: boolean;
+  /** Documento de pagamento com várias faturas fiscais (ex.: águas + resíduos): qual destas está a ser revista. */
+  paymentGroupPosition?: { index: number; total: number; parts?: { label: string; totalCents: number }[] };
   onClose(): void;
   onConfirmed(invoice: InvoiceDTO): void;
   /** Abrir um documento já existente (conflito de identidade fiscal: original/duplicado parecido). */
@@ -893,7 +917,12 @@ interface ConfirmConflict {
   candidates?: { invoiceId: string | null; seriesNumber: string }[];
 }
 
-export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", existingLineIds = [], reopenDraft = false, onClose, onConfirmed, onOpenExisting }: Props) {
+/** "59,98 €" — para a faixa do documento de pagamento. */
+function fromCentsLabel(cents: number): string {
+  return (cents / 100).toLocaleString("pt-PT", { style: "currency", currency: "EUR" });
+}
+
+export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", existingLineIds = [], reopenDraft = false, paymentGroupPosition, onClose, onConfirmed, onOpenExisting }: Props) {
   const { api } = useInvoicesModule();
   const fbModule = useFinancialBaseModule();
   const qc = useQueryClient();
@@ -937,20 +966,24 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
   const [stockChoice, setStockChoice] = useState<boolean | null>(() => initialStockChoice(inv.stockReviewOverride));
   const [stockReason, setStockReason] = useState(inv.stockReviewOverride === "force_skip" ? inv.stockReviewOverrideReason ?? "" : "");
   const [costCenterGroupId, setCostCenterGroupId] = useState<string | null>(inv.costCenterGroupId ?? null);
-  const [costCenterCategoryId, setCostCenterCategoryId] = useState<string | null>(inv.costCenterCategoryId ?? null);
+  // Sem categoria do fornecedor: todas as linhas com a mesma sugestão → categoria única.
+  const [costCenterCategoryId, setCostCenterCategoryId] = useState<string | null>(inv.costCenterCategoryId ?? (isEdit ? null : singleSuggestedCategory(importResult.extractedLines)));
   const [alreadyPaid, setAlreadyPaid] = useState(false);
   const [paidAt, setPaidAt] = useState(inv.invoiceDate ?? todayStr());
   const [isDirectDebit, setIsDirectDebit] = useState(false);
   const [directDebitDate, setDirectDebitDate] = useState(inv.dueDate ?? "");
-  // Modo financeiro (F2 §2.2): «Única» | «Por artigo» | «Por valores».
+  // Modo financeiro (F2 §2.2): «Por artigo» | «Única» | «Por valores».
   // Em edição vale o modo gravado. Num rascunho reaberto vale o modo gravado
   // quando não é o «Única» por defeito. Numa importação nova, enquanto o
-  // utilizador não escolher (`manualDetailMode`), vem da ficha do fornecedor:
-  // modo preferido; senão "normalmente gera revisão de stock" → «Por artigo»
-  // (sem linhas classificadas o Stock não resolve a revisão); senão «Única».
+  // utilizador não escolher (`manualDetailMode`): com linhas lidas → «Por artigo»
+  // (decisão do utilizador, 2026-10-24: classificação por linha é mais precisa),
+  // salvo preferência explícita «Por valores» do fornecedor; sem linhas → modo
+  // preferido do fornecedor ou «Única».
   const [manualDetailMode, setManualDetailMode] = useState<LineDetailMode | null>(() => {
     if (isEdit) return inv.lineDetailMode ?? (importResult.extractedLines.length > 0 ? "detailed" : "simple");
-    return inv.lineDetailMode && inv.lineDetailMode !== "simple" ? inv.lineDetailMode : null;
+    if (inv.lineDetailMode && inv.lineDetailMode !== "simple") return inv.lineDetailMode;
+    // Leitor inteligente: linhas de subcategorias diferentes abrem em «Por artigo».
+    return reopenDraft ? null : suggestedDetailMode(importResult.extractedLines);
   });
   const linkedSupplier = suppliers.find((s) => s.id === supplierId);
   // NIF escrito vs. NIF da ficha do fornecedor ligado (a IA pode trocar dígitos).
@@ -958,7 +991,8 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
   const fileNif = linkedSupplier?.nif ?? (importResult.supplierMatch?.id === supplierId ? importResult.supplierMatch?.nif ?? null : null);
   const supplierPreferredMode = linkedSupplier?.defaultFinancialMode ? LINE_DETAIL_MODE_OF[linkedSupplier.defaultFinancialMode] : null;
   const detailMode: LineDetailMode =
-    manualDetailMode ?? supplierPreferredMode ?? (linkedSupplier?.defaultStockPolicy === "usually_creates_review" ? "detailed" : "simple");
+    manualDetailMode ??
+    (supplierPreferredMode === "by_values" ? "by_values" : importResult.extractedLines.length > 0 ? "detailed" : supplierPreferredMode ?? "simple");
   // Repartições «Por valores» (mantidas em memória ao trocar de modo — nada se perde).
   const [allocRows, setAllocRows] = useState<DraftAllocation[]>(() => allocationsFromDTO(inv.allocations ?? []));
   // Versão atual: «Guardar rascunho» incrementa-a; confirmar a seguir tem de enviar a nova.
@@ -973,8 +1007,15 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
   // no backend); mostramos um diálogo de confirmação e, se aceite,
   // reenviamos o mesmo pedido com `confirmRemoveStockReview: true`.
   const [stockReviewConfirmMessage, setStockReviewConfirmMessage] = useState<string | null>(null);
+  // F3c: qual pedido repetir depois de aceitar descartar a revisão de Stock.
+  const [stockRemovalRetry, setStockRemovalRetry] = useState<"edit" | "confirm" | "draft">("edit");
 
-  const restoring = reopenDraft && !isEdit;
+  // Rascunho reaberto ou edição de uma fatura lançada: o formulário parte das linhas reais e dos valores
+  // gravados (descontos, categoria, textos do documento) — nunca de uma reconstrução só com qtd./preço/IVA,
+  // que perdia descontos e categorias (FT 61707: −22,27 € e linhas «Sem classificação»).
+  const restoring = reopenDraft || isEdit;
+  // Edição: as linhas tal como estão guardadas, para saber ao gravar se só mudou a classificação.
+  const [storedLines] = useState(() => (isEdit && inv.lines ? restoreDraftLines(inv.lines, inv.storedAmounts) : []));
   const [lines, setLines] = useState<DraftLine[]>(() =>
     restoring && (inv.lines?.length ?? 0) > 0 ? restoreDraftLines(inv.lines!, inv.storedAmounts) :
     importResult.extractedLines.map((l, i) => {
@@ -997,14 +1038,18 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
         vatRate: normalizeVatRate(l.vatRate),
         discountKind: (l.discountPct ?? 0) > 0 ? "pct" : (l.discountAmount ?? 0) > 0 ? "amount" : "pct",
         discountValue: (l.discountPct ?? 0) > 0 ? String(l.discountPct) : (l.discountAmount ?? 0) > 0 ? (l.discountAmount! / 100).toFixed(2) : "",
-        catId: "",
+        catId: l.suggestedCostCenterCategoryId ?? "",
         locationId: null,
+        ...(l.meta && { reading: { ...l.meta, classificationSource: l.classificationSource ?? null, classificationEvidence: l.classificationEvidence ?? null } }),
+        suggestedCatId: l.suggestedCostCenterCategoryId ?? null,
+        ...(l.classificationConflict && { conflict: true }),
       };
     })
   );
 
   // Valores do documento (F1 §1.3) — descontos globais/rodapé, ajustes e quadro de IVA extraídos.
   const extracted = importResult.extractedAmounts;
+  const perLineVatRounding = !isEdit && !reopenDraft && !!importResult.reading?.issues.some((i) => i.code === "vat_rounded_per_line");
   const restoredHeader = restoring ? restoreDraftHeader(inv.storedAmounts) : null;
   const [amountsHeader, setAmountsHeader] = useState<Omit<DraftAmountHeader, "totalStr" | "subtotalStr" | "vatStr" | "roundingCents">>(() => restoredHeader ? {
     globalDiscountKind: restoredHeader.globalDiscountKind,
@@ -1018,10 +1063,11 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
     globalDiscountValue: (extracted?.globalDiscountPct ?? 0) > 0 ? String(extracted!.globalDiscountPct) : (extracted?.globalDiscountAmount ?? 0) > 0 ? (extracted!.globalDiscountAmount! / 100).toFixed(2) : "",
     footerDiscount: (extracted?.footerDiscountAmount ?? 0) > 0 ? (extracted!.footerDiscountAmount! / 100).toFixed(2) : "",
     adjustments: "",
-    roundingReason: "",
+    // Leitor: emitente que arredonda o IVA linha a linha → ajuste de arredondamento já proposto.
+    roundingReason: perLineVatRounding ? "IVA arredondado linha a linha pelo emitente (conforme o QR fiscal)" : "",
     vatSummary: extracted?.vatSummary ?? null,
   }));
-  const [roundingOn, setRoundingOn] = useState(restoredHeader?.roundingOn ?? false);
+  const [roundingOn, setRoundingOn] = useState(restoredHeader?.roundingOn ?? perLineVatRounding);
   // Conflitos devolvidos ao confirmar e as decisões explícitas da pessoa.
   const [conflict, setConflict] = useState<ConfirmConflict | null>(null);
   const [notADuplicate, setNotADuplicate] = useState(false);
@@ -1104,9 +1150,16 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
     onSuccess: (confirmed) => {
       void qc.invalidateQueries({ queryKey: ["invoices"] });
       void qc.invalidateQueries({ queryKey: ["invoice-alerts"] });
+      // O logótipo do fornecedor (se ainda não tiver) é gravado pelo servidor ao confirmar, a partir do PDF.
+      void qc.invalidateQueries({ queryKey: ["suppliers"] });
       onConfirmed(confirmed);
     },
     onError: (err) => {
+      if (isStockRemovalConfirmation(err)) {
+        setStockRemovalRetry("confirm");
+        setStockReviewConfirmMessage(err.message);
+        return;
+      }
       const data = err instanceof ApiError ? (err.data as Partial<ConfirmConflict> | null) : null;
       setConflict(data?.code ? { ...data, code: data.code, message: err.message } : null);
     },
@@ -1130,6 +1183,11 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
     },
     onError: (err) => {
       setDraftResult(null);
+      if (isStockRemovalConfirmation(err)) {
+        setStockRemovalRetry("draft");
+        setStockReviewConfirmMessage(err.message);
+        return;
+      }
       const data = err instanceof ApiError ? (err.data as Partial<ConfirmConflict> | null) : null;
       setConflict(data?.code ? { ...data, code: data.code, message: err.message } : null);
     },
@@ -1173,7 +1231,10 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
         resolvedSupplierId = created.id;
       }
 
-      const replaceLines = detailMode === "detailed" || (detailMode === "by_values" && linesDirty);
+      // «Por artigo» com as mesmas linhas guardadas (só mudou a classificação) → grava-se a classificação
+      // linha a linha, sem apagar: as linhas podem estar em Compras por rever no Stock (FT 61707).
+      const classificationOnly = detailMode === "detailed" ? classificationOnlyChanges(storedLines, activeLines) : null;
+      const replaceLines = (detailMode === "detailed" && classificationOnly === null) || (detailMode === "by_values" && linesDirty);
       await api.setLineDetailMode(inv.id, detailMode === "by_values" ? "detailed" : detailMode, confirmRemove || undefined);
 
       await api.updateInvoice(inv.id, {
@@ -1194,12 +1255,22 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
         confirmRemoveStockReview: confirmRemove || undefined,
       });
 
+      for (const c of classificationOnly ?? []) {
+        if (c.type !== undefined || c.costCenterCategoryId !== undefined) {
+          await api.classifyLine(inv.id, c.lineId, {
+            classify: { ...(c.type !== undefined && { type: c.type }), ...(c.costCenterCategoryId !== undefined && { costCenterCategoryId: c.costCenterCategoryId }) },
+          });
+        }
+        if (c.locationId !== undefined) await api.updateLine(inv.id, c.lineId, { locationId: c.locationId });
+      }
+      // Linhas mudadas numa fatura em Compras por rever: o servidor bloqueia (já movimentada) ou pede
+      // confirmação para descartar a revisão (409 `requiresConfirmation`, tratado em onError).
       if (replaceLines) {
         for (const lineId of existingLineIds) {
-          await api.deleteLine(inv.id, lineId);
+          await api.deleteLine(inv.id, lineId, confirmRemove || undefined);
         }
         for (const l of activeLines) {
-          await api.addLine(inv.id, draftLineToPayload(l, preview));
+          await api.addLine(inv.id, { ...draftLineToPayload(l, preview), ...(confirmRemove && { confirmRemoveStockReview: true }) });
         }
       }
       if (detailMode === "by_values") {
@@ -1215,7 +1286,8 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
       onConfirmed(updated);
     },
     onError: (err) => {
-      if (err instanceof ApiError && err.status === 409 && (err.data as { requiresConfirmation?: boolean } | null)?.requiresConfirmation) {
+      if (isStockRemovalConfirmation(err)) {
+        setStockRemovalRetry("edit");
         setStockReviewConfirmMessage(err.message);
       }
     },
@@ -1223,6 +1295,14 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
 
   function confirmStockReviewRemovalAndRetry() {
     setStockReviewConfirmMessage(null);
+    if (stockRemovalRetry === "confirm") {
+      confirm(lastSaveAsPayable, { confirmRemoveStockReview: true });
+      return;
+    }
+    if (stockRemovalRetry === "draft") {
+      draftMutation.mutate({ ...buildPayload(false), confirmRemoveStockReview: true });
+      return;
+    }
     editMutation.mutate(true);
   }
 
@@ -1313,15 +1393,25 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
           <div className="flex items-center gap-3">
             <div>
               <h2 className="text-base font-semibold text-stone-900">
-                {isEdit ? "Editar fatura completa" : "Revisar fatura importada"}
+                {isEdit ? "Editar fatura completa" : inv.obligation ? "Revisar obrigação" : "Revisar fatura importada"}
               </h2>
               <p className="mt-0.5 text-xs text-stone-500">
                 {isEdit
                   ? "Corrige qualquer campo desde a raiz — fornecedor, número, valores e linhas."
                   : "Verifique os dados e corrija se necessário antes de guardar."}
               </p>
+              {!isEdit && paymentGroupPosition && paymentGroupPosition.total > 1 && (
+                <p className="mt-1 inline-flex rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700">
+                  Documento de pagamento · fatura {paymentGroupPosition.index} de {paymentGroupPosition.total}
+                  {paymentGroupPosition.parts && paymentGroupPosition.parts.length > 1
+                    ? ` · ${paymentGroupPosition.parts.map((p) => fromCentsLabel(p.totalCents)).join(" + ")} = ${fromCentsLabel(paymentGroupPosition.parts.reduce((s, p) => s + p.totalCents, 0))} (um só pagamento)`
+                    : " (um só pagamento)"}
+                </p>
+              )}
             </div>
-            {!isEdit && inv.aiConfidence != null && (
+            {!isEdit && importResult.reading?.source === "deterministic" ? (
+              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700">Lido sem IA</span>
+            ) : !isEdit && inv.aiConfidence != null && (
               <ConfidenceBadge value={inv.aiConfidence} />
             )}
           </div>
@@ -1348,6 +1438,45 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
 
         {/* body */}
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-4 sm:p-6">
+          {/* F3c: importada no Stock — as linhas já estão em Compras por rever */}
+          {!isEdit && inv.importOrigin === "stock" && (
+            <div className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800">
+              <p className="font-medium">Importada no Stock — falta lançar no Financeiro.</p>
+              <p className="mt-0.5">
+                As linhas já estão em Compras por rever: pode classificar e lançar; mudar quantidades ou preços descarta essa revisão (se ainda não deu entrada no Stock).
+              </p>
+            </div>
+          )}
+
+          {/* E3b-2: obrigação (Finanças / Segurança Social) — sem IVA, linhas nem Stock */}
+          {inv.obligation && (
+            <div className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800">
+              <p className="font-medium">
+                {OBLIGATION_KIND_LABELS[inv.obligation.kind]}
+                {inv.obligation.period ? ` · período ${inv.obligation.period.slice(5, 7)}/${inv.obligation.period.slice(0, 4)}` : ""}
+              </p>
+              <p className="mt-0.5">
+                {inv.obligation.mbEntity ? `Entidade ${inv.obligation.mbEntity} · ` : ""}
+                Referência {inv.obligation.paymentReference?.replace(/(\d{3})(?=\d)/g, "$1 ") ?? "—"}. IVA não aplicável e não vai para o Stock; ao confirmar, fica como conta a pagar com este prazo.
+              </p>
+            </div>
+          )}
+
+          {/* Leitor inteligente (E3): de onde vieram os dados e o que ficou por rever */}
+          {!isEdit && importResult.reading?.source === "deterministic" && (
+            <div className={`rounded-lg px-3 py-2 text-xs ${importResult.reading.status === "ready" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}>
+              <p className="font-medium">
+                {importResult.reading.status === "ready"
+                  ? `Lido a partir do ${importResult.reading.qrRead ? "QR fiscal e do " : ""}texto do PDF, sem IA — ${importResult.extractedLines.length} linhas, valores conferidos ao cêntimo.`
+                  : "Lido sem IA, mas há pontos por rever antes de guardar:"}
+              </p>
+              {importResult.reading.issues.length > 0 && (
+                <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                  {importResult.reading.issues.map((i) => <li key={i.code + i.detail}>{i.detail}</li>)}
+                </ul>
+              )}
+            </div>
+          )}
           {/* Validation issues — import-only, not relevant when editing a live invoice */}
           {!isEdit && (
             <ValidationIssues issues={importResult.validationIssues.filter((issue) => {
@@ -1362,6 +1491,14 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
           {/* Fornecedor — 2 colunas: campos à esq, card à dir */}
           <div className="space-y-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">Fornecedor</p>
+            {!isEdit && importResult.logoSuggestion && (
+              <div className="flex items-center gap-3 rounded-lg border border-stone-200 bg-stone-50/60 px-3 py-2 text-sm text-stone-700">
+                <img src={importResult.logoSuggestion.url} alt="Logótipo encontrado na fatura" className="h-10 max-w-[120px] rounded bg-white object-contain p-0.5" />
+                <span className="flex-1 text-xs text-stone-600">
+                  Logótipo encontrado na fatura — fica no fornecedor ao confirmar (pode trocá-lo ou removê-lo na ficha).
+                </span>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-4 items-start">
               <div className="space-y-3">
                 <div>
@@ -1564,8 +1701,8 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
             />
           </div>
 
-          {/* Enviar para Stock (F2 §2.1) — substitui «Impacto no stock» */}
-          <SendToStockField
+          {/* Enviar para Stock (F2 §2.1) — substitui «Impacto no stock»; obrigações nunca vão para o Stock */}
+          {!inv.obligation && <SendToStockField
             suggestion={stockSuggestion}
             decision={stock}
             choice={stockChoice}
@@ -1573,13 +1710,13 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
             onChoice={setStockChoice}
             onReason={setStockReason}
             inputCls={inputCls}
-          />
+          />}
 
           {/* Modo de classificação (F2 §2.2) — trocar de modo não apaga linhas nem repartições */}
           <div className="space-y-2">
             <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">Modo de classificação</p>
             <div role="radiogroup" aria-label="Modo de classificação" className="flex rounded-lg border border-stone-200 p-0.5 bg-stone-50">
-              {(["simple", "detailed", "by_values"] as const).map((m) => (
+              {(["detailed", "simple", "by_values"] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
@@ -1612,7 +1749,7 @@ export function ReviewImportedInvoiceDrawer({ importResult, mode = "confirm", ex
           {/* Modo simples: centro de custo global */}
           {detailMode === "simple" && groups.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">Centro de custo</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">Categoria</p>
               <CostCenterCascadeSelect
                 groups={groups as CostCenterGroup[]}
                 categories={categories as CostCenterCategory[]}

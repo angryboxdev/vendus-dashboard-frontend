@@ -26,6 +26,9 @@ import type {
   AccountPreviewDTO,
 } from "../../../bank-accounts/domain/entities/bank-account.ts";
 import { ImportInvoiceModal } from "./ImportInvoiceModal.tsx";
+import { isPendingReview } from "../../domain/services/email-intake.ts";
+import { AppIcon, Button, Dialog, DropdownMenu, IconSettings } from "../../../../components/ui/index.ts";
+import { ImportQueuePanel } from "./ImportQueuePanel.tsx";
 import { ReviewImportedInvoiceDrawer } from "./ReviewImportedInvoiceDrawer.tsx";
 import { PayablesSummaryBar } from "./PayablesSummaryBar.tsx";
 import { payablesSummaryParams } from "../../domain/services/payables-summary.ts";
@@ -41,11 +44,8 @@ import {
 } from "../../../financial-base/domain/entities/cost-center.ts";
 import type { FinancialType } from "../../../financial-base/domain/entities/cost-center.ts";
 import { usePayableRecurrencesModule } from "../../../payable-recurrences/payable-recurrences.module.tsx";
-import type { OccurrenceWithRecurrenceDTO } from "../../../payable-recurrences/domain/entities/recurrence.ts";
-import {
-  OCCURRENCE_STATUS_LABELS,
-  formatPeriod,
-} from "../../../payable-recurrences/domain/entities/recurrence.ts";
+import type { InvoiceRecurrenceStatusDTO } from "../../../payable-recurrences/domain/entities/recurrence.ts";
+import { InvoiceRecurrenceCard } from "./InvoiceRecurrenceCard.tsx";
 import { PageFooter } from "../../../../components/PageFooter.tsx";
 import { LocationSelect } from "../../../../components/LocationSelect.tsx";
 
@@ -618,7 +618,7 @@ function AddLineForm({
         onChange={(e) => setCatId(e.target.value)}
         className="w-full rounded-md border border-stone-300 bg-white px-2 py-1.5 text-xs focus:outline-none focus:border-[#ED5C32]"
       >
-        <option value="">Subcategoria CC</option>
+        <option value="">Subcategoria</option>
         {categories
           .filter((c) => c.isActive)
           .map((c) => (
@@ -835,7 +835,7 @@ function EditLineForm({
         onChange={(e) => setCatId(e.target.value)}
         className="w-full rounded-md border border-stone-300 bg-white px-2 py-1.5 text-xs focus:outline-none focus:border-[#ED5C32]"
       >
-        <option value="">Subcategoria CC</option>
+        <option value="">Subcategoria</option>
         {categories
           .filter((c) => c.isActive)
           .map((c) => (
@@ -991,9 +991,10 @@ function InvoiceDetailDrawer({
     queryFn: () => bankApi.getMovementsLinkedToInvoice(invoice!.id),
     enabled: isReconciled && !!invoice,
   });
-  const { data: linkedRecurrenceOcc } = useQuery<OccurrenceWithRecurrenceDTO | null>({
-    queryKey: ["occurrence-by-invoice", invoice?.id],
-    queryFn: () => recurrencesApi.getOccurrenceByInvoiceId(invoice!.id),
+  // Associação à recorrência (automática ao lançar) ou, sem ela, as recorrências sugeridas.
+  const { data: recurrenceStatus } = useQuery<InvoiceRecurrenceStatusDTO>({
+    queryKey: ["invoice-recurrence-status", invoice?.id],
+    queryFn: () => recurrencesApi.getInvoiceRecurrenceStatus(invoice!.id),
     enabled: !!invoice,
   });
 
@@ -1522,53 +1523,19 @@ function InvoiceDetailDrawer({
                   ) : null;
 
 
-                  const cardRecorrencia = linkedRecurrenceOcc ? (
-                    <div
-                      key="recorrencia"
-                      className="rounded-lg border border-stone-200 p-4 space-y-2"
-                    >
-                      <p className="text-xs font-semibold text-stone-500">
-                        Recorrência associada
-                      </p>
-                      <div className="divide-y divide-stone-100">
-                        {[
-                          {
-                            label: "Nome",
-                            value: linkedRecurrenceOcc.recurrenceName,
-                          },
-                          {
-                            label: "Período",
-                            value: formatPeriod(linkedRecurrenceOcc.occurrence.period),
-                          },
-                          {
-                            label: "Estado",
-                            value: OCCURRENCE_STATUS_LABELS[linkedRecurrenceOcc.occurrence.status],
-                          },
-                        ].map(({ label, value }) => (
-                          <div
-                            key={label}
-                            className="flex justify-between py-2 first:pt-0"
-                          >
-                            <dt className="text-xs text-stone-400">{label}</dt>
-                            <dd className="text-xs font-medium text-stone-700">
-                              {value}
-                            </dd>
-                          </div>
-                        ))}
-                      </div>
-                      <button
-                        onClick={() => {
+                  const cardRecorrencia =
+                    recurrenceStatus && (recurrenceStatus.linked || recurrenceStatus.candidates.length > 0) ? (
+                      <InvoiceRecurrenceCard
+                        key="recorrencia"
+                        invoiceId={invoice.id}
+                        inPaymentGroup={!!inv.paymentGroupId}
+                        status={recurrenceStatus}
+                        onOpenRecurrence={(recurrenceId) => {
                           onClose();
-                          navigate(
-                            `/financial/recurrences/${linkedRecurrenceOcc.occurrence.recurrenceId}`,
-                          );
+                          navigate(`/financial/recurrences/${recurrenceId}`);
                         }}
-                        className="text-xs font-medium text-[#ED5C32] hover:underline"
-                      >
-                        Ver recorrência →
-                      </button>
-                    </div>
-                  ) : null;
+                      />
+                    ) : null;
 
                   const cardPayamento =
                     invoice.status === "paid" && invoice.paidAt
@@ -3074,7 +3041,7 @@ export function InvoicesView() {
     invoices: InvoiceDTO[];
   } | null>(null);
   const [activeTab, setActiveTab] = useState<
-    "por_pagar" | "aguardando_conciliacao" | "concluidas" | "todas"
+    "por_rever" | "por_pagar" | "aguardando_conciliacao" | "concluidas" | "todas"
   >("por_pagar");
   const [accountFilter, setAccountFilter] = useState<string>("");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -3085,8 +3052,10 @@ export function InvoicesView() {
     right: number;
   } | null>(null);
   // Predefinido: mês atual — "Limpar" no seletor de mês continua disponível
-  // para ver todos os meses.
+  // para ver todos os meses. Com ?pendentes=1 (ex.: card «Com faturas
+  // pendentes» dos Fornecedores) abre sem mês, para mostrar todas as por pagar.
   const [monthFilter, setMonthFilter] = useState<string | null>(() => {
+    if (searchParams.get("pendentes") === "1") return null;
     const now = new Date();
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   });
@@ -3122,6 +3091,34 @@ export function InvoicesView() {
   const [showImport, setShowImport] = useState(false);
   const [importResult, setImportResult] =
     useState<InvoiceImportResultDTO | null>(null);
+  // Documento de pagamento com várias faturas (ex.: águas + resíduos): as que faltam rever, por ordem.
+  const [pendingSiblings, setPendingSiblings] = useState<InvoiceImportResultDTO[]>([]);
+  const [groupPosition, setGroupPosition] = useState<
+    { index: number; total: number; parts: { label: string; totalCents: number }[] } | undefined
+  >(undefined);
+
+  /** Abre a revisão de uma importação; com várias faturas no mesmo PDF, as restantes ficam em fila. */
+  function openImportReview(result: InvoiceImportResultDTO) {
+    const { siblings = [], ...first } = result;
+    const toReview = siblings.filter((r) => !r.reused || r.invoice.status === "draft_ai" || r.invoice.status === "pending_review");
+    setPendingSiblings(toReview);
+    // Total do documento (todas as faturas do PDF, também as que já existiam): é o valor do débito.
+    const parts = [first, ...siblings].map((r) => ({ label: `${r.invoice.supplierName} ${r.invoice.invoiceNumber}`, totalCents: r.invoice.totalWithVat }));
+    setGroupPosition(toReview.length ? { index: 1, total: toReview.length + 1, parts } : undefined);
+    setReopenDraft(false);
+    setImportResult(first);
+  }
+
+  /** Revisão seguinte do mesmo documento de pagamento (true se houver). */
+  function reviewNextSibling(): boolean {
+    const [next, ...rest] = pendingSiblings;
+    if (!next) return false;
+    setPendingSiblings(rest);
+    setGroupPosition((p) => (p ? { ...p, index: p.index + 1 } : undefined));
+    setReopenDraft(false);
+    setImportResult(next);
+    return true;
+  }
   // Revisão aberta a partir da lista (rascunho gravado) — parte das linhas/valores gravados.
   const [reopenDraft, setReopenDraft] = useState(false);
   const [importNotice, setImportNotice] = useState<string | null>(null);
@@ -3233,16 +3230,33 @@ export function InvoicesView() {
     return invoicesByDueDate.get(selectedCalendarDay.dateStr) ?? null;
   }, [selectedCalendarDay, invoicesByDueDate]);
 
-  // Auto-open drawer when navigated with ?open=<invoiceId>
+  // ?open=<invoiceId> (links de outros ecrãs e «Abrir fatura» das Faturas por email): abre EXATAMENTE essa fatura,
+  // mesmo que não esteja na lista carregada (outro mês, filtros) — rascunho → revisão, as outras → detalhe.
+  // Já eliminada (404) → aviso «Fatura eliminada».
+  const [deletedInvoiceOpen, setDeletedInvoiceOpen] = useState(false);
+  const openParam = searchParams.get("open");
   useEffect(() => {
-    const openId = searchParams.get("open");
-    if (!openId || invoices.length === 0) return;
-    const target = invoices.find((inv) => inv.id === openId);
-    if (target) {
-      setDetail(target);
-      navigate("/financial/invoices", { replace: true });
-    }
-  }, [searchParams, invoices, navigate]);
+    if (!openParam) return;
+    navigate("/financial/invoices", { replace: true });
+    let cancelled = false;
+    api
+      .getInvoice(openParam)
+      .then((inv) => {
+        if (cancelled) return;
+        if (inv.status === "draft_ai" || inv.status === "pending_review") void handleRowReview(inv);
+        else setDetail(inv);
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        if (e instanceof ApiError && e.status === 404) setDeletedInvoiceOpen(true);
+        else setImportNotice("Não foi possível abrir a fatura.");
+      });
+    return () => {
+      cancelled = true;
+    };
+    // handleRowReview só usa o api e setters estáveis.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openParam, api, navigate]);
 
   const deleteMutation = useMutation({
     // `confirmRemoveStockReview` chega como variável do `mutate(...)`, nunca
@@ -3441,6 +3455,8 @@ export function InvoicesView() {
   // Tab counts
   const tabCounts = useMemo(
     () => ({
+      // Rascunhos lidos (import manual ou por email) e faturas marcadas para rever — também contam em «Por pagar».
+      por_rever: filtered.filter(isPendingReview).length,
       por_pagar: filtered.filter(
         (i) =>
           [
@@ -3467,6 +3483,8 @@ export function InvoicesView() {
 
   const tabFiltered = useMemo(() => {
     switch (activeTab) {
+      case "por_rever":
+        return filtered.filter(isPendingReview);
       case "por_pagar":
         return filtered.filter(
           (i) =>
@@ -3594,6 +3612,21 @@ export function InvoicesView() {
               </svg>
               <span className="hidden sm:inline">Importar faturas</span>
             </button>
+
+            <DropdownMenu
+              label="Opções das faturas"
+              items={[{ label: "Faturas por email", hint: "Receber faturas dos fornecedores por email", onSelect: () => navigate("/configuracoes/integracoes/faturas-por-email") }]}
+              trigger={({ toggle }) => (
+                <button
+                  type="button"
+                  onClick={toggle}
+                  className="flex items-center gap-2 rounded-md border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50"
+                >
+                  <IconSettings className="h-4 w-4 shrink-0" />
+                  <span className="hidden sm:inline">Opções</span>
+                </button>
+              )}
+            />
           </div>
         </div>
       </div>
@@ -4094,6 +4127,7 @@ export function InvoicesView() {
             {/* Tabs */}
             <div className="flex border-b border-stone-200 px-2 overflow-x-auto">
               {[
+                { key: "por_rever" as const, label: "Por rever" },
                 { key: "por_pagar" as const, label: "Por pagar" },
                 {
                   key: "aguardando_conciliacao" as const,
@@ -4316,6 +4350,30 @@ export function InvoicesView() {
                               <p className="font-semibold text-stone-900">
                                 {inv.invoiceNumber}
                               </p>
+                              {inv.obligation && (
+                                <span
+                                  title={inv.obligation.kind === "tax_obligation" ? "Obrigação fiscal (Finanças) — sem IVA nem Stock" : "Segurança Social — sem IVA nem Stock"}
+                                  className="rounded px-1 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-indigo-100 text-indigo-700"
+                                >
+                                  {inv.obligation.kind === "tax_obligation" ? "Obrigação" : "Seg. Social"}
+                                </span>
+                              )}
+                              {inv.importOrigin === "stock" && (inv.status === "draft_ai" || inv.status === "pending_review") && (
+                                <span
+                                  title="Importada no Stock — falta lançar no Financeiro (sem conta a pagar até lá)"
+                                  className="rounded px-1 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-sky-100 text-sky-700"
+                                >
+                                  Do Stock
+                                </span>
+                              )}
+                              {inv.intakeSource === "email" && (
+                                <span
+                                  title="Recebida por email (Faturas por email)"
+                                  className="rounded px-1 py-0.5 text-[10px] font-bold uppercase tracking-wide bg-violet-100 text-violet-700"
+                                >
+                                  Email
+                                </span>
+                              )}
                               {inv.isDuplicate && (
                                 <span
                                   title="Existe outra fatura activa do mesmo fornecedor com este número"
@@ -4625,10 +4683,38 @@ export function InvoicesView() {
           </div>
         )}
 
+        {/* Importação em lote (E4): continua em segundo plano; «Rever» abre a revisão de cada fatura lida. */}
+        <ImportQueuePanel
+          onReview={(result) => {
+            const isDraft = result.invoice.status === "draft_ai" || result.invoice.status === "pending_review";
+            if (result.reused && !isDraft) {
+              setDetail(result.invoice);
+              return;
+            }
+            openImportReview(result);
+          }}
+        />
+
         {/* Drawers */}
+        <Dialog
+          open={deletedInvoiceOpen}
+          title={
+            <span className="inline-flex items-center gap-2">
+              <AppIcon name="lock" size={18} aria-hidden="true" />
+              Fatura eliminada
+            </span>
+          }
+          description="Esta fatura foi eliminada no Mezza e já não pode ser aberta. O registo de quando foi recebida continua no histórico."
+          onClose={() => setDeletedInvoiceOpen(false)}
+          actions={<Button onClick={() => setDeletedInvoiceOpen(false)}>Fechar</Button>}
+        />
         {showImport && (
           <ImportInvoiceModal
             onClose={() => setShowImport(false)}
+            onOpenInvoice={(id) => {
+              setShowImport(false);
+              void api.getInvoice(id).then(setDetail).catch(() => setImportNotice("Não foi possível abrir o registo existente."));
+            }}
             onImported={(result) => {
               setShowImport(false);
               // Documento já existente (mesmo ficheiro ou mesma identidade fiscal, F1 v1.2): abre-se o
@@ -4642,10 +4728,7 @@ export function InvoicesView() {
                 );
               }
               if (result.reused && !isDraft) setDetail(result.invoice);
-              else {
-                setReopenDraft(false);
-                setImportResult(result);
-              }
+              else openImportReview(result);
             }}
           />
         )}
@@ -4655,8 +4738,21 @@ export function InvoicesView() {
             key={importResult.invoice.id}
             importResult={importResult}
             reopenDraft={reopenDraft}
-            onClose={() => setImportResult(null)}
+            paymentGroupPosition={groupPosition}
+            onClose={() => {
+              if (pendingSiblings.length) {
+                setImportNotice(`${pendingSiblings.length === 1 ? "A outra fatura" : `As outras ${pendingSiblings.length} faturas`} do mesmo documento de pagamento ${pendingSiblings.length === 1 ? "ficou" : "ficaram"} em rascunho para rever.`);
+              }
+              setPendingSiblings([]);
+              setGroupPosition(undefined);
+              setImportResult(null);
+            }}
             onConfirmed={(inv) => {
+              if (reviewNextSibling()) {
+                setImportNotice(`Fatura ${inv.invoiceNumber} confirmada — a seguir: a outra fatura do mesmo documento de pagamento.`);
+                return;
+              }
+              setGroupPosition(undefined);
               setImportResult(null);
               setDetail(inv);
             }}

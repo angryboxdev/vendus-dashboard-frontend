@@ -11,6 +11,9 @@ import type {
   MarkOccurrenceAsPaidPayload,
   ListRecurrencesParams,
   ListOccurrencesParams,
+  RecurrenceEmployeeDTO,
+  InvoiceRecurrenceStatusDTO,
+  LinkInvoiceToRecurrencePayload,
 } from "../../entities/recurrence.ts";
 
 export interface RecurrencesApiPort {
@@ -30,6 +33,8 @@ export interface RecurrencesApiPort {
   closeRecurrence(id: string, payload: CloseRecurrencePayload): Promise<RecurrenceDTO>;
   uploadRecurrenceDocument(id: string, file: File): Promise<RecurrenceDTO>;
   deleteRecurrenceDocument(id: string): Promise<void>;
+  /** Colaboradores do RH (ativos e inativos) para recorrências de salários. */
+  listRecurrenceEmployees(): Promise<RecurrenceEmployeeDTO[]>;
 
   // Occurrences
   listOccurrences(recurrenceId: string, params?: ListOccurrencesParams): Promise<OccurrenceDTO[]>;
@@ -42,4 +47,9 @@ export interface RecurrencesApiPort {
   getLinkedInvoiceIds(): Promise<string[]>;
   uploadOccurrenceDocument(occId: string, file: File): Promise<OccurrenceDTO>;
   deleteOccurrenceDocument(occId: string): Promise<void>;
+
+  // Fatura ↔ recorrência
+  getInvoiceRecurrenceStatus(invoiceId: string): Promise<InvoiceRecurrenceStatusDTO>;
+  linkInvoiceToRecurrence(payload: LinkInvoiceToRecurrencePayload): Promise<OccurrenceDTO>;
+  unlinkInvoiceFromOccurrence(occId: string): Promise<OccurrenceDTO>;
 }

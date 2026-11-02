@@ -22,7 +22,7 @@ export type JustificationType =
 export type RiskLevel = "low" | "medium" | "high" | "critical";
 export type MovementType = "debit" | "credit";
 export type StatementStatus = "draft" | "in_review" | "completed" | "closed";
-export type StatementSourceType = "csv" | "xlsx" | "manual";
+export type StatementSourceType = "csv" | "xlsx" | "manual" | "pdf";
 export type MatchedEntityType =
   | "invoice"
   | "payable_entry"
@@ -39,7 +39,7 @@ export const RECONCILIATION_STATUS_LABELS: Record<ReconciliationStatus, string> 
   conciliado_sem_fatura: "Conciliado s/ Fatura",
   justificado: "Justificado",
   sugestao: "Sugestão",
-  pendente_de_documento: "Pendente de Documento",
+  pendente_de_documento: "Classificado · aguarda fatura",
   saida_nao_justificada: "Saída Não Justificada",
   transferencia_interna: "Transferência Interna",
   divergente: "Divergente",
@@ -109,11 +109,32 @@ export interface BankStatementSummaryDTO {
   createdAt: string;
 }
 
+/** Tipo do movimento (V2 F4): natureza para ler e filtrar — não confundir com débito/crédito. */
+export type MovementKind =
+  | "sales"
+  | "deposit"
+  | "transfer_in"
+  | "transfer_out"
+  | "supplier"
+  | "payroll"
+  | "tax_state"
+  | "bank_fee"
+  | "insurance"
+  | "utilities"
+  | "card_purchase"
+  | "merchandise"
+  | "internal_transfer"
+  | "reversal"
+  | "to_review";
+
 export interface BankMovementDTO {
   id: string;
   bookingDate: string;    // ISO date
   valueDate: string;      // ISO date
   description: string;
+  /** V2 (F4) — opcionais: um backend anterior não os envia. */
+  normalizedDescription?: string;
+  movementKind?: MovementKind;
   amount: number;         // cents, absolute
   balanceAfter: number;   // cents
   currency: string;
@@ -135,6 +156,8 @@ export interface BankMovementDTO {
   vatIncluded: boolean | null;
   entityLinks: EntityLinkDTO[];
   reconciliationAmountDiff: number | null;
+  /** Regra («movimento recorrente») que o conciliou automaticamente; null = manual/nenhuma. Opcional até o backend novo estar em produção. */
+  classifiedByRuleId?: string | null;
 }
 
 export interface BankStatementDetailDTO extends BankStatementSummaryDTO {
@@ -143,8 +166,19 @@ export interface BankStatementDetailDTO extends BankStatementSummaryDTO {
   statusCounts: Partial<Record<ReconciliationStatus, number>>;
 }
 
+/** V2 (F3): para que conta foi (ou vai) o extrato quando o banco/conta vêm do próprio extrato. */
+export interface StatementAccountResolutionDTO {
+  status: "existing" | "created" | "to_create";
+  bankId: string | null;
+  bankName: string;
+  bankIsNew: boolean;
+  accountId: string | null;
+  accountName: string;
+}
+
 export interface ImportStatementResult {
   id: string;
+  accountResolution?: StatementAccountResolutionDTO | null;
   bankAccountId: string | null;
   accountMatched: boolean;
   parsedAccountNumber: string;
@@ -172,16 +206,41 @@ export interface MatchSuggestionDTO {
   confidence: number;
 }
 
+/**
+ * «Movimento recorrente»: regra de conciliação automática (taxas TPA, despesas bancárias…).
+ * Reconhece pela descrição (sem palavras com dígitos), com valor fixo opcional, só na conta de origem.
+ */
 export interface ReconciliationRuleDTO {
+  /** Só classifica (categoria para a DRE); o movimento fica à espera da fatura. */
+  classifyOnly?: boolean;
   id: string;
   name: string;
   descriptionContains: string;
   movementType: MovementType | null;
+  /** null = todas as contas (regras antigas). */
+  bankAccountId: string | null;
+  /** null = qualquer valor. */
+  amountCents: number | null;
+  amountToleranceCents: number;
+  costCenterGroupId: string | null;
+  costCenterCategoryId: string | null;
+  supplierId: string | null;
+  vatRate: number | null;
+  vatIncluded: boolean | null;
+  /** Recorrência sem fatura que a regra paga (renda, salário). Opcional até o backend novo. */
+  recurrenceId?: string | null;
   justificationType: JustificationType;
   requiresDocument: boolean;
   riskLevel: RiskLevel;
   isActive: boolean;
   createdAt: string;
+  /** Só na listagem: movimentos conciliados pela regra e data do último. */
+  usage?: { movementsCount: number; lastBookingDate: string | null };
+}
+
+/** Criar/alterar uma regra devolve também quantos movimentos já importados ficaram conciliados. */
+export interface ReconciliationRuleWriteResultDTO extends ReconciliationRuleDTO {
+  appliedCount: number;
 }
 
 export interface OccurrenceCandidateDTO {
@@ -214,7 +273,13 @@ export interface ImportStatementPayload {
 }
 
 export interface ClassifyMovementPayload {
-  justificationType: JustificationType;
+  /**
+   * `justify` (omissão) = justificar/conciliar; `classify` = só classificar (categoria para a DRE, fica
+   * «Classificado · aguarda fatura»); `clear` = remover a classificação e a conciliação.
+   */
+  mode?: "justify" | "classify" | "clear";
+  /** Obrigatório em `justify`. */
+  justificationType?: JustificationType;
   matchedEntityType?: MatchedEntityType;
   matchedEntityId?: string;
   riskLevel?: RiskLevel;
@@ -236,20 +301,48 @@ export interface MovementCandidateDTO {
   openBalanceCents: number;  // unpaid balance
   date: string;
   confidence: number;
+  /** Fornecedor aprendido ou nome do fornecedor na descrição (backend). */
+  nameMatched?: boolean;
+  /** Total ou saldo em aberto a ≤ 1 € do movimento (backend). */
+  amountMatched?: boolean;
 }
 
 // ── Account calendar ──────────────────────────────────────────────────────────
 
+/** Estado do mês: extrato e conciliação são independentes; sem extrato nunca há percentagem. */
+export type MonthStatus = "no_statement" | "imported" | "partial" | "reconciled";
+
 export interface AccountMonthStatDTO {
   year: number;
   month: number; // 1–12
+  statementImported: boolean;
+  status: MonthStatus;
   totalMovements: number;
+  /** Movimentos que contam para a conciliação (sem os créditos aceites automaticamente na importação). */
+  reconcilableMovements: number;
   reconciledMovements: number;
-  salesReconciledPercent: number; // 0–100 — créditos resolvidos / total de créditos
-  expensesReconciledPercent: number; // 0–100 — débitos resolvidos / total de débitos
+  /** `null` sem extrato, sem movimentos ou sem movimentos conciliáveis («Não aplicável»). */
+  reconciledPercent: number | null;
+  /** Conciliados ou com categoria (contam na rubrica certa da DRE); null como `reconciledPercent`. */
+  classifiedPercent?: number | null;
+  classifiedMovements?: number;
+  /** Há extrato mas não cobre o mês todo (os totais são só dos dias cobertos). Opcional até o backend novo estar em produção. */
+  partialPeriod?: boolean;
+  inflowCents: number;
+  outflowCents: number;
+  netCents: number;
+  openingBalanceCents: number | null;
+  closingBalanceCents: number | null;
+  /** @deprecated use `reconciledPercent`. */
+  salesReconciledPercent: number;
+  /** @deprecated use `reconciledPercent`. */
+  expensesReconciledPercent: number;
+  /** @deprecated = `inflowCents`. */
   totalCreditCents: number;
+  /** @deprecated = `outflowCents`. */
   totalDebitCents: number;
-  balanceCents: number; // totalCreditCents - totalDebitCents
+  /** @deprecated = `netCents`. */
+  balanceCents: number;
 }
 
 export interface DaySlotDTO {
@@ -287,8 +380,26 @@ export interface RepeatJustificationSuggestionDTO {
   vatIncluded: boolean | null;
 }
 
+/** Ocorrência de recorrência sem fatura (salário, renda…) que bate com o movimento; conciliar deixa-a paga. */
+export interface MonthlyOccurrenceMatchSuggestionDTO {
+  movementId: string;
+  occurrenceId: string;
+  recurrenceName: string;
+  supplierName: string;
+  period: string;
+  amountCents: number;
+  confidence: number;
+  supplierId: string | null;
+  costCenterGroupId: string | null;
+  costCenterCategoryId: string | null;
+  vatRate: number | null;
+  vatIncluded: boolean | null;
+}
+
 export interface MonthlySuggestionsDTO {
   entityMatches: MonthlyEntityMatchSuggestionDTO[];
+  /** Opcional até o backend novo estar em produção. */
+  occurrenceMatches?: MonthlyOccurrenceMatchSuggestionDTO[];
   repeatJustifications: RepeatJustificationSuggestionDTO[];
 }
 
@@ -307,6 +418,39 @@ export interface CreateRulePayload {
   justificationType: JustificationType;
   requiresDocument?: boolean;
   riskLevel?: RiskLevel;
+  bankAccountId?: string | null;
+  amountCents?: number | null;
+  amountToleranceCents?: number;
+  costCenterGroupId?: string | null;
+  costCenterCategoryId?: string | null;
+  supplierId?: string | null;
+  vatRate?: number | null;
+  vatIncluded?: boolean | null;
+  /** Liga a regra a uma recorrência sem fatura: cada movimento paga a ocorrência do mês (exige «Contrato / Recorrência»). */
+  recurrenceId?: string | null;
+  /** Só classifica (categoria para a DRE): o movimento fica à espera da fatura. */
+  classifyOnly?: boolean;
+  /** Aplica já aos movimentos por classificar desta conta nos meses importados. */
+  applyToExisting?: boolean;
+}
+
+export interface UpdateRulePayload {
+  /** Só classifica (o movimento fica à espera da fatura). */
+  classifyOnly?: boolean;
+  name?: string;
+  descriptionContains?: string;
+  amountCents?: number | null;
+  amountToleranceCents?: number;
+  costCenterGroupId?: string | null;
+  costCenterCategoryId?: string | null;
+  supplierId?: string | null;
+  vatRate?: number | null;
+  vatIncluded?: boolean | null;
+  /** Liga a regra a uma recorrência sem fatura: cada movimento paga a ocorrência do mês (exige «Contrato / Recorrência»). */
+  recurrenceId?: string | null;
+  justificationType?: JustificationType;
+  isActive?: boolean;
+  applyToExisting?: boolean;
 }
 
 // ── Grouped settlement ("Liquidação agrupada") ─────────────────────────────────
@@ -340,6 +484,8 @@ export interface GroupedSettlementCombinationDTO {
   creditNoteTotalCents: number; // ≤ 0
   netTotalCents: number; // always equals the movement amount here
   isExactMatch: true;
+  /** Documento de pagamento com várias faturas fiscais (ex.: águas + resíduos, emitentes diferentes, um só débito). */
+  paymentGroupId?: string;
 }
 
 export interface GetGroupedSettlementSuggestionsResult {

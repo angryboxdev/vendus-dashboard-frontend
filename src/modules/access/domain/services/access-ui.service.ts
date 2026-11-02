@@ -113,16 +113,23 @@ type PathPermission = string | string[] | "admin" | null;
 const PATH_PERMISSIONS: Array<[RegExp, PathPermission]> = [
   [/^\/admin\/(users|access-profiles)/, "admin"],
   [/^\/admin\/location-tokens/, "company.devices"],
+  // Configurações → Integrações → Faturas por email (o mesmo ecrã de Faturas → Opções).
+  [/^\/configuracoes\/integracoes\/faturas-por-email/, "finance.invoices"],
+  // Página Integrações (Menu V1): vê-a quem pode abrir pelo menos uma das integrações que lista.
+  [/^\/configuracoes\/integracoes\/?$/, ["finance.invoices", "company.devices"]],
   [/^\/(vendus|analytics)/, "sales.dashboard"],
   [/^\/cash-closings/, "sales.cash_closings"],
   [/^\/air-menu/, "sales.air_menu"],
-  [/^\/dre\/(demonstrativo|receita-bruta)/, "dre.statement"],
+  [/^\/dre\/(demonstrativo|receita-bruta|fluxo-caixa|conferencia-vendas|plataformas|controle-geral)/, "dre.statement"],
   [/^\/dre\/custos-fixos/, "dre.fixed_costs"],
   [/^\/dre\/custos-variaveis/, "dre.variable_costs"],
   [/^\/stock\/(movimentacoes|historico-movimentos)/, "stock.movements"],
   [/^\/stock\/stock/, "stock.items"],
   [/^\/stock\/pizzas/, "stock.recipes"],
+  [/^\/stock\/fichas-tecnicas/, "stock.recipes"],
+  [/^\/fichas-tecnicas/, "stock.recipes"],
   [/^\/stock\/contagens/, "stock.counts"],
+  [/^\/stock\/inventario/, ["stock.movements", "stock.counts", "stock.purchase_reviews"]],
   [/^\/stock\/planeamento/, "stock.planning"],
   [/^\/stock\/compras-por-rever/, "stock.purchase_reviews"],
   // Novo RH (2026-10-20 — antes só Admin): cada área pela sua permissão; a administração continua só Admin.

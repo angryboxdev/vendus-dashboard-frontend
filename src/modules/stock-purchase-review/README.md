@@ -79,6 +79,18 @@ mockup, fica para depois.
 - **Botão "Importar fatura" da vista legada `StockPage`** foi substituído por
   um link "Compras por rever (N)" que navega para
   `/stock/compras-por-rever` — troca mínima, sem reescrever a página legada.
+  Fica como atalho.
+- **«Compras por rever» é um separador do Inventário** (2026-10-25), ao lado de
+  Stock atual, Movimentos e Contagens: é a entrada do stock (faturas →
+  movimentos). O separador mostra o nº por tratar (`useOpenReviewsCount`, por
+  isso o `InventoryLayout` vai montado dentro de `StockPurchaseReviewProvider`).
+  «Importar fatura» está no cabeçalho do Inventário (canto superior direito, em
+  todos os separadores), só para quem tem Gerir em `stock.purchase_reviews` — a
+  mesma exigência do `POST /api/invoices/import-for-stock`. O detalhe `/stock/compras-por-rever/:id` abre fora
+  dos separadores, em largura total. Mesmas rotas; quem só tem
+  `stock.purchase_reviews` vê «Inventário» no menu e cai neste separador.
+
+- **Progresso da conciliação** (`ReviewProgressCard`, `reviewProgress` em `compact-review.ts`): no topo do detalhe, «40 / 44 linhas resolvidas» + barra segmentada (resolvidas · por resolver · fora do Stock), contando **linhas da fatura** (o Cheddar de dois lotes conta 2). Barra em vez de gráfico circular: com uma categoria dominante, as fatias pequenas ficam ilegíveis numa pizza. A legenda filtra a lista (estado do filtro no detalhe; outro clique = todas). Substitui o indicador «Linhas do documento». Linha agrupada (vários lotes do mesmo artigo) mostra só o **total** em «Faturado» («7 kg», não «6 + 1 kg») e em «Na fatura» «37 × 1 un × 5,00 €» ou «2 lotes»; o detalhe de cada lote fica no painel ao expandir (decisão do utilizador, 2026-10-26).
 
 ## Como testar
 
@@ -92,6 +104,27 @@ mockup, fica para depois.
 
 - O filtro "fornecedor" na lista depende de `FinancialBaseProvider` estar
   montado na mesma árvore de rotas (está, em `/stock/compras-por-rever`).
-- A contagem do badge repete o `GET /stock-purchase-reviews` completo sem
+- A contagem do badge (link em `StockPage` e separador do Inventário) repete o `GET /stock-purchase-reviews` completo sem
   paginação — aceitável no volume atual; se crescer muito, considerar um
   endpoint de contagem dedicado no backend.
+
+## F3a (task v1.2)
+- Detalhe: cada linha com referência, quantidade × preço, desconto, base, IVA e total; ações **«Associar artigo» / «Criar artigo» / «Não é item de stock»**; linhas resolvidas mostram artigo, fator, quantidade e destino, com «Alterar» enquanto a revisão não termina.
+- **Divisão por lojas** (só com mais de uma loja): quantidades explícitas por loja, soma conferida no ecrã e no servidor (`locationSplits`).
+- Painel com as **três conferências** (`review.conference`): Documento (diferença bloqueia o botão de confirmar), Stock (só inventariáveis), Categorias (pendência para o Financeiro, não bloqueia). Depois de confirmar, as divergências gravadas aparecem como pendência.
+- Sugestões aprendidas marcadas «não confirmada»; com `packagingChanged` o fator antigo não é aplicado.
+- Estado `excluded` («Excluída — não afeta Stock») e botão «Confirmar — não afeta Stock» quando todas as linhas não são item de stock.
+- Teste: `adapters/in/StockPurchaseReviewDetailView.test.tsx`.
+
+## F3b (task v1.2)
+- Ao abrir uma revisão com linhas por resolver sem proposta, chama `suggestMappings` (histórico do fornecedor → nome no catálogo → IA, no servidor). Cada linha mostra a **conciliação proposta (não confirmada)** com artigo, fator e origem (histórico / nome / IA com %), «Aceitar» (só quando completa: artigo + fator, ou não é item de stock) e «Ajustar» (preenche o formulário). Barra com «Aceitar as N propostas» (resolve em sequência, versão a versão) e «Procurar de novo».
+- Lista = fila: «Por tratar | Histórico», fornecedor, documento, data, destino, origem, valor, progresso de linhas e estado (Por mapear, Em revisão, Pronto, Movimentado, Excluída, Retirada). Saiu «Cancelar revisões sem linhas».
+- «Retirar de Compras por rever» (motivo; não mexe no Financeiro) e «Repor em Compras por rever» nas retiradas.
+
+## F3c (task v1.2)
+- «Importar fatura» na lista (`StockImportInvoiceModal`): `importInvoiceForStock` (`POST /api/invoices/import-for-stock`). Nova → abre a revisão; `already_in_stock` → aviso vermelho e bloqueio (só «Abrir a revisão»); `already_in_review` → abrir; `exists_not_routed` → «Enviar para Compras por rever» (`routeExisting`); `extraction_failed` → «Tentar de novo» (máx. 2).
+- Lista: origem «Stock» e etiqueta «Aguarda Financeiro»; detalhe: aviso de pendência e das condições para dar entrada antes do Financeiro.
+
+## Embalagem de compra
+- `PackagingPanel` em cada linha da revisão: «Fatura: 20 kg × 6,20 €/kg − 12,40 € desconto = 111,60 € (sem IVA)», «Embalagem confirmada: 1 saco = 2,5 kg → 8 sacos», «Stock após confirmar: +20 000 g · custo líquido: 5,58 €/kg · 13,95 €/saco · 0,00558 €/g»; ou «Embalagem por configurar». O editor (vem em…, cada saco tem…, a fatura conta sacos/kg, mínimo e incremento) mostra as equivalências antes de gravar (`domain/services/presentation.ts`, mesmas regras do servidor) e preenche o fator da linha — nunca se escreve um fator opaco.
+- API: `listPresentations(supplierId)`, `savePresentation(payload)`.

@@ -91,6 +91,8 @@ export interface RecurrenceDTO {
   name: string;
   supplierId: string | null;
   supplierName: string;
+  /** Colaborador do RH a quem se paga (recorrências de salários); o nome fica em supplierName. */
+  employeeId: string | null;
   type: RecurrenceType;
   frequency: RecurrenceFrequency;
   costCenterId: string | null;
@@ -106,11 +108,21 @@ export interface RecurrenceDTO {
   notes: string | null;
   documentUrl: string | null;
   closedAt: string | null; // YYYY-MM-DD — obrigatório ao fechar (ver CloseRecurrencePayload)
+  pausedAt: string | null; // YYYY-MM-DD — data da pausa; limpa ao retomar (vazia nas pausadas antes de existir)
   vatRate: number | null;
   vatIncluded: boolean | null;
+  /** A que mês se refere o pagamento: 0 = o próprio mês (renda), -1 = o anterior (salários). Opcional até o backend novo. */
+  paymentPeriodOffset?: PaymentPeriodOffset;
   createdAt: string;
   updatedAt: string;
 }
+
+export type PaymentPeriodOffset = 0 | -1;
+
+export const PAYMENT_PERIOD_LABELS: Record<PaymentPeriodOffset, string> = {
+  0: "Mês do pagamento",
+  [-1]: "Mês anterior",
+};
 
 export interface LinkedBankMovement {
   id: string;
@@ -143,6 +155,10 @@ export interface OccurrenceDTO {
   /** paidAmountCents - effectiveAmountCents. Nunca ler como "dívida" automaticamente. */
   differenceCents: number;
   displayState: OccurrenceDisplayState;
+  /** (real − previsto) / previsto × 100 — só com fatura. */
+  invoiceDeviationPercent: number | null;
+  /** Desvio ≥ 20 %: associada na mesma, mas a rever. */
+  invoiceDeviationWarning: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -151,6 +167,7 @@ export interface CreateRecurrencePayload {
   name: string;
   supplierId?: string | null;
   supplierName: string;
+  employeeId?: string | null;
   type: RecurrenceType;
   frequency: RecurrenceFrequency;
   costCenterId?: string | null;
@@ -163,12 +180,14 @@ export interface CreateRecurrencePayload {
   paymentMethod: PaymentMethod;
   requireInvoice: boolean;
   notes?: string | null;
+  paymentPeriodOffset?: PaymentPeriodOffset;
 }
 
 export interface UpdateRecurrencePayload {
   name?: string;
   supplierId?: string | null;
   supplierName?: string;
+  employeeId?: string | null;
   costCenterId?: string | null;
   costCenterCategoryId?: string | null;
   category?: string | null;
@@ -180,6 +199,20 @@ export interface UpdateRecurrencePayload {
   notes?: string | null;
   vatRate?: number | null;
   vatIncluded?: boolean | null;
+  paymentPeriodOffset?: PaymentPeriodOffset;
+}
+
+/** Colaborador do RH para associar a uma recorrência de salários (só id, nome e estado). */
+export interface RecurrenceEmployeeDTO {
+  id: string;
+  fullName: string;
+  status: "active" | "inactive";
+}
+
+/** Categoria (grupo/sub-categoria do centro de custo) de salários — ativa a escolha do colaborador. */
+export function isSalaryCategoryName(name: string | null | undefined): boolean {
+  if (!name) return false;
+  return /sal[aá]ri|vencimento|ordenado/i.test(name);
 }
 
 export interface CloseRecurrencePayload {
@@ -197,6 +230,37 @@ export interface MarkOccurrenceAsPaidPayload {
 export interface OccurrenceWithRecurrenceDTO {
   occurrence: OccurrenceDTO;
   recurrenceName: string;
+}
+
+/** Ocorrência (existente ou a gerar) a que uma fatura pode ser associada. */
+export interface InvoiceRecurrenceCandidateDTO {
+  recurrenceId: string;
+  recurrenceName: string;
+  /** `supplier` = mesmo fornecedor; `category_name` = mesma categoria e nome parecido (só sugestão). */
+  matchedBy: "supplier" | "category_name";
+  supplierName: string;
+  period: string; // YYYY-MM
+  occurrenceId: string | null;
+  estimatedAmountCents: number;
+  deviationPercent: number | null;
+}
+
+/** Fatura ↔ recorrência: a associação atual ou, sem ela, as sugestões. */
+export interface InvoiceRecurrenceStatusDTO {
+  linked: OccurrenceWithRecurrenceDTO | null;
+  candidates: InvoiceRecurrenceCandidateDTO[];
+}
+
+export interface LinkInvoiceToRecurrencePayload {
+  invoiceId: string;
+  recurrenceId: string;
+  period: string; // YYYY-MM
+}
+
+/** "+30 %" / "−12,5 %" */
+export function formatDeviation(percent: number): string {
+  const abs = Math.abs(percent).toLocaleString("pt-PT", { maximumFractionDigits: 1 });
+  return `${percent > 0 ? "+" : percent < 0 ? "−" : ""}${abs} %`;
 }
 
 export interface RecurrenceSummaryDTO {

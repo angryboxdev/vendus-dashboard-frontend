@@ -1,12 +1,15 @@
+import type { EmailIntakeDTO, EmailIntakeDestination } from "../../domain/entities/email-intake.ts";
 import {
   apiGet,
   apiPost,
   apiPatch,
+  apiPatchNoContent,
   apiDeleteNoContent,
   apiPostFormData,
   apiPut,
 } from "../../../../lib/api.ts";
 import type { InvoicesApiPort, AddInvoiceLinePayload } from "../../domain/ports/out/invoices-api.port.ts";
+import type { PaymentDocumentImportDTO } from "../../domain/entities/payment-document.ts";
 import type {
   InvoiceDTO,
   InvoiceLineDTO,
@@ -96,8 +99,9 @@ export class HttpInvoicesApiAdapter implements InvoicesApiPort {
     return apiDeleteNoContent(`${BASE}/${encodeURIComponent(id)}${qs}`);
   }
 
-  async deleteLine(invoiceId: string, lineId: string): Promise<void> {
-    return apiDeleteNoContent(`${BASE}/${encodeURIComponent(invoiceId)}/lines/${encodeURIComponent(lineId)}`);
+  async deleteLine(invoiceId: string, lineId: string, confirmRemoveStockReview?: boolean): Promise<void> {
+    const qs = confirmRemoveStockReview ? "?confirmRemoveStockReview=true" : "";
+    return apiDeleteNoContent(`${BASE}/${encodeURIComponent(invoiceId)}/lines/${encodeURIComponent(lineId)}${qs}`);
   }
 
   async classifyLine(invoiceId: string, lineId: string, payload: ClassifyLinePayload): Promise<InvoiceLineDTO> {
@@ -118,11 +122,26 @@ export class HttpInvoicesApiAdapter implements InvoicesApiPort {
     );
   }
 
-  async importInvoice(file: File, documentType?: InvoiceDocumentType): Promise<InvoiceImportResultDTO> {
+  async importInvoice(file: File, documentType?: InvoiceDocumentType, options?: { treatAsInvoice?: boolean; keepDraftLines?: boolean }): Promise<InvoiceImportResultDTO | PaymentDocumentImportDTO> {
     const formData = new FormData();
     formData.append("file", file);
     if (documentType) formData.append("documentType", documentType);
+    if (options?.treatAsInvoice) formData.append("treatAsInvoice", "true");
+    if (options?.keepDraftLines) formData.append("keepDraftLines", "true");
     return apiPostFormData(`${BASE}/import`, formData);
+  }
+
+  async createObligationDraft(file: File, options?: { force?: boolean }): Promise<InvoiceImportResultDTO> {
+    const formData = new FormData();
+    formData.append("file", file);
+    if (options?.force) formData.append("force", "true");
+    return apiPostFormData(`${BASE}/obligations`, formData);
+  }
+
+  async linkObligation(invoiceId: string, file: File): Promise<InvoiceDTO> {
+    const formData = new FormData();
+    formData.append("file", file);
+    return apiPostFormData(`${BASE}/${encodeURIComponent(invoiceId)}/link-obligation`, formData);
   }
 
   async confirmImportedInvoice(id: string, payload: ConfirmImportedInvoicePayload): Promise<InvoiceDTO> {
@@ -131,6 +150,18 @@ export class HttpInvoicesApiAdapter implements InvoicesApiPort {
 
   async getInvoiceAlerts(): Promise<InvoiceAlertsDTO> {
     return apiGet(`${BASE}/alerts`);
+  }
+
+  async getEmailIntake(): Promise<EmailIntakeDTO> {
+    return apiGet(`${BASE}/email-intake`);
+  }
+
+  async generateEmailIntakeAddress(reason?: string | null): Promise<{ email: string; createdAt: string }> {
+    return apiPost(`${BASE}/email-intake/address`, { reason: reason ?? null });
+  }
+
+  async setEmailIntakeDestination(destination: EmailIntakeDestination): Promise<void> {
+    await apiPatchNoContent(`${BASE}/email-intake/settings`, { destination });
   }
 
   async suggestLineClassification(supplierId: string, description?: string): Promise<SuggestClassificationResult | null> {

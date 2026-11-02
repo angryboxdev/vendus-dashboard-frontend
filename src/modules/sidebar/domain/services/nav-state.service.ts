@@ -2,25 +2,39 @@ import type { NavItem, SidebarNavEntry } from "../entities/nav-item.ts";
 import type { SidebarUser } from "../entities/sidebar-user.ts";
 import { canOpenPath } from "../../../access/domain/services/access-ui.service.ts";
 
-const DRE_ITEMS: NavItem[] = [
-  { kind: "item", path: "/dre/demonstrativo", label: "Mapa" },
-  { kind: "item", path: "/dre/receita-bruta", label: "Receitas" },
-  { kind: "item", path: "/dre/custos-fixos", label: "Custos Fixos" },
-  { kind: "item", path: "/dre/custos-variaveis", label: "Custos Variáveis" },
+/**
+ * Menu V1 (protótipo, 2026-10-27): Rentabilidade é um clique direto para o Mapa. Receitas, Custos Fixos e Custos
+ * Variáveis saem do MENU — as rotas e os dados ficam (os ajustes manuais da DRE continuam nessas páginas).
+ */
+const PROFITABILITY_ITEM: NavItem = {
+  kind: "item",
+  path: "/dre/demonstrativo",
+  label: "Mapa de rentabilidade",
+  icon: "profitability",
+  match: ["/dre/receita-bruta", "/dre/custos-fixos", "/dre/custos-variaveis"],
+};
+
+// Mesmas rotas e ecrãs; só os nomes e o agrupamento (task «Stock inteligente» V4 §1).
+const STOCK_ITEMS: NavItem[] = [
+  { kind: "item", path: "/stock/stock", label: "Artigos e ingredientes" },
+  // Inventário: um só item; Stock atual, Movimentos, Contagens e Compras por rever são separadores dentro da página.
+  { kind: "item", path: "/stock/inventario", label: "Inventário", match: ["/stock/movimentacoes", "/stock/historico-movimentos", "/stock/contagens", "/stock/compras-por-rever"] },
+  { kind: "item", path: "/stock/planeamento", label: "Reposição e planeamento" },
+  // Fichas técnicas (V7): página única com Pratos | Preparações | Análise de custos.
+  { kind: "item", path: "/stock/fichas-tecnicas", label: "Fichas técnicas" },
 ];
 
-const STOCK_ITEMS: NavItem[] = [
-  { kind: "item", path: "/stock/movimentacoes", label: "Balanço de stock" },
-  {
-    kind: "item",
-    path: "/stock/historico-movimentos",
-    label: "Histórico de movimentos",
-  },
-  { kind: "item", path: "/stock/stock", label: "Itens de stock" },
-  { kind: "item", path: "/stock/pizzas", label: "Fichas Técnicas" },
-  { kind: "item", path: "/stock/contagens", label: "Contagens de stock" },
-  { kind: "item", path: "/stock/planeamento", label: "Planeamento" },
-];
+/** Itens do grupo em blocos: soltos, ou um subgrupo com os seus itens seguidos. */
+export function chunkBySubgroup(items: NavItem[]): ({ kind: "item"; item: NavItem } | { kind: "subgroup"; label: string; items: NavItem[] })[] {
+  const out: ({ kind: "item"; item: NavItem } | { kind: "subgroup"; label: string; items: NavItem[] })[] = [];
+  for (const item of items) {
+    const last = out[out.length - 1];
+    if (item.subgroup && last?.kind === "subgroup" && last.label === item.subgroup) last.items.push(item);
+    else if (item.subgroup) out.push({ kind: "subgroup", label: item.subgroup, items: [item] });
+    else out.push({ kind: "item", item });
+  }
+  return out;
+}
 
 /** Caminhos do RH antigo (hoje redirecionam para o Novo RH). */
 export const LEGACY_HR_PATHS = ["/hr/overview", "/hr/people", "/hr/schedules", "/hr/calendar", "/hr/ferias", "/hr/assiduidade", "/hr/pedidos", "/hr/historico", "/hr/employees"] as const;
@@ -42,26 +56,41 @@ const CRM_ITEMS: NavItem[] = [
   { kind: "item", path: "/crm/parameters", label: "Parâmetros" },
 ];
 
+// Fluxo de caixa passa para o Financeiro (mesma página e rota). Declaração de Vendas passa para Operação.
 const FINANCIAL_ITEMS: NavItem[] = [
-  { kind: "item", path: "/financial/cost-centers", label: "Centros de Custo" },
+  { kind: "item", path: "/financial/cost-centers", label: "Categorias" },
   { kind: "item", path: "/financial/suppliers", label: "Fornecedores" },
   { kind: "item", path: "/financial/invoices", label: "Faturas" },
   { kind: "item", path: "/financial/recurrences", label: "Recorrências" },
-  { kind: "item", path: "/financial/bank-statements", label: "Conciliação Bancária" },
+  { kind: "item", path: "/financial/bank-statements", label: "Conciliação bancária" },
+  { kind: "item", path: "/dre/fluxo-caixa", label: "Fluxo de caixa" },
+  { kind: "item", path: "/dre/conferencia-vendas", label: "Conferência de vendas" },
+  { kind: "item", path: "/dre/plataformas", label: "Plataformas de delivery" },
   { kind: "item", path: "/financial/accounting", label: "Contabilidade" },
+];
+
+// Operação (proposta): o dia a dia das vendas — páginas que já existem, nas mesmas rotas.
+const OPERATIONS_ITEMS: NavItem[] = [
+  { kind: "item", path: "/cash-closings", label: "Fechos de Caixa" },
   { kind: "item", path: "/financial/sales-declaration", label: "Declaração de Vendas" },
+  { kind: "item", path: "/air-menu", label: "Air Menu" },
+  { kind: "item", path: "/vendus", label: "Vendus" },
+];
+
+/**
+ * Configurações (fim do menu, junto ao bloco do utilizador): as entradas que já existiam — mesmas rotas e
+ * permissões — e as integrações técnicas. Sem página «Integrações» vazia: o subgrupo leva aos ecrãs reais.
+ */
+const SETTINGS_ITEMS: NavItem[] = [
+  { kind: "item", path: "/empresa", label: "Empresa e Estrutura" },
+  { kind: "item", path: "/admin/users", label: "Utilizadores e permissões", match: ["/admin/access-profiles"] },
+  // Um destino único (sem terceiro nível): a página Integrações lista Faturas por email e Tokens de dispositivo.
+  { kind: "item", path: "/configuracoes/integracoes", label: "Integrações", match: ["/configuracoes/integracoes/faturas-por-email", "/admin/location-tokens"] },
 ];
 
 export function buildTree(user: SidebarUser): SidebarNavEntry[] {
   const entries: SidebarNavEntry[] = [
-    {
-      kind: "group",
-      id: "dre",
-      label: "Mapa de rentabilidade",
-      icon: "profitability",
-      basePath: "/dre",
-      items: DRE_ITEMS,
-    },
+    PROFITABILITY_ITEM,
     {
       kind: "group",
       id: "stock",
@@ -94,15 +123,23 @@ export function buildTree(user: SidebarUser): SidebarNavEntry[] {
       basePath: "/financial",
       items: FINANCIAL_ITEMS,
     },
-    { kind: "item", path: "/cash-closings", label: "Fechos de Caixa", icon: "cashClosings" },
-    { kind: "item", path: "/air-menu", label: "Air Menu", icon: "airMenu" },
-    { kind: "item", path: "/vendus", label: "Vendus", icon: "vendus" },
-    // Base Organizacional — fora de RH; abas internas (Empresa | …) na própria página.
-    { kind: "item", path: "/empresa", label: "Empresa & Estrutura", icon: "company" },
+    {
+      kind: "group",
+      id: "operations",
+      label: "Operação",
+      icon: "cashClosings",
+      basePath: "/operacao",
+      items: OPERATIONS_ITEMS,
+    },
+    {
+      kind: "group",
+      id: "settings",
+      label: "Configurações",
+      icon: "settings",
+      basePath: "/configuracoes",
+      items: SETTINGS_ITEMS,
+    },
   ];
-
-  entries.push({ kind: "item", path: "/admin/users", label: "Utilizadores", icon: "users" });
-  entries.push({ kind: "item", path: "/admin/location-tokens", label: "Tokens de dispositivo", icon: "deviceTokens" });
 
   const access = user.access;
   // Sem acesso efetivo carregado: comportamento antigo (itens de administração só para admin).
@@ -120,6 +157,13 @@ export function resolveActiveGroup(
   tree: SidebarNavEntry[],
   currentPath: string,
 ): string | null {
+  // Primeiro pelos destinos (Fluxo de caixa vive em /dre/… mas é do Financeiro; Declaração de Vendas vive em
+  // /financial/… mas é da Operação); depois pelo prefixo do grupo (ecrãs internos sem item próprio).
+  for (const entry of tree) {
+    if (entry.kind === "group" && entry.items.some((i) => [i.path, ...(i.match ?? [])].some((p) => isItemActive(p, currentPath)))) {
+      return entry.id;
+    }
+  }
   for (const entry of tree) {
     if (entry.kind === "group" && currentPath.startsWith(entry.basePath)) {
       return entry.id;
@@ -135,4 +179,14 @@ export function isItemActive(
 ): boolean {
   if (end) return currentPath === path;
   return currentPath === path || currentPath.startsWith(path + "/");
+}
+
+
+/** Grupo fixo no fundo da barra, junto ao utilizador (Menu V1: pedido do utilizador). */
+export const BOTTOM_GROUP_ID = "settings";
+
+/** Separa os módulos da lista principal do grupo fixo no fundo (Configurações). */
+export function splitBottom(tree: SidebarNavEntry[]): { main: SidebarNavEntry[]; bottom: SidebarNavEntry[] } {
+  const isBottom = (e: SidebarNavEntry) => e.kind === "group" && e.id === BOTTOM_GROUP_ID;
+  return { main: tree.filter((e) => !isBottom(e)), bottom: tree.filter(isBottom) };
 }

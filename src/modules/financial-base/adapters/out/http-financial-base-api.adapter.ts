@@ -19,6 +19,7 @@ import type {
   Supplier,
   SupplierWithStats,
   SupplierDetail,
+  SupplierPlanningSummary,
   CreateSupplierPayload,
   UpdateSupplierPayload,
   SupplierLocationRule,
@@ -113,12 +114,20 @@ export class HttpFinancialBaseApiAdapter implements FinancialBaseApiPort {
     return apiGet(`${BASE}/suppliers/${encodeURIComponent(id)}/detail`);
   }
 
+  async getSupplierPlanningSummary(id: string): Promise<SupplierPlanningSummary> {
+    return apiGet(`${BASE}/suppliers/${encodeURIComponent(id)}/planning-summary`);
+  }
+
   async createSupplier(payload: CreateSupplierPayload): Promise<Supplier> {
     return apiPost(`${BASE}/suppliers`, payload);
   }
 
   async updateSupplier(id: string, payload: UpdateSupplierPayload): Promise<Supplier> {
     return apiPatch(`${BASE}/suppliers/${encodeURIComponent(id)}`, payload);
+  }
+
+  async fillSupplierLogos(after?: string): Promise<{ processed: number; filled: number; next: string | null }> {
+    return apiPost("/api/invoices/supplier-logos/fill", after ? { after } : {});
   }
 
   async setSupplierStatus(id: string, status: "active" | "inactive"): Promise<Supplier> {

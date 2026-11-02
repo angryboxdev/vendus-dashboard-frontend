@@ -6,10 +6,15 @@ import { CustosFixosPage } from "./pages/dre/CustosFixosPage";
 import { CustosVariaveisPage } from "./pages/dre/CustosVariaveisPage";
 import { DemonstrativoPage } from "./pages/dre/DemonstrativoPage";
 import { DreLayout } from "./pages/dre/DreLayout";
+import { FluxoCaixaPage } from "./pages/dre/FluxoCaixaPage";
+import { ConferenciaVendasPage } from "./pages/dre/ConferenciaVendasPage";
+import { PlataformasPage } from "./pages/dre/PlataformasPage";
+import { ControleGeralPage } from "./pages/dre/ControleGeralPage";
 import { ReceitaBrutaPage } from "./pages/dre/ReceitaBrutaPage";
 import { MovimentacoesPage } from "./pages/stock/MovimentacoesPage";
-import { PizzasPage } from "./pages/stock/PizzasPage";
+import { FichasTecnicasPage } from "./pages/stock/FichasTecnicasPage";
 import { StockLayout } from "./pages/stock/StockLayout";
+import { InventoryIndexRedirect, InventoryLayout } from "./pages/stock/InventoryLayout";
 import { StockMovementHistoryPage } from "./pages/stock/StockMovementHistoryPage";
 import { StockPage } from "./pages/stock/StockPage";
 import { Sidebar } from "./modules/sidebar/adapters/in/SidebarView.tsx";
@@ -39,6 +44,8 @@ import { SuppliersView } from "./modules/financial-base/adapters/in/SuppliersVie
 import { SupplierDetailView } from "./modules/financial-base/adapters/in/SupplierDetailView.tsx";
 import { InvoicesProvider } from "./modules/invoices/invoices.module.tsx";
 import { InvoicesView } from "./modules/invoices/adapters/in/InvoicesView.tsx";
+import { EmailIntakeSettingsView } from "./modules/invoices/adapters/in/EmailIntakeSettingsView.tsx";
+import { IntegrationsPage } from "./pages/settings/IntegrationsPage.tsx";
 import { AccountingProvider } from "./modules/accounting/accounting.module.tsx";
 import { AccountingView } from "./modules/accounting/adapters/in/AccountingView.tsx";
 import { PayableEntriesProvider } from "./modules/payable-entries/payable-entries.module.tsx";
@@ -46,6 +53,7 @@ import { PayableEntriesView } from "./modules/payable-entries/adapters/in/Payabl
 import { BankStatementsProvider } from "./modules/bank-statements/bank-statements.module.tsx";
 import { BankAccountCalendarView } from "./modules/bank-statements/adapters/in/BankAccountCalendarView.tsx";
 import { MonthDetailView } from "./modules/bank-statements/adapters/in/MonthDetailView.tsx";
+import { RecurringMovementsView } from "./modules/bank-statements/adapters/in/RecurringMovementsView.tsx";
 import { BankAccountsProvider } from "./modules/bank-accounts/bank-accounts.module.tsx";
 import { BanksView } from "./modules/bank-accounts/adapters/in/BanksView.tsx";
 import { BankAccountsView } from "./modules/bank-accounts/adapters/in/BankAccountsView.tsx";
@@ -178,6 +186,10 @@ export default function App() {
                 />
                 <Route element={<DreLayout />}>
                   <Route path="/dre/demonstrativo" element={<DemonstrativoPage />} />
+                  <Route path="/dre/fluxo-caixa" element={<FluxoCaixaPage />} />
+                  <Route path="/dre/conferencia-vendas" element={<ConferenciaVendasPage />} />
+                  <Route path="/dre/plataformas" element={<PlataformasPage />} />
+                  <Route path="/dre/controle-geral" element={<ControleGeralPage />} />
                   <Route path="/dre/receita-bruta" element={<ReceitaBrutaPage />} />
                   <Route path="/dre/custos-fixos" element={<CustosFixosPage />} />
                   <Route
@@ -189,33 +201,20 @@ export default function App() {
                   path="/stock"
                   element={<Navigate to="/stock/movimentacoes" replace />}
                 />
+                <Route path="/fichas-tecnicas" element={<Navigate to="/stock/fichas-tecnicas" replace />} />
                 <Route element={<StockLayout />}>
+                  <Route path="/stock/inventario" element={<InventoryIndexRedirect />} />
+                  <Route
+                    element={
+                      <StockPurchaseReviewProvider>
+                        <InventoryLayout />
+                      </StockPurchaseReviewProvider>
+                    }
+                  >
                   <Route path="/stock/movimentacoes" element={<MovimentacoesPage />} />
                   <Route
                     path="/stock/historico-movimentos"
                     element={<StockMovementHistoryPage />}
-                  />
-                  <Route path="/stock/stock" element={<StockPage />} />
-                  <Route path="/stock/pizzas" element={<PizzasPage />} />
-                  <Route
-                    path="/stock/compras-por-rever"
-                    element={
-                      <FinancialBaseProvider>
-                        <StockPurchaseReviewProvider>
-                          <StockPurchaseReviewsListView />
-                        </StockPurchaseReviewProvider>
-                      </FinancialBaseProvider>
-                    }
-                  />
-                  <Route
-                    path="/stock/compras-por-rever/:id"
-                    element={
-                      <FinancialBaseProvider>
-                        <StockPurchaseReviewProvider>
-                          <StockPurchaseReviewDetailView />
-                        </StockPurchaseReviewProvider>
-                      </FinancialBaseProvider>
-                    }
                   />
                   <Route
                     path="/stock/contagens"
@@ -231,6 +230,32 @@ export default function App() {
                       <StockCountProvider>
                         <StockCountSessionDetailView />
                       </StockCountProvider>
+                    }
+                  />
+                  <Route
+                    path="/stock/compras-por-rever"
+                    element={
+                      <FinancialBaseProvider>
+                        <StockPurchaseReviewProvider>
+                          <StockPurchaseReviewsListView />
+                        </StockPurchaseReviewProvider>
+                      </FinancialBaseProvider>
+                    }
+                  />
+                  </Route>
+                  <Route path="/stock/stock" element={<StockPage />} />
+                  {/* Fichas técnicas (V7): quarta entrada da Gestão de Stock; os endereços antigos continuam a abrir. */}
+                  <Route path="/stock/fichas-tecnicas" element={<FichasTecnicasPage />} />
+                  <Route path="/stock/pizzas" element={<Navigate to="/stock/fichas-tecnicas" replace />} />
+                  {/* Detalhe de uma compra: fora dos separadores do Inventário, em largura total. */}
+                  <Route
+                    path="/stock/compras-por-rever/:id"
+                    element={
+                      <FinancialBaseProvider>
+                        <StockPurchaseReviewProvider>
+                          <StockPurchaseReviewDetailView />
+                        </StockPurchaseReviewProvider>
+                      </FinancialBaseProvider>
                     }
                   />
                   <Route
@@ -331,11 +356,13 @@ export default function App() {
                                       }
                                     />
                                     <Route path="payable-entries" element={<PayableEntriesView />} />
-                                    <Route path="recurrences" element={<RecurrencesView />} />
+                                    <Route path="recurrences" element={<RecurrencesMonthlyView />} />
+                                    <Route path="recurrences/history" element={<RecurrencesView />} />
                                     <Route path="recurrences/monthly/:year/:month" element={<RecurrencesMonthlyView />} />
                                     <Route path="recurrences/:id" element={<RecurrenceDetailView />} />
                                     <Route path="bank-statements" element={<BanksView />} />
                                     <Route path="bank-statements/banks/:bankId" element={<BankAccountsView />} />
+                                    <Route path="bank-statements/banks/:bankId/recurring" element={<RecurringMovementsView />} />
                                     <Route path="bank-statements/banks/:bankId/accounts/:accountId" element={<BankAccountCalendarView />} />
                                     <Route path="bank-statements/banks/:bankId/accounts/:accountId/:year/:month" element={<MonthDetailView />} />
                                   </Routes>
@@ -395,6 +422,15 @@ export default function App() {
                 <Route path="/admin/users/:userId" element={<AccessProvider><UserEditorView /></AccessProvider>} />
                 <Route path="/admin/access-profiles" element={<AccessProvider><ProfilesView /></AccessProvider>} />
                 <Route path="/admin/location-tokens" element={<LocationCredentialsAdminView />} />
+                <Route path="/configuracoes/integracoes" element={<IntegrationsPage />} />
+                <Route
+                  path="/configuracoes/integracoes/faturas-por-email"
+                  element={
+                    <InvoicesProvider>
+                      <EmailIntakeSettingsView />
+                    </InvoicesProvider>
+                  }
+                />
               </Routes>
             </AppMain>
           </div>

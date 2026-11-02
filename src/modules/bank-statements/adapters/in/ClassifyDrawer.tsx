@@ -1,11 +1,20 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { NumericInput } from "../../../../components/NumericInput.tsx";
 import { createPortal } from "react-dom";
+import { Link, useParams } from "react-router-dom";
+import { isStrongCandidate } from "../../domain/services/suggestions.ts";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import {
+  canBeRecurring,
+  recurringMatchPreview,
+  suggestedRuleName,
+  type RecurringRuleDraft,
+} from "../../domain/services/recurring-rule.ts";
 import { useBankStatementsModule } from "../../bank-statements.module.tsx";
 import { useFinancialBaseModule } from "../../../financial-base/financial-base.module.tsx";
 import { useInvoicesModule } from "../../../invoices/invoices.module.tsx";
 import { usePayableRecurrencesModule } from "../../../payable-recurrences/payable-recurrences.module.tsx";
+import { useRuleRecurrences, paymentPeriodHint } from "./useRuleRecurrences.ts";
 import { ApiError } from "../../../../lib/api.ts";
 import type {
   CostCenterGroup,
@@ -77,10 +86,11 @@ function ReconciliationBadge({ status }: { status: ReconciliationStatus }) {
 
 const VAT_RATES = [0, 6, 13, 23] as const;
 type VatMode = "included" | "excluded" | "exempt";
-type ClassifyTab = "sistema" | "justificar";
+type ClassifyTab = "classificar" | "sistema" | "justificar";
+/** Campos do formulário: os de um tipo de justificação, ou os de «Classificar» (categoria, fornecedor, IVA). */
+type FormType = JustificationType | "classificar";
 
 /** Só para decidir se vale a pena perguntar "total ou parcial" — diferenças de arredondamento não geram a pergunta. Não é mais usado para decidir Pago vs Pago parcialmente (isso agora é sempre uma escolha explícita do utilizador). */
-const OCCURRENCE_AMOUNT_MATCH_TOLERANCE_CENTS = 100;
 
 /** Extrai {year, month} de uma data YYYY-MM-DD sem passar por `new Date(string)` (evita o parsing UTC-meia-noite desfasar o mês em fusos negativos). */
 function yearMonthFromDateString(s: string): { year: number; month: number } {
@@ -97,23 +107,23 @@ const TAB_B_SUB_TYPES: JustificationType[] = [
   "sem_justificativa",
 ];
 
-function showsDocument(jt: JustificationType) {
+function showsDocument(jt: FormType) {
   return ["recibo_comprovativo", "despesa_bancaria_automatica", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
 }
-function showsSupplier(jt: JustificationType) {
-  return ["recibo_comprovativo", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
+function showsSupplier(jt: FormType) {
+  return ["classificar", "recibo_comprovativo", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
 }
-function showsCostCenter(jt: JustificationType) {
-  return ["recibo_comprovativo", "despesa_bancaria_automatica", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
+function showsCostCenter(jt: FormType) {
+  return ["classificar", "recibo_comprovativo", "despesa_bancaria_automatica", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
 }
-function showsVat(jt: JustificationType) {
-  return ["recibo_comprovativo", "despesa_bancaria_automatica", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
+function showsVat(jt: FormType) {
+  return ["classificar", "recibo_comprovativo", "despesa_bancaria_automatica", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
 }
-function showsTransferTarget(jt: JustificationType) { return jt === "transferencia_interna"; }
-function showsOccurrence(jt: JustificationType) { return jt === "contrato_recorrencia"; }
-function requiresSupplier(jt: JustificationType) { return jt === "contrato_recorrencia"; }
-function requiresCostCenter(jt: JustificationType) { return showsCostCenter(jt); }
-function requiresNotes(jt: JustificationType) { return jt === "sem_justificativa"; }
+function showsTransferTarget(jt: FormType) { return jt === "transferencia_interna"; }
+function showsOccurrence(jt: FormType) { return jt === "contrato_recorrencia"; }
+function requiresSupplier(jt: FormType) { return jt === "contrato_recorrencia"; }
+function requiresCostCenter(jt: FormType) { return showsCostCenter(jt); }
+function requiresNotes(jt: FormType) { return jt === "sem_justificativa"; }
 
 // ── EntityCard / InvoiceCard ──────────────────────────────────────────────────
 
@@ -200,6 +210,18 @@ export type ClassifyDrawerSuggestion =
       notes: string | null;
       vatRate: number | null;
       vatIncluded: boolean | null;
+    }
+  | {
+      /** Recorrência sem fatura (salário, renda…): «Contrato / Recorrência» com a ocorrência já escolhida. */
+      kind: "occurrence_match";
+      occurrenceId: string;
+      justificationType: JustificationType;
+      costCenterGroupId: string | null;
+      costCenterCategoryId: string | null;
+      supplierId: string | null;
+      notes: string | null;
+      vatRate: number | null;
+      vatIncluded: boolean | null;
     };
 
 interface AllocationEntry {
@@ -244,7 +266,8 @@ export function ClassifyDrawer({
   /** Pre-fills the form from a "Sugestões" tab suggestion — see ClassifyDrawerSuggestion. */
   suggestion?: ClassifyDrawerSuggestion | null;
   onClose: () => void;
-  onSave: (payload: ClassifyMovementPayload) => void;
+  /** `recurring`: «Classificar sempre assim» — o chamador cria a regra depois de gravar a classificação. */
+  onSave: (payload: ClassifyMovementPayload, recurring?: RecurringRuleDraft | null) => void;
   onReconcile: (
     entityLinks: Array<{
       entityType: "invoice" | "payable_entry";
@@ -270,6 +293,7 @@ export function ClassifyDrawer({
   inline?: boolean;
 }) {
   const { api } = useBankStatementsModule();
+  const { bankId } = useParams<{ bankId?: string }>();
   const fbApi = useFinancialBaseModule().api;
   const invApi = useInvoicesModule().api;
   const recurrencesApi = usePayableRecurrencesModule().api;
@@ -284,13 +308,15 @@ export function ClassifyDrawer({
 
   // Which tab to open when entering edit mode
   const defaultTab: ClassifyTab =
-    suggestion?.kind === "repeat_justification" ? "justificar"
+    (suggestion?.kind === "repeat_justification" || suggestion?.kind === "occurrence_match") ? "justificar"
     : suggestion?.kind === "entity_match" ? "sistema"
     : movement.entityLinks.length > 0 ? "sistema"
     : movement.justificationType && movement.justificationType !== "fatura" ? "justificar"
     : "sistema";
 
   const [activeTab, setActiveTab] = useState<ClassifyTab>(defaultTab);
+  /** «Classificar» e «Justificar» partilham o formulário; os campos dependem disto. */
+  const formTab = activeTab === "classificar" || activeTab === "justificar";
 
   // Reset to summary view whenever a different movement is selected.
   // Note: the other form fields below (allocations, subType, notes, cost
@@ -376,38 +402,58 @@ export function ClassifyDrawer({
   });
 
   const [subType, setSubType] = useState<JustificationType>(
-    suggestion?.kind === "repeat_justification" ? suggestion.justificationType
+    (suggestion?.kind === "repeat_justification" || suggestion?.kind === "occurrence_match") ? suggestion.justificationType
     : movement.justificationType && movement.justificationType !== "fatura" ? movement.justificationType
     : "recibo_comprovativo",
   );
   const [notes, setNotes] = useState(
-    suggestion?.kind === "repeat_justification" ? (suggestion.notes ?? "") : (movement.notes ?? ""),
+    (suggestion?.kind === "repeat_justification" || suggestion?.kind === "occurrence_match") ? (suggestion.notes ?? "") : (movement.notes ?? ""),
   );
   const [transferTarget, setTransferTarget] = useState("");
   const [groupId, setGroupId] = useState<string>(
-    (suggestion?.kind === "repeat_justification" ? suggestion.costCenterGroupId : movement.costCenterGroupId) ?? "",
+    ((suggestion?.kind === "repeat_justification" || suggestion?.kind === "occurrence_match") ? suggestion.costCenterGroupId : movement.costCenterGroupId) ?? "",
   );
   const [categoryId, setCategoryId] = useState<string>(
-    (suggestion?.kind === "repeat_justification" ? suggestion.costCenterCategoryId : movement.costCenterCategoryId) ?? "",
+    ((suggestion?.kind === "repeat_justification" || suggestion?.kind === "occurrence_match") ? suggestion.costCenterCategoryId : movement.costCenterCategoryId) ?? "",
   );
   const [supplierId, setSupplierId] = useState<string>(
-    (suggestion?.kind === "repeat_justification" ? suggestion.supplierId : movement.supplierId) ?? "",
+    ((suggestion?.kind === "repeat_justification" || suggestion?.kind === "occurrence_match") ? suggestion.supplierId : movement.supplierId) ?? "",
   );
   const [supplierSearch, setSupplierSearch] = useState("");
   const [supplierOpen, setSupplierOpen] = useState(false);
   const [occurrenceId, setOccurrenceId] = useState<string>(
-    movement.matchedEntityType === "recurrence_occurrence" ? (movement.matchedEntityId ?? "") : ""
+    suggestion?.kind === "occurrence_match" ? suggestion.occurrenceId
+    : movement.matchedEntityType === "recurrence_occurrence" ? (movement.matchedEntityId ?? "") : ""
   );
   const [occurrenceSearch, setOccurrenceSearch] = useState("");
   const [occurrenceOpen, setOccurrenceOpen] = useState(false);
   const [vatMode, setVatMode] = useState<VatMode>(
-    suggestion?.kind === "repeat_justification" && suggestion.vatRate != null
+    (suggestion?.kind === "repeat_justification" || suggestion?.kind === "occurrence_match") && suggestion.vatRate != null
       ? (suggestion.vatIncluded ? "included" : "excluded")
       : "exempt",
   );
   const [vatRate, setVatRate] = useState<number>(
-    suggestion?.kind === "repeat_justification" && suggestion.vatRate != null ? suggestion.vatRate : 23,
+    (suggestion?.kind === "repeat_justification" || suggestion?.kind === "occurrence_match") && suggestion.vatRate != null ? suggestion.vatRate : 23,
   );
+  // «Movimento recorrente»: guardar esta classificação como regra para os próximos meses.
+  const [recurringOn, setRecurringOn] = useState(false);
+  const [recurringName, setRecurringName] = useState(() => suggestedRuleName(movement));
+  const [recurringFixed, setRecurringFixed] = useState(false);
+  const [recurringApply, setRecurringApply] = useState(true);
+  // «Contrato / Recorrência» também pode virar regra: liga cada pagamento futuro à recorrência (fica paga).
+  const formType: FormType = activeTab === "classificar" ? "classificar" : subType;
+  const recurringAvailable = activeTab === "classificar" || canBeRecurring(subType) || subType === "contrato_recorrencia";
+  const recurringForRecurrence = activeTab !== "classificar" && subType === "contrato_recorrencia";
+  const [ruleRecurrenceId, setRuleRecurrenceId] = useState("");
+  const { recurrences: ruleRecurrences } = useRuleRecurrences(recurringForRecurrence && recurringOn);
+  const { data: rules = [] } = useQuery({
+    queryKey: ["bank-rules"],
+    queryFn: () => api.listRules(),
+    enabled: !!movement.classifiedByRuleId,
+    staleTime: 60_000,
+  });
+  const appliedRule = movement.classifiedByRuleId ? rules.find((r) => r.id === movement.classifiedByRuleId) : undefined;
+
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [documentUrl, setDocumentUrl] = useState<string | null>(movement.documentUrl);
@@ -420,7 +466,7 @@ export function ClassifyDrawer({
     staleTime: 300_000,
   });
 
-  const { data: categories = [] } = useQuery<CostCenterCategory[]>({
+  const { data: categories = [], isFetched: categoriesFetched } = useQuery<CostCenterCategory[]>({
     queryKey: ["cost-center-categories", groupId],
     queryFn: () => fbApi.listCostCenterCategories({ groupId, isActive: true }),
     enabled: !!groupId,
@@ -436,11 +482,16 @@ export function ClassifyDrawer({
   const { data: occurrenceCandidates = [] } = useQuery<OccurrenceCandidateDTO[]>({
     queryKey: ["occurrence-candidates", occurrenceSearch],
     queryFn: () => api.searchOccurrenceCandidates({ q: occurrenceSearch || undefined, referenceDate: movement.bookingDate }),
-    enabled: showsOccurrence(subType),
+    enabled: showsOccurrence(formType),
     staleTime: 30_000,
   });
 
   const selectedOccurrence = occurrenceCandidates.find((o) => o.id === occurrenceId) ?? null;
+  // Por defeito, a recorrência da ocorrência escolhida (se não exigir fatura).
+  const effectiveRuleRecurrenceId =
+    ruleRecurrenceId ||
+    (selectedOccurrence && ruleRecurrences.some((r) => r.id === selectedOccurrence.recurrenceId) ? selectedOccurrence.recurrenceId : "");
+  const ruleRecurrence = ruleRecurrences.find((r) => r.id === effectiveRuleRecurrenceId);
 
   const selectedSupplier = suppliers.find((s) => s.id === supplierId) ?? null;
 
@@ -672,27 +723,6 @@ export function ClassifyDrawer({
     setStaleConflict(null);
   }
 
-  const [pendingOccurrencePayload, setPendingOccurrencePayload] = useState<ClassifyMovementPayload | null>(null);
-  const [markingOccurrencePaid, setMarkingOccurrencePaid] = useState(false);
-
-  async function handleConfirmFullPayment() {
-    if (!pendingOccurrencePayload || !occurrenceId) return;
-    setMarkingOccurrencePaid(true);
-    try {
-      await recurrencesApi.markOccurrenceAsPaid(occurrenceId, { paidAt: movement.bookingDate });
-      onSave(pendingOccurrencePayload);
-      setPendingOccurrencePayload(null);
-    } finally {
-      setMarkingOccurrencePaid(false);
-    }
-  }
-
-  function handleConfirmPartialPayment() {
-    if (!pendingOccurrencePayload) return;
-    onSave(pendingOccurrencePayload);
-    setPendingOccurrencePayload(null);
-  }
-
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (activeTab === "sistema") {
@@ -712,38 +742,38 @@ export function ClassifyDrawer({
       }
       return;
     }
-    const payload: ClassifyMovementPayload = {
-      justificationType: subType,
-      notes: notes || undefined,
-      documentUrl: documentUrl ?? undefined,
-    };
-    if (showsCostCenter(subType) && groupId) payload.costCenterGroupId = groupId;
-    if (showsCostCenter(subType) && categoryId) payload.costCenterCategoryId = categoryId;
-    if (showsSupplier(subType) && supplierId) payload.supplierId = supplierId;
-    if (showsOccurrence(subType) && occurrenceId) {
+    const payload: ClassifyMovementPayload =
+      activeTab === "classificar"
+        ? { mode: "classify", notes: notes || undefined }
+        : { justificationType: subType, notes: notes || undefined, documentUrl: documentUrl ?? undefined };
+    if (showsCostCenter(formType) && groupId) payload.costCenterGroupId = groupId;
+    if (showsCostCenter(formType) && categoryId) payload.costCenterCategoryId = categoryId;
+    if (showsSupplier(formType) && supplierId) payload.supplierId = supplierId;
+    if (showsOccurrence(formType) && occurrenceId) {
       payload.matchedEntityType = "recurrence_occurrence";
       payload.matchedEntityId = occurrenceId;
     }
-    if (showsVat(subType) && vatMode !== "exempt") {
+    if (showsVat(formType) && vatMode !== "exempt") {
       payload.vatRate = vatRate;
       payload.vatIncluded = vatMode === "included";
     }
-    if (showsTransferTarget(subType) && transferTarget)
+    if (showsTransferTarget(formType) && transferTarget)
       payload.notes = transferTarget + (notes ? `\n${notes}` : "");
 
-    // Valor não bate certo com o previsto da recorrência — pergunta se é o
-    // pagamento total (aceite mesmo sendo menor) ou só parcial, em vez de
-    // adivinhar por uma tolerância (spec: "se não for o valor correto, deve
-    // perguntar se é o pagamento total ou parcial").
-    if (showsOccurrence(subType) && occurrenceId && selectedOccurrence) {
-      const diff = Math.abs(movement.amount - selectedOccurrence.effectiveAmountCents);
-      if (diff > OCCURRENCE_AMOUNT_MATCH_TOLERANCE_CENTS) {
-        setPendingOccurrencePayload(payload);
-        return;
-      }
-    }
+    // Ligado a uma ocorrência, o backend deixa-a paga mesmo com valor diferente do previsto (decisão do
+    // utilizador); a recorrência mostra a diferença real vs previsto pelos movimentos ligados.
 
-    onSave(payload);
+    onSave(
+      payload,
+      recurringOn && recurringAvailable
+        ? {
+            name: recurringName,
+            fixedAmount: recurringFixed,
+            applyToExisting: recurringApply,
+            ...(recurringForRecurrence && effectiveRuleRecurrenceId && { recurrenceId: effectiveRuleRecurrenceId }),
+          }
+        : null,
+    );
   }
 
   const canSubmitA =
@@ -752,15 +782,25 @@ export function ClassifyDrawer({
     !overAllocated &&
     allocations.every((a) => (a.documentType === "credit_note" ? a.allocatedCents < 0 : a.allocatedCents > 0)) &&
     !groupedSettlementMut.isPending;
-  const canSubmitB =
-    activeTab === "justificar" &&
-    (!requiresSupplier(subType) || !!supplierId) &&
-    (!requiresCostCenter(subType) || (!!groupId && !!categoryId)) &&
-    (!requiresNotes(subType) || !!notes.trim()) &&
-    !uploading;
+  // Categoria sem subcategorias ativas: basta a categoria (antes o botão ficava bloqueado sem saída).
+  const needsCategory = requiresCostCenter(formType) && !!groupId && !(categoriesFetched && categories.length === 0);
+  /** O que falta para poder classificar no separador «Justificar despesa» (mostrado junto ao botão). */
+  const missingB = [
+    // Com a ocorrência escolhida o fornecedor é dispensável: a recorrência já diz quem recebe (ex.: salários).
+    // Idem com «Classificar sempre assim» ligado a uma recorrência (a regra paga a ocorrência do mês certo).
+    requiresSupplier(formType) && !supplierId && !occurrenceId && !(recurringOn && recurringForRecurrence && effectiveRuleRecurrenceId) ? "fornecedor" : null,
+    recurringOn && recurringForRecurrence && !effectiveRuleRecurrenceId ? "recorrência a pagar (em «Classificar sempre assim»)" : null,
+    requiresCostCenter(formType) && !groupId ? "categoria" : null,
+    needsCategory && !categoryId ? "subcategoria" : null,
+    requiresNotes(formType) && !notes.trim() ? "notas (motivo)" : null,
+  ].filter((x): x is string => x !== null);
+  const canSubmitB = formTab && missingB.length === 0 && !uploading;
   const canSubmit = canSubmitA || canSubmitB;
 
-  const candidateEntityIds = new Set(candidates.map((c) => c.entityId));
+  // Só as sugestões fortes (nome + valor, ≥ 90%) aparecem como «Sugestões automáticas»; as restantes
+  // continuam a aparecer nos resultados da pesquisa manual.
+  const suggestedCandidates = candidates.filter((c) => isStrongCandidate(c) && !allocatedEntityIds.has(c.entityId));
+  const candidateEntityIds = new Set(suggestedCandidates.map((c) => c.entityId));
   const filteredSearchResults = invoiceSearchResults.filter(
     (inv) =>
       !candidateEntityIds.has(inv.id) &&
@@ -796,6 +836,22 @@ export function ClassifyDrawer({
         {!isEditMode ? (
           <>
             <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
+              {movement.classifiedByRuleId && (
+                <div className="rounded-lg border border-violet-100 bg-violet-50/60 px-4 py-3">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-violet-600">Conciliado automaticamente</p>
+                  <p className="mt-1 text-sm text-violet-900">
+                    Pelo movimento recorrente <span className="font-semibold">«{appliedRule?.name ?? "…"}»</span>.
+                  </p>
+                  <p className="mt-1 text-xs text-violet-700">
+                    «Anular justificação» devolve-o a por classificar; «Alterar classificação» passa a ser manual.
+                  </p>
+                  {bankId && (
+                    <Link to={`/financial/bank-statements/banks/${bankId}/recurring`} className="mt-2 inline-block text-xs font-semibold text-violet-700 hover:underline">
+                      Ver movimentos recorrentes do banco →
+                    </Link>
+                  )}
+                </div>
+              )}
               {/* How it was classified */}
               {movement.entityLinks.length > 0 ? (
                 <div>
@@ -855,7 +911,7 @@ export function ClassifyDrawer({
                       const c = categories.find((c) => c.id === movement.costCenterCategoryId);
                       return g ? (
                         <div className="flex items-center justify-between text-sm">
-                          <span className="text-stone-500">Centro de custo</span>
+                          <span className="text-stone-500">Categoria</span>
                           <span className="font-medium text-stone-800 text-right">
                             {g.name}{c ? ` › ${c.name}` : ""}
                           </span>
@@ -982,7 +1038,7 @@ export function ClassifyDrawer({
         {/* Tabs */}
         <div className="flex border-b border-[#F5C992]/40 shrink-0">
           {(
-            [["sistema", "Justificar com documentos"], ["justificar", "Justificar despesa"]] as [ClassifyTab, string][]
+            [["classificar", "Classificar"], ["sistema", "Conciliar com documento"], ["justificar", "Justificar sem documento"]] as [ClassifyTab, string][]
           ).map(([tab, label]) => (
             <button key={tab} type="button" onClick={() => setActiveTab(tab)}
               className={`flex-1 py-3 text-sm font-medium border-b-2 transition-colors ${
@@ -996,6 +1052,12 @@ export function ClassifyDrawer({
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
           <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
             {/* ── Tab A: Conciliar com sistema ────────────────────────────── */}
+            {activeTab === "sistema" && (movement.costCenterGroupId || movement.costCenterCategoryId) && movement.reconciliationStatus === "pendente_de_documento" && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                Este movimento já está classificado. Ao conciliar com a fatura, passam a valer a categoria e o IVA da fatura (se forem
+                diferentes, a classificação anterior deixa de contar).
+              </p>
+            )}
             {activeTab === "sistema" && (
               <>
                 <div className={`rounded-lg border px-4 py-3 ${overAllocated ? "border-red-200 bg-red-50" : withinTolerance && allocations.length > 0 ? "border-emerald-200 bg-emerald-50" : "border-stone-200 bg-stone-50"}`}>
@@ -1142,12 +1204,12 @@ export function ClassifyDrawer({
                 <div>
                   <p className="text-xs font-semibold text-stone-500 uppercase tracking-wide mb-2">Sugestões automáticas</p>
                   {loadingCandidates && <p className="text-xs text-stone-400 py-1">A procurar correspondências…</p>}
-                  {!loadingCandidates && candidates.filter((c) => !allocatedEntityIds.has(c.entityId)).length === 0 && (
-                    <p className="text-xs text-stone-400 py-1">Nenhuma correspondência automática encontrada.</p>
+                  {!loadingCandidates && suggestedCandidates.length === 0 && (
+                    <p className="text-xs text-stone-400 py-1">Nenhuma sugestão com o nome e o valor a bater. Procura o documento abaixo.</p>
                   )}
-                  {candidates.filter((c) => !allocatedEntityIds.has(c.entityId)).length > 0 && (
+                  {suggestedCandidates.length > 0 && (
                     <div className="space-y-1.5">
-                      {candidates.filter((c) => !allocatedEntityIds.has(c.entityId)).map((c) => (
+                      {suggestedCandidates.map((c) => (
                         <EntityCard key={c.entityId} candidate={c}
                           onAdd={() => addAllocation({ entityType: c.entityType, entityId: c.entityId, entityLabel: c.entityLabel, supplierId: c.supplierId, totalCents: c.amountCents, openBalanceCents: c.openBalanceCents })} />
                       ))}
@@ -1220,8 +1282,24 @@ export function ClassifyDrawer({
             )}
 
             {/* ── Tab B: Justificar ──────────────────────────────────────── */}
-            {activeTab === "justificar" && (
+            {formTab && (
               <>
+                {activeTab === "classificar" && (
+                  <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    Dá a categoria (e o IVA) para a DRE sem conciliar: o movimento fica «Classificado · aguarda fatura» até ligar a
+                    fatura em «Conciliar com documento».
+                    {(movement.costCenterGroupId || movement.costCenterCategoryId) && (
+                      <button
+                        type="button"
+                        className="ml-1 font-medium text-red-600 hover:underline"
+                        onClick={() => onSave({ mode: "clear" }, null)}
+                      >
+                        Remover classificação
+                      </button>
+                    )}
+                  </div>
+                )}
+                {activeTab === "justificar" && (
                 <div>
                   <label className={labelCls}>Tipo de justificação *</label>
                   <select value={subType} onChange={(e) => { setSubType(e.target.value as JustificationType); setDocumentUrl(movement.documentUrl); setUploadFile(null); }} className={inputCls}>
@@ -1230,8 +1308,9 @@ export function ClassifyDrawer({
                     ))}
                   </select>
                 </div>
+                )}
 
-                {showsDocument(subType) && (
+                {showsDocument(formType) && (
                   <div>
                     <label className={labelCls}>Comprovativo{subType === "recibo_comprovativo" ? " *" : " (opcional)"}</label>
                     <div className="rounded-lg border-2 border-dashed border-stone-200 p-4 text-center cursor-pointer hover:border-[#ED5C32]/50 transition-colors"
@@ -1257,9 +1336,9 @@ export function ClassifyDrawer({
                   </div>
                 )}
 
-                {showsSupplier(subType) && (
+                {showsSupplier(formType) && (
                   <div className="relative">
-                    <label className={labelCls}>Fornecedor{requiresSupplier(subType) ? " *" : " (opcional)"}</label>
+                    <label className={labelCls}>Fornecedor{requiresSupplier(formType) && !occurrenceId ? " *" : " (opcional)"}</label>
                     <input type="text"
                       value={supplierId ? (selectedSupplier?.name ?? supplierId) : supplierSearch}
                       onChange={(e) => { setSupplierId(""); setSupplierSearch(e.target.value); setSupplierOpen(true); }}
@@ -1294,7 +1373,7 @@ export function ClassifyDrawer({
                   </div>
                 )}
 
-                {showsOccurrence(subType) && (
+                {showsOccurrence(formType) && (
                   <div className="relative">
                     <label className={labelCls}>Ocorrência de recorrência (opcional)</label>
                     {occurrenceId && selectedOccurrence ? (
@@ -1345,26 +1424,26 @@ export function ClassifyDrawer({
                   </div>
                 )}
 
-                {showsCostCenter(subType) && (
+                {showsCostCenter(formType) && (
                   <div className="space-y-2">
                     <div>
-                      <label className={labelCls}>Grupo de custo *</label>
+                      <label className={labelCls}>Categoria *</label>
                       <select value={groupId} onChange={(e) => handleGroupChange(e.target.value)} className={inputCls} required>
-                        <option value="">Seleccionar grupo…</option>
+                        <option value="">Seleccionar categoria…</option>
                         {groups.map((g) => <option key={g.id} value={g.id}>{g.code} — {g.name}</option>)}
                       </select>
                     </div>
                     <div>
-                      <label className={labelCls}>Categoria *</label>
+                      <label className={labelCls}>Subcategoria *</label>
                       <select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputCls} disabled={!groupId} required>
-                        <option value="">{groupId ? "Seleccionar categoria…" : "Primeiro selecciona o grupo"}</option>
+                        <option value="">{groupId ? "Seleccionar subcategoria…" : "Primeiro selecciona a categoria"}</option>
                         {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                       </select>
                     </div>
                   </div>
                 )}
 
-                {showsVat(subType) && (
+                {showsVat(formType) && (
                   <div>
                     <label className={labelCls}>IVA</label>
                     <div className="flex gap-2 mb-2">
@@ -1390,7 +1469,7 @@ export function ClassifyDrawer({
                   </div>
                 )}
 
-                {showsTransferTarget(subType) && (
+                {showsTransferTarget(formType) && (
                   <div>
                     <label className={labelCls}>Conta de destino</label>
                     <input type="text" value={transferTarget} onChange={(e) => setTransferTarget(e.target.value)}
@@ -1399,17 +1478,86 @@ export function ClassifyDrawer({
                 )}
 
                 <div>
-                  <label className={labelCls}>Notas{requiresNotes(subType) ? " *" : " (opcional)"}</label>
+                  <label className={labelCls}>Notas{requiresNotes(formType) ? " *" : " (opcional)"}</label>
                   <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3}
-                    required={requiresNotes(subType)} className={inputCls}
-                    placeholder={requiresNotes(subType) ? "Motivo obrigatório" : "Opcional"} />
+                    required={requiresNotes(formType)} className={inputCls}
+                    placeholder={requiresNotes(formType) ? "Motivo obrigatório" : "Opcional"} />
                 </div>
+
+                {recurringAvailable && (
+                  <div className={`rounded-lg border px-4 py-3 transition-colors ${recurringOn ? "border-[#ED5C32]/50 bg-[#FDF8F5]" : "border-stone-200"}`}>
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input type="checkbox" checked={recurringOn} onChange={(e) => setRecurringOn(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 accent-[#ED5C32]" />
+                      <span>
+                        <span className="block text-sm font-semibold text-stone-800">Classificar sempre assim</span>
+                        <span className="block text-xs text-stone-500">
+                          {recurringForRecurrence
+                            ? "Os próximos pagamentos iguais nesta conta ficam conciliados sozinhos e a recorrência fica paga."
+                            : "Movimento recorrente: os próximos iguais nesta conta ficam conciliados sozinhos ao importar."}
+                        </span>
+                      </span>
+                    </label>
+
+                    {recurringOn && (
+                      <div className="mt-3 space-y-3 border-t border-[#F5C992]/50 pt-3">
+                        <div>
+                          <label className={labelCls}>Nome</label>
+                          <input type="text" value={recurringName} onChange={(e) => setRecurringName(e.target.value)}
+                            maxLength={120} className={inputCls} placeholder="Ex.: Taxa TPA" />
+                        </div>
+                        {recurringForRecurrence && (
+                          <div>
+                            <label className={labelCls}>Recorrência a pagar *</label>
+                            <select value={effectiveRuleRecurrenceId} onChange={(e) => setRuleRecurrenceId(e.target.value)} className={inputCls}>
+                              <option value="">Escolhe a recorrência…</option>
+                              {ruleRecurrences.map((r) => (
+                                <option key={r.id} value={r.id}>{r.name}</option>
+                              ))}
+                            </select>
+                            <p className="mt-1 text-[11px] text-stone-400">
+                              {ruleRecurrence ? paymentPeriodHint(ruleRecurrence) + " Muda isto na ficha da recorrência." : "Só recorrências sem fatura obrigatória (as com fatura concilia-se pela fatura)."}
+                            </p>
+                          </div>
+                        )}
+                        <div>
+                          <p className={labelCls}>Reconhece movimentos com</p>
+                          <p className="rounded-md bg-white px-3 py-2 text-xs font-medium text-stone-700 ring-1 ring-stone-200">
+                            {recurringMatchPreview(movement.description) || movement.description}
+                          </p>
+                          <p className="mt-1 text-[11px] text-stone-400">Números, referências e valores na descrição são ignorados.</p>
+                        </div>
+                        <div>
+                          <p className={labelCls}>Valor</p>
+                          <div className="flex gap-2">
+                            {([[false, "Qualquer valor"], [true, `Só ${fromCents(movement.amount)} (± 1 €)`]] as [boolean, string][]).map(([fixed, label]) => (
+                              <button key={String(fixed)} type="button" onClick={() => setRecurringFixed(fixed)}
+                                className={`flex-1 rounded-md border px-2 py-1.5 text-xs font-medium transition-colors ${recurringFixed === fixed ? "border-[#ED5C32] bg-white text-[#ED5C32]" : "border-stone-200 text-stone-500 hover:border-stone-300"}`}>
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                        <label className="flex cursor-pointer items-center gap-2 text-xs text-stone-600">
+                          <input type="checkbox" checked={recurringApply} onChange={(e) => setRecurringApply(e.target.checked)}
+                            className="h-4 w-4 accent-[#ED5C32]" />
+                          Aplicar também aos movimentos por classificar dos meses já importados
+                        </label>
+                      </div>
+                    )}
+                  </div>
+                )}
               </>
             )}
           </div>
 
           {/* Footer */}
-          <div className="flex gap-3 border-t border-[#F5C992]/40 px-6 py-4 shrink-0">
+          {formTab && missingB.length > 0 && (
+            <p className="border-t border-[#F5C992]/40 px-6 pt-3 text-xs text-amber-700">
+              Para classificar, falta: {missingB.join(", ")}.
+            </p>
+          )}
+          <div className={`flex gap-3 px-6 py-4 shrink-0 ${formTab && missingB.length > 0 ? "" : "border-t border-[#F5C992]/40"}`}>
             <button type="button" onClick={onClose}
               className="flex-1 rounded-md border border-stone-300 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50">
               Cancelar
@@ -1425,41 +1573,6 @@ export function ClassifyDrawer({
       </aside>
   );
 
-  const fullOrPartialModal = pendingOccurrencePayload && selectedOccurrence && createPortal(
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" aria-modal="true">
-      <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={() => setPendingOccurrencePayload(null)} />
-      <div className="relative w-full max-w-sm rounded-xl bg-white shadow-2xl">
-        <div className="px-6 pt-5 pb-4">
-          <h3 className="text-base font-bold text-stone-900">Valor diferente do previsto</h3>
-          <p className="mt-2 text-sm text-stone-600">
-            O movimento é de <strong>{fromCents(movement.amount)}</strong>, mas o previsto para{" "}
-            <strong>{selectedOccurrence.recurrenceName}</strong> é {fromCents(selectedOccurrence.effectiveAmountCents)}.
-            Isto é o pagamento total ou parcial?
-          </p>
-        </div>
-        <div className="px-6 pt-3 pb-5 flex gap-3">
-          <button
-            type="button"
-            onClick={handleConfirmPartialPayment}
-            disabled={markingOccurrencePaid}
-            className="flex-1 rounded-md border border-stone-300 py-2 text-sm font-medium text-stone-600 hover:bg-stone-50 disabled:opacity-50"
-          >
-            É parcial
-          </button>
-          <button
-            type="button"
-            onClick={() => { void handleConfirmFullPayment(); }}
-            disabled={markingOccurrencePaid}
-            className="flex-1 rounded-md bg-gradient-to-r from-[#ED5C32] to-[#EF8935] py-2 text-sm font-medium text-white disabled:opacity-50"
-          >
-            {markingOccurrencePaid ? "…" : "É o pagamento total"}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
-  );
-
   const staleConflictModal = staleConflict && createPortal(
     <StaleDocumentsModal
       onCancel={() => setStaleConflict(null)}
@@ -1469,7 +1582,7 @@ export function ClassifyDrawer({
     document.body,
   );
 
-  if (inline) return <>{panel}{fullOrPartialModal}{staleConflictModal}</>;
+  if (inline) return <>{panel}{staleConflictModal}</>;
 
   return createPortal(
     <>
@@ -1477,7 +1590,6 @@ export function ClassifyDrawer({
         <div className="flex-1 bg-black/30 backdrop-blur-sm" onClick={onClose} />
         {panel}
       </div>
-      {fullOrPartialModal}
       {staleConflictModal}
     </>,
     document.body,

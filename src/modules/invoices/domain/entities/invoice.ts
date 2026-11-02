@@ -179,7 +179,28 @@ export interface InvoiceDTO {
       totalWithVat: number;
     }>;
   };
+  /** E3b-2: obrigação (Finanças / Segurança Social) — sem IVA, linhas nem Stock. Ausente = fatura de compra. */
+  obligation?: InvoiceObligationDTO | null;
+  /** F3c: `stock` = importada no Stock; enquanto rascunho, aguarda lançamento no Financeiro. */
+  importOrigin?: "stock" | null;
+  /** Faturas por email: `email` = recebida por email (selo «Email»). Opcional até o backend novo. */
+  intakeSource?: "email" | null;
+  /** Documento de pagamento com várias faturas fiscais (ex.: águas + resíduos) — as do mesmo documento partilham o id. */
+  paymentGroupId?: string | null;
 }
+
+export interface InvoiceObligationDTO {
+  kind: "tax_obligation" | "contribution_obligation";
+  paymentReference: string | null;
+  mbEntity: string | null;
+  /** AAAA-MM */
+  period: string | null;
+}
+
+export const OBLIGATION_KIND_LABELS: Record<InvoiceObligationDTO["kind"], string> = {
+  tax_obligation: "Obrigação fiscal",
+  contribution_obligation: "Segurança Social",
+};
 
 export interface SupplierMatchDTO {
   id: string;
@@ -206,7 +227,62 @@ export interface AiExtractedLineDTO {
   /** Desconto comercial da linha: % (10 = 10%) ou valor em cêntimos. */
   discountPct?: number | null;
   discountAmount?: number | null;
+  /** Leitor determinístico (E3): código do artigo, página, tipo, IVA do fornecedor, promoção, depósito→artigo. */
+  meta?: LineReadingMeta;
+  /** Subcategoria sugerida (catálogo da organização) — sugestão, revista antes de guardar. */
+  suggestedCostCenterCategoryId?: string | null;
+  classificationSource?: ClassificationSource;
+  classificationEvidence?: string;
+  classificationConflict?: boolean;
 }
+
+export type ClassificationSource =
+  | "line_kind"
+  | "history_code"
+  | "history_description"
+  | "keyword"
+  | "ai"
+  | "supplier_default"
+  | "recurrence"
+  | "none"
+  | "manual";
+
+/** Metadados de uma linha lida pelo leitor determinístico (guardados com a linha). */
+export interface LineReadingMeta {
+  supplierCode: string | null;
+  page: number;
+  order: number;
+  kind: "product" | "deposit";
+  vatCode: string | null;
+  promoCode: string | null;
+  relatedOrder: number | null;
+  notes: string[];
+  classificationSource?: ClassificationSource | null;
+  classificationEvidence?: string | null;
+}
+
+/** Como foi lido o documento importado (E3). */
+export interface ImportReadingDTO {
+  source: "deterministic" | "ai";
+  layout: string | null;
+  qrRead: boolean;
+  status: "ready" | "needs_attention" | "unsupported";
+  issues: { code: string; blocking: boolean; detail: string }[];
+  aiCalls: number;
+  ms: number;
+}
+
+export const CLASSIFICATION_SOURCE_LABELS: Record<ClassificationSource, string> = {
+  line_kind: "depósito do documento",
+  history_code: "referência já classificada",
+  history_description: "descrição já classificada",
+  keyword: "regra",
+  ai: "IA",
+  supplier_default: "categoria do fornecedor",
+  recurrence: "categoria da recorrência",
+  none: "sem sugestão",
+  manual: "escolha manual",
+};
 
 export interface VatSummaryEntry {
   rate: number;
@@ -234,6 +310,12 @@ export interface InvoiceImportResultDTO {
   /** O documento já existia (mesmo ficheiro ou mesma identidade fiscal): é devolvido o existente. */
   reused?: "same_file" | "same_fiscal_identity";
   fiscal?: ImportFiscalInfo;
+  /** Leitor usado (QR + texto do PDF, ou IA) e problemas encontrados (E3). */
+  reading?: ImportReadingDTO;
+  /** Logótipo encontrado na fatura (fornecedor ainda sem logótipo) — só usado se a pessoa confirmar. */
+  logoSuggestion?: { url: string; width: number; height: number };
+  /** Documento de pagamento com várias faturas fiscais: os outros rascunhos do mesmo PDF (um por QR), para rever a seguir. */
+  siblings?: InvoiceImportResultDTO[];
 }
 
 /** Valores gravados do documento (espelho de `StoredAmountsView` no backend). Desconto: % (10 = 10%) ou cêntimos. */
@@ -349,6 +431,8 @@ export interface CreateInvoiceLinePayload {
   unitPriceText?: string | null;
   grossCentsPrinted?: number | null;
   discount?: AmountDiscountPayload | null;
+  /** Metadados do leitor determinístico (E3), guardados com a linha. */
+  reading?: LineReadingMeta | null;
 }
 
 export interface CreateInvoicePayload {
@@ -408,6 +492,8 @@ export interface NewSupplierPayload {
 }
 
 export interface ConfirmImportedInvoicePayload {
+  /** F3c: aceita descartar a revisão de Stock por aplicar ao mudar as linhas (409 `requiresConfirmation`). */
+  confirmRemoveStockReview?: boolean;
   supplierId?: string | null;
   newSupplier?: NewSupplierPayload;
   supplierName?: string;
@@ -497,6 +583,7 @@ export const VALIDATION_ISSUE_LABELS: Record<string, string> = {
   no_due_date: "Sem data de vencimento",
   no_supplier_match: "Fornecedor não encontrado no cadastro",
   low_ai_confidence: "Confiança da IA abaixo do limite",
+  quantity_scale_corrected: "Quantidade ou preço corrigido (separador decimal) — confirmar as linhas",
   value_discrepancy: "Divergência entre subtotal + IVA e total",
   duplicate_invoice: "Fatura duplicada (mesmo número e fornecedor)",
   supplier_is_own_company: "IA identificou a própria empresa como fornecedor — corrige manualmente",
@@ -505,4 +592,6 @@ export const VALIDATION_ISSUE_LABELS: Record<string, string> = {
   possible_duplicate: "Possível duplicado: há um documento parecido do mesmo fornecedor — compare antes de confirmar",
   fiscal_identity_incomplete: "Falta o NIF do fornecedor ou o número do documento — complete os dados",
   supplier_nif_invalid: "NIF do fornecedor inválido (dígito de controlo) — confirme os dígitos com o documento",
+  supplier_record_has_own_nif:
+    "Há um fornecedor no cadastro com o NIF da sua empresa (o cliente desta fatura) — não foi usado; corrija essa ficha em Fornecedores",
 };

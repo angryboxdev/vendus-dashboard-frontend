@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { InvoiceLineDTO, StoredAmountsDTO } from "../entities/invoice.ts";
-import { restoreDraftHeader, restoreDraftLines } from "./stored-draft.ts";
+import { classificationOnlyChanges, restoreDraftHeader, restoreDraftLines } from "./stored-draft.ts";
 import { payablesSummaryParams } from "./payables-summary.ts";
+import { previewDetailed } from "./draft-amounts.ts";
 
 const line = (over: Partial<InvoiceLineDTO> = {}): InvoiceLineDTO => ({
   id: "l1", invoiceId: "i1", description: "Mozzarella", type: "ingredient" as InvoiceLineDTO["type"],
@@ -51,5 +52,57 @@ describe("payablesSummaryParams («Total a pagar | Em atraso»)", () => {
   });
   it("sem filtros → sem parâmetros (todos os meses)", () => {
     expect(payablesSummaryParams({ search: "", month: null, supplierId: "" })).toEqual({});
+  });
+});
+
+describe("editar fatura lançada (FT 61707 Dream Plus, 4 linhas com desconto)", () => {
+  it("parte das linhas e descontos gravados: categoria mantida e diferença 0,00 € (antes −22,27 €)", () => {
+    const rows: [string, number, number, number, number, number][] = [
+      ["l1", 20, 620, 6, 670, 1240], ["l2", 7, 820, 6, 327, 287], ["l3", 1, 1559, 6, 89, 78], ["l4", 4, 1068, 23, 884, 427],
+    ];
+    const lines = rows.map(([id, q, u, v, va]) => line({ id, quantity: q, unitCostWithoutVat: u, vatRate: v, vatAmount: va, costCenterCategoryId: "cat-ingredientes" }));
+    const restored = restoreDraftLines(lines, stored({ lines: rows.map(([id, , , , , d]) => ({ lineId: id, quantityText: null, unitPriceText: null, discountKind: "amount" as const, discountValue: d })) }));
+    expect(restored.every((l) => l.catId === "cat-ingredientes")).toBe(true);
+    const preview = previewDetailed(
+      { totalStr: "239.09", subtotalStr: "219.39", vatStr: "19.70", globalDiscountKind: "pct", globalDiscountValue: "", footerDiscount: "", adjustments: "", roundingCents: 0, roundingReason: "", vatSummary: null },
+      restored.map((l) => ({ key: l.key, quantity: l.quantity, unitCost: l.unitCost, vatRate: l.vatRate, discountKind: l.discountKind, discountValue: l.discountValue })),
+    );
+    expect(preview.differenceCents).toBe(0);
+  });
+});
+
+describe("classificationOnlyChanges (editar fatura lançada sem apagar linhas)", () => {
+  const base = () => restoreDraftLines([line(), line({ id: "l2", description: "Farinha", costCenterCategoryId: "c1" })], stored());
+
+  it("linhas iguais → só as mudanças de classificação (subcategoria, tipo, loja)", () => {
+    const current = base().map((l, i) => (i === 1 ? { ...l, catId: "c2", type: "other" as const, locationId: null } : l));
+    expect(classificationOnlyChanges(base(), current)).toEqual([{ lineId: "l2", costCenterCategoryId: "c2", type: "other", locationId: null }]);
+  });
+
+  it("nada mudou → lista vazia (nada a gravar nas linhas)", () => {
+    expect(classificationOnlyChanges(base(), base())).toEqual([]);
+  });
+
+  it("quantidade escrita de outra forma («20» vs «20.0») não conta como mudança", () => {
+    const current = base().map((l, i) => (i === 0 ? { ...l, quantity: "20.0" } : l));
+    expect(classificationOnlyChanges(base(), current)).toEqual([]);
+  });
+
+  it.each([
+    ["quantidade", { quantity: "21" }],
+    ["preço", { unitCost: "6.3" }],
+    ["descrição", { description: "Mozzarella fior di latte" }],
+    ["IVA", { vatRate: "23" }],
+    ["desconto", { discountValue: "5" }],
+  ])("mudou %s → null (substituir as linhas)", (_label, over) => {
+    const current = base().map((l, i) => (i === 0 ? { ...l, ...over } : l));
+    expect(classificationOnlyChanges(base(), current)).toBeNull();
+  });
+
+  it("linha removida, acrescentada ou trocada de ordem → null", () => {
+    const b = base();
+    expect(classificationOnlyChanges(b, b.slice(0, 1))).toBeNull();
+    expect(classificationOnlyChanges(b, [...b, { ...b[0]!, key: "nova" }])).toBeNull();
+    expect(classificationOnlyChanges(b, [b[1]!, b[0]!])).toBeNull();
   });
 });

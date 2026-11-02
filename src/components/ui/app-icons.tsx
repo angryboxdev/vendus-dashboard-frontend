@@ -1,6 +1,9 @@
 import type { LucideIcon, LucideProps } from "lucide-react";
 import {
+  Lock,
+  Settings,
   Archive,
+  ChefHat,
   Briefcase,
   CreditCard,
   Folder,
@@ -43,6 +46,9 @@ import {
   MessageSquareText,
   UserRound,
   ChevronRight,
+  Pencil,
+  EllipsisVertical,
+  Truck,
 } from "lucide-react";
 
 /**
@@ -72,12 +78,15 @@ export const APP_ICONS = {
   company: wrap(Building2),
   users: wrap(UserCog),
   deviceTokens: wrap(KeyRound),
+  settings: wrap(Settings),
+  lock: wrap(Lock),
   overview: wrap(LayoutDashboard),
   rosters: wrap(CalendarDays),
   attendance: wrap(Clock),
   absences: wrap(CalendarOff),
   documents: wrap(FileText),
   legacy: wrap(Archive),
+  recipes: wrap(ChefHat),
   transfers: wrap(ArrowLeftRight),
   reports: wrap(ChartColumn),
   personAdd: wrap(UserPlus),
@@ -105,6 +114,10 @@ export const APP_ICONS = {
   customRequests: wrap(MessageSquareText),
   profile: wrap(UserRound),
   chevronRight: wrap(ChevronRight),
+  // Fichas (ex.: fornecedor): editar um bloco e menu de mais ações.
+  edit: wrap(Pencil),
+  moreVertical: wrap(EllipsisVertical),
+  delivery: wrap(Truck),
 } as const;
 
 export type AppIconKey = keyof typeof APP_ICONS;

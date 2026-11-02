@@ -13,9 +13,10 @@ export const DEFAULT_STOCK_POLICY_LABELS: Record<DefaultStockPolicy, string> = {
 
 /** Modo de classificação financeira (F2 §2.2). */
 export type FinancialMode = "single" | "by_item" | "by_values";
+// Ordem de apresentação: «Por artigo» primeiro (modo por omissão com linhas lidas), depois «Única».
 export const FINANCIAL_MODE_LABELS: Record<FinancialMode, string> = {
-  single: "Única",
   by_item: "Por artigo",
+  single: "Única",
   by_values: "Por valores",
 };
 
@@ -55,6 +56,10 @@ export interface Supplier {
   defaultFinancialMode?: FinancialMode | null;
   /** Destino habitual — uma loja concreta, nunca «todas». */
   defaultLocationId?: string | null;
+  /** Logótipo (proposto a partir de uma fatura e confirmado pela pessoa). */
+  logoUrl?: string | null;
+  /** Encomenda mínima configurada (euros); `null` = sem mínimo. */
+  minOrderValue?: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -86,9 +91,45 @@ export interface SupplierInvoiceRow {
   attachmentUrl: string | null;
 }
 
+/** «Artigos principais» do fornecedor (onde mais se gastou). */
+export interface SupplierTopItem {
+  key: string;
+  name: string;
+  code: string | null;
+  stockItemId: string | null;
+  lastPurchaseDate: string;
+  /** Preço unitário sem IVA da compra mais recente. */
+  lastUnitPrice: number;
+  totalSpent: number;
+  purchaseCount: number;
+}
+
+/** «Resumo no planeamento» (separador Abastecimento) — últimos 12 meses; euros s/ IVA. */
+export interface SupplierPlanningSummary {
+  associatedItems: number;
+  purchasesLast3Months: number;
+  /** Dias, em média, entre faturas (`null` com menos de duas datas). */
+  purchaseFrequencyDays: number | null;
+  invoicesLast12Months: number;
+  categories: { name: string; amount: number; pct: number }[];
+  /** Do mais recente para o mais antigo; preço por `priceUnit` (kg, l, un…). */
+  items: {
+    stockItemId: string;
+    name: string;
+    priceUnit: string;
+    lastPurchaseDate: string;
+    lastUnitPrice: number;
+    purchaseCount: number;
+    monthly: { month: string; avgUnitPrice: number }[];
+  }[];
+  defaultItemId: string | null;
+}
+
 export interface SupplierDetail extends Supplier {
   stats: SupplierStats;
   invoices: SupplierInvoiceRow[];
+  /** Opcional: um backend anterior a esta versão não o envia. */
+  topItems?: SupplierTopItem[];
 }
 
 export interface SuppliersKpis {
@@ -113,6 +154,8 @@ export interface CreateSupplierPayload {
   defaultFinancialType?: string | null;
   defaultFinancialMode?: FinancialMode | null;
   defaultLocationId?: string | null;
+  logoUrl?: string | null;
+  minOrderValue?: number | null;
 }
 
 export interface UpdateSupplierPayload {
@@ -130,4 +173,6 @@ export interface UpdateSupplierPayload {
   defaultFinancialType?: string | null;
   defaultFinancialMode?: FinancialMode | null;
   defaultLocationId?: string | null;
+  logoUrl?: string | null;
+  minOrderValue?: number | null;
 }

@@ -33,10 +33,14 @@ export function SupplierDrawer({ open, editing, groups, categories, onClose, onS
   const [paymentTermsDays,  setPaymentTermsDays]  = useState(
     editing?.paymentTermsDays != null ? String(editing.paymentTermsDays) : "",
   );
+  const [minOrderValue, setMinOrderValue] = useState(
+    editing?.minOrderValue != null ? String(editing.minOrderValue) : "",
+  );
   const [notes, setNotes] = useState(editing?.notes ?? "");
   const [defaultStockPolicy, setDefaultStockPolicy] = useState<DefaultStockPolicy>(editing?.defaultStockPolicy ?? "inherit");
   const [defaultFinancialMode, setDefaultFinancialMode] = useState<FinancialMode | "">(editing?.defaultFinancialMode ?? "");
   const [defaultLocationId, setDefaultLocationId] = useState<string | null>(editing?.defaultLocationId ?? null);
+  const [logoRemoved, setLogoRemoved] = useState(false);
 
   const filteredCategories = categories.filter(
     (c) => c.isActive && (!defaultGroupId || c.groupId === defaultGroupId),
@@ -59,10 +63,12 @@ export function SupplierDrawer({ open, editing, groups, categories, onClose, onS
       defaultCostCenterGroupId: defaultGroupId || null,
       defaultCostCenterCategoryId: defaultCategoryId || null,
       paymentTermsDays: paymentTermsDays ? Number(paymentTermsDays) : null,
+      minOrderValue: minOrderValue ? parseFloat(minOrderValue) : null,
       notes: notes || null,
       defaultStockPolicy,
       defaultFinancialMode: defaultFinancialMode || null,
       defaultLocationId,
+      ...(isEdit && editing?.logoUrl && logoRemoved ? { logoUrl: null } : {}),
     };
     onSave(payload, isEdit ? editing!.id : undefined);
   }
@@ -125,7 +131,7 @@ export function SupplierDrawer({ open, editing, groups, categories, onClose, onS
           </div>
 
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-stone-700">Grupo de CC padrão</label>
+            <label className="mb-1.5 block text-sm font-medium text-stone-700">Categoria padrão</label>
             <select value={defaultGroupId} onChange={(e) => handleGroupChange(e.target.value)} className={inputCls}>
               <option value="">Nenhum</option>
               {activeGroups.map((g) => (
@@ -135,7 +141,7 @@ export function SupplierDrawer({ open, editing, groups, categories, onClose, onS
           </div>
 
           <div>
-            <label className="mb-1.5 block text-sm font-medium text-stone-700">Subcategoria de CC padrão</label>
+            <label className="mb-1.5 block text-sm font-medium text-stone-700">Subcategoria padrão</label>
             <select
               value={defaultCategoryId}
               onChange={(e) => setDefaultCategoryId(e.target.value)}
@@ -147,7 +153,7 @@ export function SupplierDrawer({ open, editing, groups, categories, onClose, onS
                 <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
               ))}
             </select>
-            {!defaultGroupId && <p className="mt-1 text-xs text-stone-400">Selecione um grupo primeiro.</p>}
+            {!defaultGroupId && <p className="mt-1 text-xs text-stone-400">Selecione uma categoria primeiro.</p>}
           </div>
 
           <div>
@@ -157,6 +163,16 @@ export function SupplierDrawer({ open, editing, groups, categories, onClose, onS
               value={paymentTermsDays}
               onChange={(e) => setPaymentTermsDays(e.target.value)}
               placeholder="30"
+              className={inputCls}
+            />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-sm font-medium text-stone-700">Encomenda mínima (€)</label>
+            <NumericInput
+              value={minOrderValue}
+              onChange={(e) => setMinOrderValue(e.target.value)}
+              placeholder="Sem mínimo"
               className={inputCls}
             />
           </div>
@@ -189,6 +205,14 @@ export function SupplierDrawer({ open, editing, groups, categories, onClose, onS
             </div>
             <LocationSelect value={defaultLocationId} onChange={setDefaultLocationId} allowUnset label="Destino habitual" className={inputCls} />
           </div>
+          {isEdit && editing?.logoUrl && (
+            <div className="flex items-center gap-3">
+              {!logoRemoved && <img src={editing.logoUrl} alt="Logótipo" className="h-10 w-10 rounded border border-stone-200 bg-white object-contain p-0.5" />}
+              <button type="button" onClick={() => setLogoRemoved((v) => !v)} className="text-xs font-medium text-stone-500 underline hover:text-stone-700">
+                {logoRemoved ? "Manter logótipo" : "Remover logótipo"}
+              </button>
+            </div>
+          )}
 
           {isEdit && <SupplierLocationRulesPanel supplierId={editing!.id} categories={categories} />}
 

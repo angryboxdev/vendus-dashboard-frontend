@@ -2,6 +2,10 @@ import { useRef, useState } from "react";
 import type { InvoiceImportResultDTO, InvoiceDocumentType } from "../../domain/entities/invoice.ts";
 import { DOCUMENT_TYPE_LABELS } from "../../domain/entities/invoice.ts";
 import { useInvoicesModule } from "../../invoices.module.tsx";
+import { ApiError } from "../../../../lib/api.ts";
+import { isPaymentDocument, type PaymentDocumentImportDTO } from "../../domain/entities/payment-document.ts";
+import { PaymentDocumentReview } from "./PaymentDocumentReview.tsx";
+import { importQueue, MAX_BATCH_FILES } from "./import-queue.ts";
 
 const ACCEPTED_TYPES = ["application/pdf", "image/jpeg", "image/png"];
 const ACCEPTED_EXT = ".pdf,.jpg,.jpeg,.png";
@@ -22,15 +26,19 @@ const EXTRACTED_FIELDS = [
 interface Props {
   onClose(): void;
   onImported(result: InvoiceImportResultDTO): void;
+  /** Documento de cobrança já registado: abrir a fatura existente. */
+  onOpenInvoice?(invoiceId: string): void;
 }
 
-export function ImportInvoiceModal({ onClose, onImported }: Props) {
+export function ImportInvoiceModal({ onClose, onImported, onOpenInvoice }: Props) {
   const { api } = useInvoicesModule();
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [docType, setDocType] = useState<InvoiceDocumentType>("invoice");
   const inputRef = useRef<HTMLInputElement>(null);
+  // Documento de cobrança (Finanças/Segurança Social): revisão própria, sem criar fatura.
+  const [payment, setPayment] = useState<{ file: File; result: PaymentDocumentImportDTO } | null>(null);
 
   async function handleFile(file: File) {
     if (!ACCEPTED_TYPES.includes(file.type)) {
@@ -49,7 +57,8 @@ export function ImportInvoiceModal({ onClose, onImported }: Props) {
       // permite que a deteção automática da IA continue a funcionar mesmo
       // que o utilizador nunca mexa neste botão.
       const result = await api.importInvoice(file, docType === "credit_note" ? docType : undefined);
-      onImported(result);
+      if (isPaymentDocument(result)) setPayment({ file, result });
+      else onImported(result);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao processar fatura.");
     } finally {
@@ -57,16 +66,65 @@ export function ImportInvoiceModal({ onClose, onImported }: Props) {
     }
   }
 
+  /** E3b-2: o servidor volta a ler o ficheiro e cria o rascunho (sem IVA, linhas nem Stock); abre-se a revisão habitual. */
+  async function createObligationDraft(force: boolean) {
+    if (!payment) return;
+    setError(null);
+    setUploading(true);
+    try {
+      onImported(await api.createObligationDraft(payment.file, { force }));
+    } catch (err) {
+      if (!force && err instanceof ApiError && err.status === 409 && (err.data as { code?: string } | null)?.code === "obligation_exists") {
+        setUploading(false);
+        if (window.confirm("Já existe um registo que parece ser esta obrigação. Criar outro mesmo assim?")) await createObligationDraft(true);
+        return;
+      }
+      setError(err instanceof Error ? err.message : "Erro ao criar o rascunho da obrigação.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  /** Vários ficheiros (E4): vão para a fila em segundo plano e o modal fecha. */
+  function handleFiles(list: FileList | null) {
+    const all = Array.from(list ?? []);
+    if (all.length === 0) return;
+    if (all.length === 1) {
+      void handleFile(all[0]!);
+      return;
+    }
+    const valid = all.filter((f) => ACCEPTED_TYPES.includes(f.type) && f.size <= 20 * 1024 * 1024);
+    if (valid.length === 0) {
+      setError("Nenhum ficheiro suportado (PDF, JPG ou PNG até 20 MB).");
+      return;
+    }
+    importQueue.enqueue(valid, api);
+    onClose();
+  }
+
+  /** Liga o documento ao registo já existente (em vez de criar outro) e abre-o. */
+  async function linkToExisting(invoiceId: string) {
+    if (!payment) return;
+    setError(null);
+    setUploading(true);
+    try {
+      await api.linkObligation(invoiceId, payment.file);
+      onOpenInvoice?.(invoiceId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Não foi possível ligar o documento.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
   function onInputChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (file) void handleFile(file);
+    handleFiles(e.target.files);
   }
 
   function onDrop(e: React.DragEvent) {
     e.preventDefault();
     setDragging(false);
-    const file = e.dataTransfer.files[0];
-    if (file) void handleFile(file);
+    handleFiles(e.dataTransfer.files);
   }
 
   return (
@@ -79,9 +137,9 @@ export function ImportInvoiceModal({ onClose, onImported }: Props) {
         {/* header */}
         <div className="flex items-center justify-between border-b border-stone-100 px-6 py-4">
           <div>
-            <h2 className="text-base font-semibold text-stone-900">Importar fatura</h2>
+            <h2 className="text-base font-semibold text-stone-900">{payment ? "Rever documento de cobrança" : "Importar fatura"}</h2>
             <p className="mt-0.5 text-xs text-stone-500">
-              Envie um ficheiro para extração automática de dados.
+              {payment ? payment.file.name : "Envie um ficheiro para extração automática de dados."}
             </p>
           </div>
           <button
@@ -95,6 +153,20 @@ export function ImportInvoiceModal({ onClose, onImported }: Props) {
           </button>
         </div>
 
+        {payment ? (
+          <div className="p-6">
+            <PaymentDocumentReview
+              result={payment.result}
+              busy={uploading}
+              onOpenExisting={(id) => onOpenInvoice?.(id)}
+              onLinkExisting={(id) => void linkToExisting(id)}
+              onCreateDraft={(force) => void createObligationDraft(force)}
+              onClose={onClose}
+            />
+            {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>}
+          </div>
+        ) : (
+        <>
         {/* body */}
         <div className="flex gap-6 p-6">
           {/* Drop zone */}
@@ -135,6 +207,8 @@ export function ImportInvoiceModal({ onClose, onImported }: Props) {
                 ref={inputRef}
                 type="file"
                 accept={ACCEPTED_EXT}
+                multiple
+                aria-label="Ficheiros das faturas"
                 className="hidden"
                 onChange={onInputChange}
               />
@@ -153,7 +227,7 @@ export function ImportInvoiceModal({ onClose, onImported }: Props) {
                       d="M4 12a8 8 0 018-8v4l3-3-3-3v4a8 8 0 00-8 8h4z"
                     />
                   </svg>
-                  <p className="text-sm font-medium text-stone-600">A processar com IA…</p>
+                  <p className="text-sm font-medium text-stone-600">A ler o documento…</p>
                   <p className="text-xs text-stone-400">Aguarde, pode demorar alguns segundos.</p>
                 </>
               ) : (
@@ -162,7 +236,7 @@ export function ImportInvoiceModal({ onClose, onImported }: Props) {
                     <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
                   </svg>
                   <div className="text-center">
-                    <p className="text-sm font-medium text-stone-700">Arraste o ficheiro aqui</p>
+                    <p className="text-sm font-medium text-stone-700">Arraste os ficheiros aqui</p>
                     <p className="mt-0.5 text-xs text-stone-400">
                       ou clique para selecionar
                     </p>
@@ -170,6 +244,7 @@ export function ImportInvoiceModal({ onClose, onImported }: Props) {
                   <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-medium text-stone-500">
                     PDF · JPG · PNG — até 20 MB
                   </span>
+                  <span className="text-[11px] text-stone-400">Vários de uma vez (até {MAX_BATCH_FILES}): são lidos em segundo plano.</span>
                 </>
               )}
             </div>
@@ -211,6 +286,8 @@ export function ImportInvoiceModal({ onClose, onImported }: Props) {
             Cancelar
           </button>
         </div>
+        </>
+        )}
       </div>
     </div>
   );

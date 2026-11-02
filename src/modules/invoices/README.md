@@ -1,7 +1,7 @@
 # Módulo: invoices
 
 > Status: ativo
-> Última atualização: 2026-10-18 (v1.2 · F2: revisão com «Única | Por artigo | Por valores», repartições, «Enviar para Stock», «Guardar rascunho»; F1: motor único de valores, conflitos de identidade fiscal)
+> Última atualização: 2026-10-26 (faturas ↔ recorrências e documento de pagamento — ADR-0041 do backend)
 
 ## O que é e para que serve (perspectiva de negócio)
 
@@ -231,8 +231,10 @@ NÃO é responsável por extratos bancários, reconciliação ou relatórios fin
 - **`ImportInvoiceModal`** — modal de drag-and-drop para envio de PDF/imagem:
   - Aceita `application/pdf`, `image/jpeg`, `image/png`, `image/webp`.
   - Chama `POST /api/invoices/import` (multipart). Em caso de sucesso, fecha e abre o `ReviewImportedInvoiceDrawer`.
+  - Documento de cobrança (Finanças — retenções; Segurança Social — referência MB): a resposta vem com `kind: "payment_document"` e a própria modal mostra o **`PaymentDocumentReview`** (campos lidos e origem, IVA não aplicável, estado do código de barras, avisos, obrigações já registadas com «Abrir»). Nada é gravado na leitura; «Criar rascunho de obrigação» chama `createObligationDraft` (`POST /invoices/obligations`; confirmação se já houver registo parecido → `force`; 409 `obligation_exists` volta a pedir confirmação) e abre o `ReviewImportedInvoiceDrawer` como qualquer import. Com `invoice.obligation`, o drawer diz «Revisar obrigação», mostra tipo/período/referência e esconde «Enviar para Stock»; a conta a pagar nasce ao confirmar. `onOpenInvoice(id)` abre o registo existente no `InvoicesView`.
 
-- **`ReviewImportedInvoiceDrawer`** — drawer de revisão de fatura importada por IA:
+- **`ReviewImportedInvoiceDrawer`** — drawer de revisão de fatura importada (leitor determinístico ou IA):
+  - Leitor inteligente (E3): selo «Lido sem IA» e aviso com os problemas da leitura (`importResult.reading`); cada linha vem com a subcategoria sugerida (`suggestedCostCenterCategoryId`) e a origem por baixo do seletor; sugestões diferentes abrem em «Por artigo», todas iguais preenchem a categoria única (`domain/services/import-suggestions.ts`). Ao guardar, `reading` segue com a linha; mudar a sugestão grava a origem como «manual».
   - Exibe `aiConfidence` como barra de progresso colorida.
   - Lista `validationIssues` com labels PT; cada issue desaparece dinamicamente conforme o utilizador corrige os campos.
   - Permite editar todos os campos do cabeçalho (fornecedor via dropdown ou texto livre, NIF, nº fatura, datas, valores).
@@ -242,6 +244,7 @@ NÃO é responsável por extratos bancários, reconciliação ou relatórios fin
   - Edição de linhas: adicionar, editar quantidade/preço/IVA, eliminar.
   - Chama `POST /api/invoices/:id/confirm` ao confirmar.
   - **Prop `mode?: "confirm" | "edit"` (default `"confirm"`)** — reaproveitado como "Editar fatura completa" a partir do `InvoiceDetailDrawer`, para uma fatura já confirmada (qualquer status). Em modo `edit`: esconde badge de confiança IA, painel de `validationIssues` e os checkboxes "Fatura já paga"/"Débito direto" (não fazem sentido a re-visitar numa edição genérica); o rodapé mostra um único botão "Guardar alterações". Guarda via `updateInvoice` (não `confirmImportedInvoice`, que exige `draft_ai`/`pending_review` e tem efeitos secundários de import — criar conta a pagar, marcar como paga); as linhas são substituídas por inteiro (apaga as `existingLineIds` recebidas por prop, recria a partir do rascunho) em vez de fazer diff — mais simples, e alinhado com a moldura "como se tivesse acabado de importar": tipo/subcategoria/loja de cada linha reiniciam em branco tal como numa importação nova, para o utilizador reclassificar.
+    - **Atualização 2026-10-25 (FT 61707):** em «Por artigo», se as linhas são as mesmas que estão guardadas (`classificationOnlyChanges`, `domain/services/stored-draft.ts`: mesmas linhas pela ordem, com a mesma descrição, quantidade, unidade, preço, IVA e desconto) já **não** se apagam — grava-se só a classificação mudada (`classifyLine`; loja por `updateLine`). As linhas podem estar em Compras por rever no Stock, e apagá-las rebentava na FK da revisão. Se mudaram, substituem-se como antes, e o servidor bloqueia (fatura já movimentada no Stock, com mensagem) ou pede confirmação para descartar a revisão (`deleteLine`/`addLine` com `confirmRemoveStockReview`). O formulário em edição parte das linhas e valores guardados (`restoreDraftLines`), não em branco.
 
 - **`CreateInvoiceDrawer`** — drawer para criação manual:
   - Seleção de fornecedor (dropdown) ou nome livre.
@@ -274,6 +277,14 @@ NÃO é responsável por extratos bancários, reconciliação ou relatórios fin
   `apiPost`, `apiPatch`, `apiDeleteNoContent`, `apiPostFormData` de `src/lib/api.ts`.
 
 ## Decisões de design (ADR resumido)
+
+- **Faturas por email com um só destino (Menu V1, 2026-10-27)** — Faturas → Opções → «Faturas por email» leva à página de Configurações → Integrações → Faturas por email (a gaveta saiu); o painel é o mesmo `EmailIntakePanel`.
+
+- **Faturas por email (2026-10-27)** — `EmailIntakePanel` (gaveta em Faturas → «Opções» → «Faturas por email», e página `/configuracoes/integracoes/faturas-por-email` em Configurações → Integrações): endereço da empresa com «Copiar» e «Gerar novo endereço» (confirmação + motivo opcional; o anterior deixa de ser aceite), destino (Faturas por defeito; Stock → Compras por rever para empresas só de Stock), instruções (Reencaminhar no Gmail/Outlook; o reencaminhamento automático do Gmail pede um código que o Mezza não mostra) e o que chegou nos últimos 30 dias. Gerir = Admin ou `finance.invoices` MANAGE. API: `GET /invoices/email-intake`, `POST …/address`, `PATCH …/settings`. Na lista: separador **«Por rever»** (`isPendingReview`: `draft_ai`, `pending_review` ou marcada para rever — continuam também em «Por pagar») e selo **«Email»** (`intakeSource`). A chave, o segredo e o webhook da Resend nunca aparecem no frontend. «Abrir fatura» é um link `/financial/invoices?open=<id>`; o `?open=` (também usado pelos Fornecedores, Contas a pagar e Recorrências) passa a abrir EXATAMENTE essa fatura pelo `getInvoice`, mesmo fora da lista/filtros carregados (rascunho → revisão, como o clique na linha); 404 → diálogo «Fatura eliminada» com cadeado. No histórico, `invoiceDeleted` mostra «Fatura eliminada» (cadeado) em vez do link.
+
+- **Documento de pagamento com várias faturas (2026-10-26, ADR-0041 do backend):** a importação devolve os outros rascunhos do mesmo PDF em `siblings`; `InvoicesView` abre a revisão da 1.ª e põe as restantes em fila (`openImportReview`/`reviewNextSibling`) — confirmar abre a seguinte, fechar deixa-as em rascunho com aviso; a revisão mostra «Documento de pagamento · fatura N de M». `InvoiceDTO.paymentGroupId`.
+- **Recorrência no detalhe da fatura:** `InvoiceRecurrenceCard` lê `GET /payable-recurrences/invoice-links/:invoiceId` — associada (previsto, real, aviso de desvio ≥ 20 %, «Desassociar», nota de documento de pagamento) ou recorrências sugeridas com «Associar».
+- Aviso `supplier_record_has_own_nif` (ficha de fornecedor com o NIF da própria empresa).
 
 **`InvoicesProvider` envolve toda a rota `/financial/*`.**
 Em vez de duplicar queries, o provider foi movido para o nó pai `/financial/*` no
@@ -430,3 +441,13 @@ puramente redundante.
   automaticamente ao abrir o `ClassifyPanel` — candidato a auto-preencher o formulário.
 - A regra de classificação guarda apenas uma entrada por fornecedor. Para fornecedores
   mistos (ex: Makro), o último "guardar como regra" sobrescreve o anterior.
+
+## F3c — faturas importadas no Stock
+- `InvoiceDTO.importOrigin === "stock"`: rascunho criado pelo Stock — etiqueta «Do Stock» na lista e aviso no `ReviewImportedInvoiceDrawer` (as linhas já estão em Compras por rever).
+- Confirmar/guardar com linhas diferentes → 409 `requiresConfirmation` → o mesmo diálogo de «Revisão de stock associada» repete o pedido com `confirmRemoveStockReview: true` (agora também em «Confirmar» e «Guardar rascunho», não só na edição).
+
+## Lote, orçamento de IA e ligar obrigação
+- **Importação em lote (E4)**: o `ImportInvoiceModal` aceita vários ficheiros (até 10) — vão para `import-queue.ts` (fila do browser, 2 de cada vez, `keepDraftLines`) e o modal fecha; o `ImportQueuePanel` (canto inferior direito do `InvoicesView`) mostra o progresso e «Rever» abre a revisão de cada fatura lida. A fila não sobrevive a recarregar a página, mas os rascunhos ficam com as linhas gravadas e aparecem na lista.
+- Orçamento de IA esgotado: a importação responde 429 com a mensagem (mostrada como erro / no painel).
+- `PaymentDocumentReview`: «Ligar este documento» em cada registo parecido → `linkObligation` e abre o registo.
+- Lista: etiqueta «Obrigação» / «Seg. Social» nas obrigações.
