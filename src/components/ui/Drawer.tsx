@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { MotionLayer, MotionPresence } from "../motion/index.ts";
 import { IconClose } from "./icons.tsx";
 
@@ -6,6 +7,9 @@ import { IconClose } from "./icons.tsx";
  * Painel lateral do Mezza ERP (consultas e edições contextuais): cabeçalho
  * fixo, conteúdo com um só scroll, rodapé fixo com as ações. Entra/sai com o
  * padrão global de animação (respeita movimento reduzido). Esc fecha.
+ * Abre sempre num portal no `body` (com o tema `.ds`): dentro de um elemento
+ * com `backdrop-filter`/`transform` (ex.: o cabeçalho do Novo RH) um `fixed`
+ * ficava preso a esse elemento e abria por trás do conteúdo.
  */
 export function Drawer({
   open,
@@ -40,7 +44,7 @@ export function Drawer({
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 
-  return (
+  const drawer = (
     <MotionPresence show={open}>
       <MotionLayer kind="overlay" className="fixed inset-0 z-40 bg-black/25" onClick={onClose} aria-hidden="true" />
       <MotionLayer
@@ -66,4 +70,5 @@ export function Drawer({
       </MotionLayer>
     </MotionPresence>
   );
+  return typeof document === "undefined" ? drawer : createPortal(<div className="ds font-sans">{drawer}</div>, document.body);
 }
