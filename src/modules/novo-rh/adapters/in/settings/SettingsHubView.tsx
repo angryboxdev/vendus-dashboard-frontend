@@ -4,6 +4,7 @@ import { useI18n } from "../../../../../i18n/I18nProvider.tsx";
 import type { MessageKey } from "../../../../../i18n/i18n.ts";
 import { AlertBanner, Button, SECTION_TITLE, SURFACE } from "../../../../../components/ui/index.ts";
 import { TOPICS, topicDefinitions, type Topic, type TopicKey } from "../../../domain/services/settings-topics.service.ts";
+import { exceptionsHidden, flowsHidden, settingHidden, topicHidden } from "../../../domain/services/settings-options.service.ts";
 import { useDataMode, useNovoRh } from "../../../novo-rh.module.tsx";
 import { ProfilePanel } from "./ProfilePanel.tsx";
 import { FeaturesPage } from "./FeaturesPage.tsx";
@@ -26,16 +27,8 @@ const CALENDARS = [
 ] as const satisfies readonly { key: string; label: MessageKey; Panel: () => React.JSX.Element }[];
 type CalendarKey = (typeof CALENDARS)[number]["key"];
 
-type Section = TopicKey | CalendarKey | "catalogs" | "company" | "advanced";
-
-/** Catálogos do Novo RH: geridos nas áreas respetivas. */
-const CATALOGS: { key: MessageKey; hint: MessageKey; to: string }[] = [
-  { key: "cfg.catalog.breaks", hint: "cfg.catalog.breaks.hint", to: "/hr/novo/assiduidade" },
-  { key: "cfg.catalog.shiftTemplates", hint: "cfg.catalog.shiftTemplates.hint", to: "/hr/novo/escalas" },
-  { key: "cfg.catalog.structure", hint: "cfg.catalog.structure.hint", to: "/hr/novo/estrutura" },
-  { key: "cfg.catalog.categories", hint: "cfg.catalog.categories.hint", to: "/hr/novo/assiduidade/banco-de-horas" },
-  { key: "cfg.catalog.forms", hint: "cfg.catalog.forms.hint", to: "/hr/novo/tarefas" },
-];
+// «Catálogos» saiu (2026-11-03): cada catálogo gere-se na própria área (pausas na Assiduidade, modelos nas Escalas…).
+type Section = TopicKey | CalendarKey | "company" | "advanced";
 
 /** Empresa, Locais e Papéis: dados da organização real, geridos nos ecrãs da empresa. */
 const COMPANY: { key: MessageKey; hint: MessageKey; to: string }[] = [
@@ -52,10 +45,16 @@ const COMPANY: { key: MessageKey; hint: MessageKey; to: string }[] = [
  */
 export function SettingsHubView() {
   const { t } = useI18n();
+  const { settings } = useNovoRh();
+  // Opções avançadas desligadas desaparecem do menu (os valores continuam a valer).
+  const features = useQuery({ queryKey: ["me", "features"], queryFn: () => settings.features(), staleTime: 5 * 60_000, retry: false }).data;
+  const topics = TOPICS.filter((x) => !topicHidden(x.key, features));
+  const calendars = CALENDARS.filter((c) => !(c.key === "flows" && flowsHidden(features)));
+  const showAdvanced = !exceptionsHidden(features);
   const [params, setParams] = useSearchParams();
   const raw = params.get("tema") as Section | null;
   const section: Section =
-    raw && (TOPICS.some((x) => x.key === raw) || CALENDARS.some((c) => c.key === raw) || ["catalogs", "company", "advanced"].includes(raw)) ? raw : "features";
+    raw && (topics.some((x) => x.key === raw) || calendars.some((c) => c.key === raw) || raw === "company" || (raw === "advanced" && showAdvanced)) ? raw : "features";
   const calendar = CALENDARS.find((c) => c.key === section);
   const go = (s: Section) => setParams({ tema: s }, { replace: true });
   const item = (s: Section, label: string) => (
@@ -77,27 +76,27 @@ export function SettingsHubView() {
       <nav aria-label={t("cfg.nav")} className={`${SURFACE} h-fit space-y-3 p-2`}>
         <div>
           <p className="px-3 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400">{t("cfg.group.rules")}</p>
-          <ul>{TOPICS.map((x) => item(x.key, t(`cfg.topic.${x.key}` as MessageKey)))}</ul>
+          <ul>{topics.map((x) => item(x.key, t(`cfg.topic.${x.key}` as MessageKey)))}</ul>
         </div>
         <div>
           <p className="px-3 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400">{t("cfg.group.calendars")}</p>
-          <ul>{CALENDARS.map((c) => item(c.key, t(c.label)))}</ul>
+          <ul>{calendars.map((c) => item(c.key, t(c.label)))}</ul>
         </div>
         <div>
           <p className="px-3 pt-1 text-[11px] font-semibold uppercase tracking-wide text-stone-400">{t("cfg.group.other")}</p>
           <ul>
-            {item("catalogs", t("cfg.catalogs"))}
             {item("company", t("cfg.company"))}
-            {item("advanced", t("cfg.advanced"))}
+            {showAdvanced && item("advanced", t("cfg.advanced"))}
           </ul>
         </div>
       </nav>
 
       <div className="min-w-0">
         {section === "features" && <FeaturesPage />}
-        {section !== "features" && TOPICS.some((x) => x.key === section) && <TopicPage topic={TOPICS.find((x) => x.key === section)!} onAdvanced={() => go("advanced")} />}
+        {section !== "features" && topics.some((x) => x.key === section) && (
+          <TopicPage topic={topics.find((x) => x.key === section)!} features={features} onAdvanced={showAdvanced ? () => go("advanced") : null} />
+        )}
         {calendar && <calendar.Panel />}
-        {section === "catalogs" && <LinkCards title={t("cfg.catalogs")} intro={t("cfg.catalogs.intro")} items={CATALOGS} />}
         {section === "company" && <CompanyPage />}
         {section === "advanced" && <SettingsView />}
       </div>
@@ -107,7 +106,7 @@ export function SettingsHubView() {
 }
 
 /** Regras de um tema no perfil geral do domínio (cria-o se ainda não existir). */
-function TopicPage({ topic, onAdvanced }: { topic: Topic; onAdvanced: () => void }) {
+function TopicPage({ topic, features, onAdvanced }: { topic: Topic; features: Record<string, boolean> | undefined; onAdvanced: (() => void) | null }) {
   const { t } = useI18n();
   const { settings } = useNovoRh();
   const qc = useQueryClient();
@@ -119,7 +118,7 @@ function TopicPage({ topic, onAdvanced }: { topic: Topic; onAdvanced: () => void
   });
   if (definitions.isLoading || profiles.isLoading) return <p className="text-sm text-stone-400">{t("common.loading")}</p>;
   if (definitions.isError || profiles.isError) return <p className="text-sm text-red-700">{t("common.loadError")}</p>;
-  const defs = topicDefinitions(topic, definitions.data ?? []);
+  const defs = topicDefinitions(topic, definitions.data ?? []).filter((d) => !settingHidden(d.key, features));
   const active = (profiles.data ?? []).filter((p) => p.domain === topic.domain && !p.archived);
   const global = active.find((p) => p.kind === "global");
   const exceptions = active.filter((p) => p.kind !== "global").length;
@@ -129,12 +128,14 @@ function TopicPage({ topic, onAdvanced }: { topic: Topic; onAdvanced: () => void
       <div className={`${SURFACE} p-4`}>
         <h2 className="text-base font-semibold text-stone-900">{t(`cfg.topic.${topic.key}` as MessageKey)}</h2>
         <p className="mt-1 text-sm text-stone-600">{t(`cfg.topic.${topic.key}.intro` as MessageKey)}</p>
-        <p className="mt-2 text-xs text-stone-500">
-          {t("cfg.exceptions", { count: exceptions })}{" "}
-          <button type="button" className="font-medium text-[#C2410C] hover:underline" onClick={onAdvanced}>
-            {t("cfg.openAdvanced")}
-          </button>
-        </p>
+        {onAdvanced && (
+          <p className="mt-2 text-xs text-stone-500">
+            {t("cfg.exceptions", { count: exceptions })}{" "}
+            <button type="button" className="font-medium text-[#C2410C] hover:underline" onClick={onAdvanced}>
+              {t("cfg.openAdvanced")}
+            </button>
+          </p>
+        )}
       </div>
       {topic.key === "notifications" && <RunReminders />}
       {global ? (

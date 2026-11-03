@@ -1,5 +1,6 @@
 import type { SettingDefinition, SettingDomain } from "../entities/settings.ts";
 import { isFeatureKey } from "./features.service.ts";
+import { isOptionKey } from "./settings-options.service.ts";
 
 /**
  * Configurações por tema (FE-090 e seguintes): cada tema é uma página com as
@@ -30,11 +31,11 @@ const RULES: Topic[] = [
  */
 export const TOPICS: Topic[] = [
   { key: "features", domain: "time_tracking", match: (k) => isFeatureKey(k) },
-  ...RULES.map((t) => ({ ...t, match: (k: string) => t.match(k) && !isFeatureKey(k) })),
+  ...RULES.map((t) => ({ ...t, match: (k: string) => t.match(k) && !isFeatureKey(k) && !isOptionKey(k) })),
 ];
 
 export const topicDefinitions = (topic: Topic, defs: SettingDefinition[]) =>
   topic.key === "features" ? defs.filter((d) => isFeatureKey(d.key)) : defs.filter((d) => d.domain === topic.domain && topic.match(d.key));
 
 /** Parâmetros que nenhum tema mostra (para não ficarem esquecidos — vão para "Perfis e exceções"). */
-export const uncovered = (defs: SettingDefinition[]) => defs.filter((d) => !isFeatureKey(d.key) && !TOPICS.some((t) => t.domain === d.domain && t.match(d.key)));
+export const uncovered = (defs: SettingDefinition[]) => defs.filter((d) => !isFeatureKey(d.key) && !isOptionKey(d.key) && !TOPICS.some((t) => t.domain === d.domain && t.match(d.key)));

@@ -118,12 +118,10 @@ describe("Configurações por tema (FE-090)", () => {
     expect(await screen.findByRole("region", { name: "Porto" })).toBeInTheDocument();
   });
 
-  it("catálogos e empresa são atalhos para os ecrãs que já existem", async () => {
+  it("empresa é atalho para os ecrãs que já existem; «Catálogos» saiu (cada um gere-se na sua área)", async () => {
     setup([GLOBAL]);
     const nav = await screen.findByRole("navigation", { name: "Configurações" });
-    await userEvent.click(within(nav).getByRole("button", { name: "Catálogos" }));
-    expect(screen.getByRole("link", { name: /Pausas/ })).toHaveAttribute("href", "/hr/novo/assiduidade");
-    expect(screen.queryByRole("link", { name: /Tipos de ausência|Feriados|Tipos de registo/ })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("button", { name: "Catálogos" })).not.toBeInTheDocument();
     await userEvent.click(within(nav).getByRole("button", { name: "Empresa, locais e papéis" }));
     expect(screen.getByRole("link", { name: /Locais/ })).toHaveAttribute("href", "/empresa/locais");
   });
