@@ -6,6 +6,9 @@ import { InMemoryFinanceStore, type FakeTiming } from "../out/in-memory-finance.
 import { buildFinanceV2Module, FinanceV2Provider } from "../../finance-v2.module.tsx";
 import { ReadingBar } from "./ReadingBar.tsx";
 import { ReviewPage } from "./ReviewPage.tsx";
+import { InboxPage } from "./InboxPage.tsx";
+import { GuidedReviewPage } from "./GuidedReviewPage.tsx";
+import { PeriodProvider } from "./period-context.tsx";
 import { useFinanceData } from "./use-finance-data.ts";
 import { INVOICES_PATH, REVIEW_PATH } from "./routes.ts";
 
@@ -34,6 +37,9 @@ function renderAt(path: string, store: InMemoryFinanceStore) {
         <Routes>
           <Route path={`${REVIEW_PATH}/:id`} element={<ReviewPage />} />
           <Route path={INVOICES_PATH} element={<p>Lista de faturas</p>} />
+          <Route path="/prototipo/financeiro/b/faturas" element={<PeriodProvider><InboxPage /></PeriodProvider>} />
+          <Route path="/prototipo/financeiro/c/faturas/rever/:id" element={<GuidedReviewPage />} />
+          <Route path="/prototipo/financeiro/c/faturas" element={<p>Painel guiado</p>} />
         </Routes>
         <Bar />
       </MemoryRouter>
@@ -78,5 +84,26 @@ describe("Barra de leitura", () => {
     act(() => clock.tick(3));
     expect(await screen.findByText(/2 faturas prontas a rever|confirmadas automaticamente/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Rever agora" })).toBeInTheDocument();
+  });
+});
+
+describe("Opção B — caixa de entrada", () => {
+  it("abre a primeira e «Confirmar» passa à seguinte sem sair da página", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    renderAt("/prototipo/financeiro/b/faturas", store);
+    expect(await screen.findByText(/1 de 5/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+    await waitFor(() => expect(screen.getByText(/1 de 4/)).toBeInTheDocument());
+    expect(store.invoices.find((i) => i.id === "inv-r1")!.reviewStatus).toBe("confirmed");
+  });
+});
+
+describe("Opção C — revisão guiada", () => {
+  it("depois da última fatura mostra «Tudo revisto»", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    store.invoices = store.invoices.filter((i) => i.reviewStatus === "confirmed" || i.id === "inv-r1");
+    renderAt("/prototipo/financeiro/c/faturas/rever/inv-r1", store);
+    await userEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
+    expect(await screen.findByText("Tudo revisto")).toBeInTheDocument();
   });
 });

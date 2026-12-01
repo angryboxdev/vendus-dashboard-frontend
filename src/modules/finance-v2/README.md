@@ -36,7 +36,16 @@ menu (rota `/prototipo/*`, só Admin).
 
 ## Adapters
 ### Entrada (UI)
-- `FinanceV2Layout` — moldura do protótipo: provider, período comum, `ReadingBar`.
+Três opções de desenho da página Faturas, com os mesmos dados e regras (seletor na faixa do protótipo):
+- **A · Clássica** — `InvoicesPage` + `ReviewPage` (revisão em ecrã inteiro).
+- **B · Caixa de entrada** — `InboxPage` (`/b/faturas?sel=<id>`): lista à esquerda, fatura aberta à
+  direita (separadores Dados/Documento), «Confirmar» passa à seguinte, ↑/↓ mudam de fatura.
+- **C · Guiada** — `GuidedPage` (números «Por rever», «Precisam de atenção», «Em atraso», «A pagar
+  até ao fim do mês» + zona grande para largar ficheiros + cartões) e `GuidedReviewPage` (cartão a
+  cartão com a fila em pontos, «Saltar», ecrã «Tudo revisto» em `/c/faturas/rever/fim`).
+- Peças comuns: `review-parts.tsx` (campos essenciais, Stock, Detalhe, documento, resumo de problemas)
+  e `useReviewDraft` (rascunho local, problemas, posição na fila, confirmar/guardar).
+- `FinanceV2Layout` — moldura do protótipo: provider, período comum, `ReadingBar`, seletor de opção.
 - `InvoicesPage` — «Por rever» (caixa de entrada + «Precisam de atenção») e «Todas» (período,
   filtro de pagamento, pesquisa, totais); arrastar ficheiros, «Adicionar faturas», «Tirar fotografia».
   Separador no URL (`?tab=todas|por-rever`).
@@ -59,6 +68,9 @@ menu (rota `/prototipo/*`, só Admin).
   linhas não batem com o total ou têm categorias diferentes.
 - **Ficheiro obrigatório (Q22):** «Lançar à mão» parte sempre de um documento recebido.
 - **Interruptor de Stock (Q23):** só aparece com «Enviar faturas ao Stock» ligado e o Stock ativo.
+- **Três opções (2026-12-01, a pedido):** só a moldura muda (`adapters/in`); domínio, use cases,
+  «servidor» e as peças da revisão são os mesmos — compara-se o desenho, não comportamentos diferentes.
+  A barra de leitura abre «Rever» na opção em que o utilizador está (`variantFromPath`).
 - **Testes de ficheiro no protótipo:** nomes com «erro», «recibo» ou «dup» simulam erro de leitura,
   «não é fatura» e duplicado; um PDF/imagem real aparece na revisão (object URL).
 

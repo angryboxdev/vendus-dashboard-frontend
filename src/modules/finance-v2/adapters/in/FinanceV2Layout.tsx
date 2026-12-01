@@ -1,8 +1,8 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { FinanceV2Provider } from "../../finance-v2.module.tsx";
 import { PeriodProvider } from "./period-context.tsx";
 import { ReadingBar } from "./ReadingBar.tsx";
-import { INVOICES_PATH, SETTINGS_PATH } from "./routes.ts";
+import { SETTINGS_PATH, VARIANT_LABEL, variantFromPath, variantPaths, type Variant } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 
 /**
@@ -21,6 +21,9 @@ export function FinanceV2Layout() {
 
 function PrototypeFrame() {
   const { documents } = useFinanceData();
+  const { pathname } = useLocation();
+  const onSettings = pathname.startsWith(SETTINGS_PATH);
+  const current = variantFromPath(pathname);
   const tab = ({ isActive }: { isActive: boolean }) =>
     `rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${isActive ? "bg-white text-navy-900 shadow-card" : "text-ink-secondary hover:text-navy-900"}`;
   return (
@@ -29,8 +32,12 @@ function PrototypeFrame() {
         <p className="text-xs text-brand-600">
           <span className="font-semibold">Protótipo do novo Financeiro</span> · dados fictícios, nada é gravado. Experimente ficheiros com «erro», «recibo» ou «dup» no nome.
         </p>
-        <nav className="flex gap-1 rounded-xl bg-brand-100/60 p-1" aria-label="Páginas do protótipo">
-          <NavLink to={INVOICES_PATH} className={tab}>Faturas</NavLink>
+        <nav className="flex flex-wrap gap-1 rounded-xl bg-brand-100/60 p-1" aria-label="Opções do protótipo">
+          {(["a", "b", "c"] as Variant[]).map((v) => (
+            <NavLink key={v} to={variantPaths(v).invoices} className={() => tab({ isActive: !onSettings && current === v })}>
+              {VARIANT_LABEL[v]}
+            </NavLink>
+          ))}
           <NavLink to={SETTINGS_PATH} className={tab}>Configurações</NavLink>
         </nav>
       </div>
