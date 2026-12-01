@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+import { InMemoryDocumentIntakeAdapter, InMemoryFinanceStore, InMemoryInvoiceApiAdapter, type FakeTiming } from "../../adapters/out/in-memory-finance.adapters.ts";
+import { InvoiceNotConfirmableError } from "../../domain/entities/errors.ts";
+import { ConfirmInvoiceUseCase } from "./invoice.use-cases.ts";
+import { SubmitDocumentsUseCase } from "./intake.use-cases.ts";
+
+// Dados fictícios. Relógio manual: cada `tick()` corre o que estava agendado.
+function manualClock() {
+  let queue: Array<() => void> = [];
+  const timing: Partial<FakeTiming> = { schedule: (fn) => void queue.push(fn) };
+  const tick = (times = 1) => {
+    for (let i = 0; i < times; i++) {
+      const run = queue;
+      queue = [];
+      run.forEach((fn) => fn());
+    }
+  };
+  return { timing, tick };
+}
+
+const pdf = (name: string) => ({ name, type: "application/pdf", size: 1000, handle: null });
+
+describe("Enviar documentos para leitura", () => {
+  it("só envia ficheiros válidos e diz quais recusou", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    const r = await new SubmitDocumentsUseCase(new InMemoryDocumentIntakeAdapter(store)).execute([
+      pdf("a.pdf"),
+      { name: "b.txt", type: "text/plain", size: 10, handle: null },
+    ]);
+    expect(r.submitted.map((d) => d.fileName)).toEqual(["a.pdf"]);
+    expect(r.rejected).toEqual([{ fileName: "b.txt", reason: "type" }]);
+    expect(store.documents[0]!.status).toBe("received");
+  });
+});
+
+describe("Fila de leitura no «servidor» (protótipo)", () => {
+  it("lê 2 de cada vez e cria rascunhos «Por rever»", async () => {
+    const clock = manualClock();
+    const store = new InMemoryFinanceStore(clock.timing);
+    store.enqueue([pdf("um.pdf"), pdf("dois.pdf"), pdf("tres.pdf")], "upload");
+    clock.tick(); // sai da fila
+    expect(store.documents.filter((d) => d.status === "reading")).toHaveLength(2);
+    clock.tick(3);
+    expect(store.documents.every((d) => d.status === "ready")).toBe(true);
+    const ids = store.documents.map((d) => d.invoiceId);
+    expect(store.invoices.filter((i) => ids.includes(i.id))).toHaveLength(3);
+  });
+
+  it("tenta 3 vezes sozinho e só depois mostra o erro; «Tentar de novo» recomeça", () => {
+    const clock = manualClock();
+    const store = new InMemoryFinanceStore(clock.timing);
+    const [doc] = store.enqueue([pdf("fatura-erro.pdf")], "upload");
+    clock.tick(10);
+    const failed = store.documents.find((d) => d.id === doc!.id)!;
+    expect(failed.status).toBe("read_error");
+    expect(failed.attempts).toBe(3);
+    store.retry(doc!.id);
+    expect(store.documents.find((d) => d.id === doc!.id)!.status).toBe("received");
+  });
+
+  it("«Lançar à mão» cria um rascunho vazio com o ficheiro", () => {
+    const clock = manualClock();
+    const store = new InMemoryFinanceStore(clock.timing);
+    const [doc] = store.enqueue([pdf("recibo-loja.pdf")], "upload");
+    clock.tick(3);
+    expect(store.documents[0]!.status).toBe("not_invoice");
+    const id = store.startManualEntry(doc!.id);
+    expect(store.invoices.find((i) => i.id === id)).toMatchObject({ reviewStatus: "to_review", number: "", documentName: "recibo-loja.pdf" });
+  });
+
+  it("com a confirmação automática ligada, só as de QR + fornecedor conhecido + histórico ficam confirmadas", () => {
+    const clock = manualClock();
+    const store = new InMemoryFinanceStore(clock.timing);
+    store.settings = { ...store.settings, autoConfirmWithQr: true };
+    store.enqueue(Array.from({ length: 12 }, (_, i) => pdf(`lote-${i}.pdf`)), "upload");
+    clock.tick(20);
+    for (const d of store.documents) {
+      const inv = store.invoices.find((i) => i.id === d.invoiceId)!;
+      expect(d.autoConfirmed).toBe(inv.reviewStatus === "confirmed");
+      if (d.autoConfirmed) expect(inv).toMatchObject({ readSource: "qr_at", categoryFromHistory: true });
+    }
+    expect(store.documents.some((d) => d.autoConfirmed)).toBe(true);
+    expect(store.documents.some((d) => !d.autoConfirmed)).toBe(true);
+  });
+});
+
+describe("Confirmar fatura", () => {
+  const setup = () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    return { store, confirm: new ConfirmInvoiceUseCase(new InMemoryInvoiceApiAdapter(store)) };
+  };
+
+  it("recusa com as razões quando falta o essencial", async () => {
+    const { store, confirm } = setup();
+    const draft = { ...store.invoices.find((i) => i.reviewStatus === "to_review")!, number: "" };
+    await expect(confirm.execute(draft)).rejects.toBeInstanceOf(InvoiceNotConfirmableError);
+  });
+
+  it("um NIF = um fornecedor: «novo» com NIF existente fica ligado ao existente, sem criar outro", async () => {
+    const { store, confirm } = setup();
+    const before = store.suppliers.length;
+    const draft = store.invoices.find((i) => i.reviewStatus === "to_review")!;
+    const result = await confirm.execute({ ...draft, supplier: { id: null, name: "Outro nome", nif: "509 000 011" } });
+    expect(result.supplier.id).toBe("sup-atlantico");
+    expect(store.suppliers).toHaveLength(before);
+  });
+
+  it("fornecedor novo só é criado ao confirmar", async () => {
+    const { store, confirm } = setup();
+    const before = store.suppliers.length;
+    const draft = store.invoices.find((i) => i.reviewStatus === "to_review")!;
+    const result = await confirm.execute({ ...draft, supplier: { id: null, name: "Fornecedor Inventado, Lda", nif: "509999999" } });
+    expect(store.suppliers).toHaveLength(before + 1);
+    expect(result.reviewStatus).toBe("confirmed");
+    expect(result.supplier.id).not.toBeNull();
+  });
+});

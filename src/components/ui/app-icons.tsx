@@ -1,5 +1,8 @@
 import type { LucideIcon, LucideProps } from "lucide-react";
 import {
+  Camera,
+  RefreshCw,
+  ScanLine,
   Lock,
   Settings,
   Archive,
@@ -118,6 +121,10 @@ export const APP_ICONS = {
   edit: wrap(Pencil),
   moreVertical: wrap(EllipsisVertical),
   delivery: wrap(Truck),
+  /** Financeiro V2 (protótipo): fotografar fatura, tentar de novo a leitura, leitura de documentos. */
+  camera: wrap(Camera),
+  retry: wrap(RefreshCw),
+  scan: wrap(ScanLine),
 } as const;
 
 export type AppIconKey = keyof typeof APP_ICONS;

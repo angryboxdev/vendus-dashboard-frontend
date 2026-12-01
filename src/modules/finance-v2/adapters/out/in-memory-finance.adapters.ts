@@ -1,0 +1,298 @@
+import type { Category, FinanceInvoice, Supplier } from "../../domain/entities/invoice.ts";
+import { MAX_READ_ATTEMPTS, type ReceivedDocument } from "../../domain/entities/received-document.ts";
+import { canAutoConfirm, normalizeNif } from "../../domain/services/review.ts";
+import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
+import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
+import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
+import { FAKE_CATEGORIES, FAKE_SUPPLIERS, SUPPLIER_HISTORY, seedInvoices } from "./fake-data.ts";
+
+/**
+ * «Servidor» em memória do protótipo: a fila de leitura (2 em simultâneo, até 3 tentativas
+ * automáticas), as faturas, os fornecedores e as configurações. Imita as regras do backend:
+ * um NIF = um fornecedor, fornecedor novo só criado ao confirmar, confirmação automática (Q12c).
+ *
+ * Nomes de ficheiro de teste: «erro» → falha a leitura; «recibo» → não é fatura; «dup» → já existia.
+ */
+
+export interface FakeTiming {
+  /** Tempo na fila antes de começar a ler. */
+  queueMs: number;
+  /** Tempo de cada tentativa de leitura. */
+  readMs: number;
+  schedule: (fn: () => void, ms: number) => void;
+}
+
+const DEFAULT_TIMING: FakeTiming = { queueMs: 500, readMs: 1800, schedule: (fn, ms) => void setTimeout(fn, ms) };
+const CONCURRENCY = 2;
+
+function hash(text: string): number {
+  let h = 0;
+  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h;
+}
+
+export class InMemoryFinanceStore {
+  invoices: FinanceInvoice[] = seedInvoices();
+  suppliers: Supplier[] = [...FAKE_SUPPLIERS];
+  readonly categories: Category[] = FAKE_CATEGORIES;
+  documents: ReceivedDocument[] = [];
+  settings: FinanceSettings = { sendInvoicesToStock: true, autoConfirmWithQr: false, stockModuleActive: true, inboundEmailAddress: "faturas.exemplo@entrada.exemplo.pt" };
+
+  private readonly files = new Map<string, IncomingFile>();
+  private readonly listeners = new Set<() => void>();
+  private readonly timing: FakeTiming;
+  private reading = 0;
+  private seq = 0;
+  /** Cria object URLs para pré-visualizar o ficheiro carregado (injetável para testes). */
+  private readonly toUrl: (file: IncomingFile) => string | null;
+
+  constructor(timing: Partial<FakeTiming> = {}, toUrl?: (file: IncomingFile) => string | null) {
+    this.timing = { ...DEFAULT_TIMING, ...timing };
+    this.toUrl = toUrl ?? (() => null);
+  }
+
+  nextId(prefix: string): string {
+    this.seq += 1;
+    return `${prefix}-${Date.now().toString(36)}-${this.seq}`;
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  emit(): void {
+    for (const l of this.listeners) l();
+  }
+
+  // ── Fila de leitura ──
+
+  enqueue(files: IncomingFile[], channel: ReceivedDocument["channel"]): ReceivedDocument[] {
+    const now = new Date().toISOString();
+    const docs = files.map((f) => {
+      const doc: ReceivedDocument = { id: this.nextId("doc"), fileName: f.name, channel, status: "received", attempts: 0, invoiceId: null, errorMessage: null, autoConfirmed: false, receivedAt: now };
+      this.files.set(doc.id, f);
+      return doc;
+    });
+    this.documents = [...docs, ...this.documents];
+    this.emit();
+    this.timing.schedule(() => this.pump(), this.timing.queueMs);
+    return docs;
+  }
+
+  retry(id: string): void {
+    this.patchDoc(id, { status: "received", attempts: 0, errorMessage: null });
+    this.timing.schedule(() => this.pump(), this.timing.queueMs);
+  }
+
+  /** Demonstração: um PDF que «chega por email» enquanto o utilizador está na app. */
+  simulateEmailArrival(fileName: string): void {
+    this.enqueue([{ name: fileName, type: "application/pdf", size: 1, handle: null }], "email");
+  }
+
+  startManualEntry(id: string): string {
+    const doc = this.documents.find((d) => d.id === id);
+    const file = this.files.get(id);
+    const invoice: FinanceInvoice = {
+      id: this.nextId("inv"), documentType: "invoice", reviewStatus: "to_review",
+      supplier: { id: null, name: "", nif: null }, number: "", issueDate: new Date().toISOString().slice(0, 10), dueDate: null,
+      totalCents: 0, vatCents: 0, categoryId: null, categoryFromHistory: false, lines: [], readSource: "ai", lowConfidenceFields: [],
+      documentName: doc?.fileName ?? "documento.pdf", documentUrl: file ? this.toUrl(file) : null,
+      sendToStock: null, possibleDuplicateOf: null, bankMatchedCents: 0, manualPayment: null,
+    };
+    this.invoices = [invoice, ...this.invoices];
+    this.patchDoc(id, { status: "ready", invoiceId: invoice.id, errorMessage: null });
+    return invoice.id;
+  }
+
+  private patchDoc(id: string, patch: Partial<ReceivedDocument>): void {
+    this.documents = this.documents.map((d) => (d.id === id ? { ...d, ...patch } : d));
+    this.emit();
+  }
+
+  private pump(): void {
+    while (this.reading < CONCURRENCY) {
+      const next = [...this.documents].reverse().find((d) => d.status === "received");
+      if (!next) return;
+      this.reading += 1;
+      this.patchDoc(next.id, { status: "reading", attempts: next.attempts + 1 });
+      this.timing.schedule(() => this.finishAttempt(next.id), this.timing.readMs);
+    }
+  }
+
+  private finishAttempt(id: string): void {
+    this.reading -= 1;
+    const doc = this.documents.find((d) => d.id === id);
+    if (doc) this.readDocument(doc);
+    this.pump();
+  }
+
+  private readDocument(doc: ReceivedDocument): void {
+    const name = doc.fileName.toLowerCase();
+    if (name.includes("erro")) {
+      if (doc.attempts < MAX_READ_ATTEMPTS) {
+        this.patchDoc(doc.id, { status: "received" });
+        this.timing.schedule(() => this.pump(), this.timing.queueMs);
+      } else {
+        this.patchDoc(doc.id, { status: "read_error", errorMessage: "Não foi possível ler o documento (ficheiro danificado ou ilegível)." });
+      }
+      return;
+    }
+    if (name.includes("recibo")) {
+      this.patchDoc(doc.id, { status: "not_invoice", errorMessage: "Parece um recibo ou comprovativo, não uma fatura." });
+      return;
+    }
+    if (name.includes("dup")) {
+      const existing = this.invoices.find((i) => i.reviewStatus === "confirmed");
+      this.patchDoc(doc.id, { status: "duplicate", invoiceId: existing?.id ?? null });
+      return;
+    }
+    const draft = this.extract(doc);
+    const autoConfirm = canAutoConfirm(draft, this.settings.autoConfirmWithQr);
+    const invoice: FinanceInvoice = autoConfirm ? { ...draft, reviewStatus: "confirmed" } : draft;
+    this.invoices = [invoice, ...this.invoices];
+    this.patchDoc(doc.id, { status: "ready", invoiceId: invoice.id, autoConfirmed: autoConfirm });
+  }
+
+  /** Leitura simulada: o resultado depende do nome do ficheiro (determinístico). */
+  private extract(doc: ReceivedDocument): FinanceInvoice {
+    const h = hash(doc.fileName);
+    const file = this.files.get(doc.id);
+    const today = new Date().toISOString().slice(0, 10);
+    const due = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    const total = 5_000 + (h % 90_000);
+    const vat = Math.round(total - total / 1.23);
+    const base = {
+      id: this.nextId("inv"),
+      documentType: "invoice" as const,
+      reviewStatus: "to_review" as const,
+      number: `FT ${2026}/${1000 + (h % 9000)}`,
+      issueDate: today,
+      dueDate: due,
+      totalCents: total,
+      vatCents: vat,
+      lines: [],
+      documentName: doc.fileName,
+      documentUrl: file ? this.toUrl(file) : null,
+      possibleDuplicateOf: null,
+      bankMatchedCents: 0,
+      manualPayment: null,
+    };
+    const kind = h % 20;
+    if (kind < 12) {
+      // Fornecedor conhecido, QR da AT, categoria do histórico.
+      const s = this.suppliers[h % this.suppliers.length]!;
+      const categoryId = SUPPLIER_HISTORY[s.id] ?? null;
+      const stock = this.categories.find((c) => c.id === categoryId)?.stockByDefault ?? false;
+      return { ...base, supplier: { ...s }, categoryId, categoryFromHistory: categoryId !== null, readSource: "qr_at", lowConfidenceFields: [], sendToStock: stock ? true : null };
+    }
+    if (kind < 17) {
+      // Fornecedor novo, lido pela IA: dúvidas no vencimento e sem categoria.
+      return {
+        ...base,
+        supplier: { id: null, name: "Fornecedor Novo Exemplo, Lda", nif: `5${String(10_000_000 + (h % 89_999_999)).padStart(8, "0")}` },
+        categoryId: null,
+        categoryFromHistory: false,
+        readSource: "ai",
+        lowConfidenceFields: ["dueDate", "category"],
+        sendToStock: null,
+      };
+    }
+    // Conhecido por modelo do fornecedor, com linhas de categorias diferentes.
+    const s = this.suppliers[0]!;
+    const half = Math.round(total / 2);
+    return {
+      ...base,
+      supplier: { ...s },
+      categoryId: null,
+      categoryFromHistory: false,
+      readSource: "layout",
+      lowConfidenceFields: [],
+      sendToStock: true,
+      lines: [
+        { id: this.nextId("line"), description: "Mercadoria diversa", quantity: 1, unitCents: half, vatRate: 23, totalCents: half, categoryId: "cat-mercadorias" },
+        { id: this.nextId("line"), description: "Caixas de cartão", quantity: 1, unitCents: total - half, vatRate: 23, totalCents: total - half, categoryId: "cat-embalagens" },
+      ],
+    };
+  }
+}
+
+export class InMemoryDocumentIntakeAdapter implements DocumentIntakePort {
+  private readonly store: InMemoryFinanceStore;
+  constructor(store: InMemoryFinanceStore) {
+    this.store = store;
+  }
+  async submit(files: IncomingFile[]): Promise<ReceivedDocument[]> {
+    return this.store.enqueue(files, "upload");
+  }
+  async list(): Promise<ReceivedDocument[]> {
+    return this.store.documents;
+  }
+  async retry(documentId: string): Promise<void> {
+    this.store.retry(documentId);
+  }
+  async startManualEntry(documentId: string): Promise<string> {
+    return this.store.startManualEntry(documentId);
+  }
+  subscribe(listener: () => void): () => void {
+    return this.store.subscribe(listener);
+  }
+}
+
+export class InMemoryInvoiceApiAdapter implements InvoiceApiPort {
+  private readonly store: InMemoryFinanceStore;
+  constructor(store: InMemoryFinanceStore) {
+    this.store = store;
+  }
+  async list(): Promise<FinanceInvoice[]> {
+    return this.store.invoices;
+  }
+  async get(id: string): Promise<FinanceInvoice | null> {
+    return this.store.invoices.find((i) => i.id === id) ?? null;
+  }
+  async saveDraft(invoice: FinanceInvoice): Promise<FinanceInvoice> {
+    this.replace(invoice);
+    return invoice;
+  }
+  async confirm(invoice: FinanceInvoice): Promise<FinanceInvoice> {
+    let supplier = invoice.supplier;
+    if (supplier.id === null) {
+      const nif = normalizeNif(supplier.nif);
+      const existing = nif ? this.store.suppliers.find((s) => normalizeNif(s.nif) === nif) : undefined;
+      const created: Supplier = existing ?? { id: this.store.nextId("sup"), name: supplier.name.trim(), nif };
+      if (!existing) this.store.suppliers = [...this.store.suppliers, created];
+      supplier = { ...created };
+    }
+    const confirmed: FinanceInvoice = { ...invoice, supplier, reviewStatus: "confirmed" };
+    this.replace(confirmed);
+    return confirmed;
+  }
+  async listCategories(): Promise<Category[]> {
+    return this.store.categories;
+  }
+  async listSuppliers(): Promise<Supplier[]> {
+    return this.store.suppliers;
+  }
+  subscribe(listener: () => void): () => void {
+    return this.store.subscribe(listener);
+  }
+  private replace(invoice: FinanceInvoice): void {
+    this.store.invoices = this.store.invoices.map((i) => (i.id === invoice.id ? invoice : i));
+    this.store.emit();
+  }
+}
+
+export class InMemoryFinanceSettingsAdapter implements FinanceSettingsPort {
+  private readonly store: InMemoryFinanceStore;
+  constructor(store: InMemoryFinanceStore) {
+    this.store = store;
+  }
+  async get(): Promise<FinanceSettings> {
+    return this.store.settings;
+  }
+  async update(patch: Partial<Pick<FinanceSettings, "sendInvoicesToStock" | "autoConfirmWithQr">>): Promise<FinanceSettings> {
+    this.store.settings = { ...this.store.settings, ...patch };
+    this.store.emit();
+    return this.store.settings;
+  }
+}

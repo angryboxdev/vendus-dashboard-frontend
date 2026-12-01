@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import { derivePaymentState, outstandingCents } from "./entities/payment-state.ts";
+import { completionMessage, summarizeIntake, validateFiles, type ReceivedDocument } from "./entities/received-document.ts";
+import { inPeriod, periodBounds, periodLabel, shiftPeriod } from "./entities/period.ts";
+import { canAutoConfirm, canConfirm, queuePosition, reviewIssues, shouldOpenDetail, supplierWithSameNif } from "./services/review.ts";
+import type { FinanceInvoice } from "./entities/invoice.ts";
+
+// Dados fictícios.
+const TODAY = "2026-12-01";
+
+describe("Estado de pagamento (ADR-0047)", () => {
+  const base = { totalCents: 10_000, bankMatchedCents: 0, manualPayment: null, dueDate: "2026-12-15" };
+
+  it("sem pagamento e antes do vencimento → Por pagar pelo total", () => {
+    expect(derivePaymentState(base, TODAY)).toEqual({ kind: "to_pay", remainingCents: 10_000 });
+  });
+
+  it("vencida → Em atraso, com os dias", () => {
+    expect(derivePaymentState({ ...base, dueDate: "2026-11-21" }, TODAY)).toEqual({ kind: "overdue", remainingCents: 10_000, daysOverdue: 10 });
+  });
+
+  it("o banco cobre tudo → Paga ✓ (associar o movimento é pagar)", () => {
+    expect(derivePaymentState({ ...base, bankMatchedCents: 10_000 }, TODAY).kind).toBe("paid_confirmed");
+  });
+
+  it("banco cobre tudo mesmo com pagamento registado à mão → Paga ✓", () => {
+    const s = derivePaymentState({ ...base, bankMatchedCents: 10_000, manualPayment: { method: "company_account", date: "2026-11-30" } }, TODAY);
+    expect(s.kind).toBe("paid_confirmed");
+  });
+
+  it("banco cobre parte → Paga parcialmente, falta o resto (que conta em «A pagar»)", () => {
+    const s = derivePaymentState({ ...base, bankMatchedCents: 4_000 }, TODAY);
+    expect(s).toEqual({ kind: "partially_paid", remainingCents: 6_000 });
+    expect(outstandingCents(s)).toBe(6_000);
+  });
+
+  it("registada com conta da empresa e sem movimento → a confirmar no banco (não conta em «A pagar»)", () => {
+    const s = derivePaymentState({ ...base, manualPayment: { method: "company_account", date: "2026-11-30" } }, TODAY);
+    expect(s).toEqual({ kind: "paid_pending_bank", paidOn: "2026-11-30" });
+    expect(outstandingCents(s)).toBe(0);
+  });
+
+  it("meio sem extrato → Paga fora do banco (final)", () => {
+    const s = derivePaymentState({ ...base, dueDate: "2026-01-01", manualPayment: { method: "off_bank", date: "2026-11-30" } }, TODAY);
+    expect(s.kind).toBe("paid_off_bank");
+  });
+
+  it("nota de crédito usa o valor absoluto", () => {
+    expect(derivePaymentState({ ...base, totalCents: -5_000, bankMatchedCents: -5_000 }, TODAY).kind).toBe("paid_confirmed");
+  });
+});
+
+const doc = (status: ReceivedDocument["status"]): ReceivedDocument => ({
+  id: status, fileName: `${status}.pdf`, channel: "upload", status, attempts: 1, invoiceId: null, errorMessage: null, autoConfirmed: false, receivedAt: "2026-12-01T10:00:00Z",
+});
+
+describe("Documentos recebidos", () => {
+  it("resume o progresso de um lote", () => {
+    const p = summarizeIntake([doc("ready"), doc("reading"), doc("received"), doc("duplicate"), doc("read_error")]);
+    expect(p).toMatchObject({ total: 5, done: 3, inProgress: 2, ready: 1, duplicates: 1, failed: 1, percent: 60 });
+  });
+
+  it("mensagem do fim do lote", () => {
+    expect(completionMessage(summarizeIntake([doc("ready"), doc("ready"), doc("ready"), doc("duplicate")]))).toBe("3 faturas prontas a rever · 1 já existia");
+    expect(completionMessage(summarizeIntake([doc("not_invoice")]))).toBe("1 precisa de atenção");
+  });
+
+  it("recusa tipos e tamanhos inválidos e corta acima de 50 ficheiros", () => {
+    const ok = { name: "a.pdf", type: "application/pdf", size: 1000 };
+    const r = validateFiles([ok, { name: "b.docx", type: "application/msword", size: 10 }, { name: "c.png", type: "image/png", size: 30 * 1024 * 1024 }]);
+    expect(r.accepted).toEqual([0]);
+    expect(r.rejected.map((x) => x.reason)).toEqual(["type", "size"]);
+    const many = validateFiles(Array.from({ length: 55 }, () => ok));
+    expect(many.accepted).toHaveLength(50);
+    expect(many.tooMany).toBe(true);
+  });
+});
+
+const invoice = (over: Partial<FinanceInvoice> = {}): FinanceInvoice => ({
+  id: "inv-1", documentType: "invoice", reviewStatus: "to_review",
+  supplier: { id: "sup-1", name: "Distribuidora Exemplo", nif: "500000000" },
+  number: "FT A/1", issueDate: "2026-11-20", dueDate: "2026-12-20", totalCents: 12_300, vatCents: 2_300,
+  categoryId: "cat-1", categoryFromHistory: true, lines: [], readSource: "qr_at", lowConfidenceFields: [],
+  documentName: "fatura.pdf", documentUrl: null, sendToStock: null, possibleDuplicateOf: null, bankMatchedCents: 0, manualPayment: null,
+  ...over,
+});
+const line = (totalCents: number, categoryId: string | null = "cat-1") => ({ id: `l${totalCents}${categoryId}`, description: "Artigo", quantity: 1, unitCents: totalCents, vatRate: 23, totalCents, categoryId });
+
+describe("Revisão", () => {
+  it("fatura completa pode ser confirmada", () => {
+    expect(canConfirm(invoice())).toBe(true);
+  });
+
+  it("campos em falta bloqueiam", () => {
+    const issues = reviewIssues(invoice({ number: "", categoryId: null }));
+    expect(issues.filter((i) => i.blocking).map((i) => i.field)).toEqual(["number", "category"]);
+  });
+
+  it("categoria pode vir das linhas", () => {
+    expect(canConfirm(invoice({ categoryId: null, lines: [line(12_300)] }))).toBe(true);
+  });
+
+  it("linhas que não somam o total bloqueiam e abrem o Detalhe", () => {
+    const inv = invoice({ lines: [line(10_000)] });
+    expect(canConfirm(inv)).toBe(false);
+    expect(shouldOpenDetail(inv)).toBe(true);
+  });
+
+  it("linhas com categorias diferentes abrem o Detalhe; uma só categoria não", () => {
+    expect(shouldOpenDetail(invoice({ lines: [line(6_000, "cat-1"), line(6_300, "cat-2")] }))).toBe(true);
+    expect(shouldOpenDetail(invoice({ lines: [line(6_000), line(6_300)] }))).toBe(false);
+  });
+
+  it("fornecedor sem NIF e possível duplicada avisam mas não bloqueiam", () => {
+    const issues = reviewIssues(invoice({ supplier: { id: null, name: "Feira", nif: null }, possibleDuplicateOf: "inv-0" }));
+    expect(issues.map((i) => i.kind)).toEqual(["identity", "duplicate"]);
+    expect(issues.every((i) => !i.blocking)).toBe(true);
+  });
+
+  it("dúvidas da leitura aparecem como aviso", () => {
+    expect(reviewIssues(invoice({ lowConfidenceFields: ["dueDate"] }))).toEqual([
+      expect.objectContaining({ field: "dueDate", kind: "low_confidence", blocking: false }),
+    ]);
+  });
+
+  it("um NIF = um fornecedor: encontra o existente com NIF escrito de outra forma", () => {
+    const suppliers = [{ id: "sup-1", name: "Distribuidora Exemplo", nif: "500000000" }];
+    expect(supplierWithSameNif("500 000-000", suppliers)?.id).toBe("sup-1");
+    expect(supplierWithSameNif("500000000", suppliers, "sup-1")).toBeNull();
+    expect(supplierWithSameNif("", suppliers)).toBeNull();
+  });
+
+  it("confirmação automática só com QR da AT, fornecedor conhecido, categoria do histórico e a opção ligada", () => {
+    expect(canAutoConfirm(invoice(), true)).toBe(true);
+    expect(canAutoConfirm(invoice(), false)).toBe(false);
+    expect(canAutoConfirm(invoice({ readSource: "ai" }), true)).toBe(false);
+    expect(canAutoConfirm(invoice({ supplier: { id: null, name: "Novo", nif: "500000001" } }), true)).toBe(false);
+    expect(canAutoConfirm(invoice({ categoryFromHistory: false }), true)).toBe(false);
+    expect(canAutoConfirm(invoice({ possibleDuplicateOf: "x" }), true)).toBe(false);
+  });
+
+  it("posição na fila e a seguinte", () => {
+    expect(queuePosition(["a", "b", "c"], "b")).toEqual({ index: 2, total: 3, nextId: "c" });
+    expect(queuePosition(["a", "b", "c"], "c")).toEqual({ index: 3, total: 3, nextId: "a" });
+    expect(queuePosition(["a"], "a")).toEqual({ index: 1, total: 1, nextId: null });
+  });
+});
+
+describe("Período", () => {
+  it("limites, pertença, navegação e rótulo", () => {
+    expect(periodBounds({ kind: "month", year: 2026, index: 2 })).toEqual({ from: "2026-02-01", to: "2026-02-28" });
+    expect(periodBounds({ kind: "quarter", year: 2026, index: 4 })).toEqual({ from: "2026-10-01", to: "2026-12-31" });
+    expect(inPeriod({ kind: "month", year: 2026, index: 11 }, "2026-11-30")).toBe(true);
+    expect(shiftPeriod({ kind: "month", year: 2026, index: 1 }, -1)).toEqual({ kind: "month", year: 2025, index: 12 });
+    expect(shiftPeriod({ kind: "quarter", year: 2026, index: 4 }, 1)).toEqual({ kind: "quarter", year: 2027, index: 1 });
+    expect(periodLabel({ kind: "month", year: 2026, index: 11 })).toBe("Novembro 2026");
+  });
+});
