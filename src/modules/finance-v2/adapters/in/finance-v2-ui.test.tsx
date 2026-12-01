@@ -51,9 +51,10 @@ describe("Revisão em ecrã inteiro", () => {
   it("mostra a posição na fila e «Confirmar e seguinte» passa à próxima", async () => {
     const store = new InMemoryFinanceStore(manualClock().timing);
     renderAt(`${REVIEW_PATH}/inv-r1`, store);
-    expect(await screen.findByText(/1 de 5/)).toBeInTheDocument();
+    // A posição depende da urgência (vencimentos vs. hoje); o total da fila não.
+    expect(await screen.findByText(/\d de 5/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Confirmar e seguinte" }));
-    await waitFor(() => expect(screen.getByText(/1 de 4/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/\d de 4/)).toBeInTheDocument());
     expect(store.invoices.find((i) => i.id === "inv-r1")!.reviewStatus).toBe("confirmed");
   });
 
@@ -90,10 +91,10 @@ describe("Barra de leitura", () => {
 describe("Opção B — caixa de entrada", () => {
   it("abre a primeira e «Confirmar» passa à seguinte sem sair da página", async () => {
     const store = new InMemoryFinanceStore(manualClock().timing);
-    renderAt("/prototipo/financeiro/b/faturas", store);
-    expect(await screen.findByText(/1 de 5/)).toBeInTheDocument();
+    renderAt("/prototipo/financeiro/b/faturas?sel=inv-r1", store);
+    expect(await screen.findByText(/\d de 5/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-    await waitFor(() => expect(screen.getByText(/1 de 4/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/\d de 4/)).toBeInTheDocument());
     expect(store.invoices.find((i) => i.id === "inv-r1")!.reviewStatus).toBe("confirmed");
   });
 });

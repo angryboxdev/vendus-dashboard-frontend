@@ -25,6 +25,8 @@ import { reviewIssues } from "../../domain/services/review.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { READ_SOURCE_LABEL, dmy, eur, todayYmd } from "./format.ts";
 import { PaymentStateBadge } from "./PaymentStateBadge.tsx";
+import { DueLabel } from "./DueLabel.tsx";
+import { dueLabel, dueUrgency, sortByUrgency } from "../../domain/entities/due-date.ts";
 import { PeriodSelector } from "./PeriodSelector.tsx";
 import { usePeriod } from "./period-context.tsx";
 import { REVIEW_PATH } from "./routes.ts";
@@ -50,7 +52,7 @@ export function InvoicesPage() {
   const [search, setSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("all");
 
-  const toReview = useMemo(() => invoices.filter((i) => i.reviewStatus === "to_review"), [invoices]);
+  const toReview = useMemo(() => sortByUrgency(invoices.filter((i) => i.reviewStatus === "to_review"), todayYmd()), [invoices]);
   const attention = useMemo(() => documents.filter(needsAttention), [documents]);
   // Abre em «Por rever» quando há algo para rever (decidido depois de carregar).
   // O separador fica no URL (?tab=todas | por-rever) para se poder ligar diretamente a ele.
@@ -188,7 +190,11 @@ export function InvoicesPage() {
                         </td>
                         <td className={`${TD} tabular-nums`}>{i.number}</td>
                         <td className={`${TD} tabular-nums`}>{dmy(i.issueDate)}</td>
-                        <td className={`${TD} tabular-nums`}>{dmy(i.dueDate)}</td>
+                        <td className={`${TD} tabular-nums`}>
+                          {outstandingCents(state) > 0 && dueLabel(dueUrgency(i.dueDate, today)) ? (
+                            <span className="flex flex-col"><span>{dmy(i.dueDate)}</span><span className="text-xs"><DueLabel dueDate={i.dueDate} today={today} /></span></span>
+                          ) : dmy(i.dueDate)}
+                        </td>
                         <td className={TD}>{categoryName(i.categoryId, i.lines)}</td>
                         <td className={`${TD} text-right tabular-nums`}>{eur(i.totalCents)}</td>
                         <td className={TD}><PaymentStateBadge state={state} /></td>
@@ -290,7 +296,7 @@ function ReviewInbox({
                   <button type="button" onClick={() => onOpen(i.id)} className="flex w-full flex-wrap items-center gap-4 border-b border-line-subtle px-4 py-3 text-left transition-colors last:border-0 hover:bg-surface-soft/60 focus-visible:bg-surface-soft focus-visible:outline-none">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-navy-900">{i.supplier.name || "Fornecedor por identificar"}{i.supplier.id === null && i.supplier.name ? <span className="ml-2 text-xs font-normal text-ink-muted">novo</span> : null}</p>
-                      <p className="text-xs text-ink-secondary">{i.number || "sem número"} · {dmy(i.issueDate)} · {categoryName(i.categoryId, i.lines)}</p>
+                      <p className="text-xs text-ink-secondary">{i.number || "sem número"} · {dmy(i.issueDate)} · {categoryName(i.categoryId, i.lines)} · <DueLabel dueDate={i.dueDate} today={todayYmd()} /></p>
                     </div>
                     <span className="hidden rounded-md bg-surface-soft px-2 py-0.5 text-xs text-ink-secondary sm:inline">{READ_SOURCE_LABEL[i.readSource]}</span>
                     {blocking > 0 ? (

@@ -3,7 +3,9 @@ import { useSearchParams } from "react-router-dom";
 import { AlertBanner, AppIcon, Button, EmptyState, SearchInput, SegmentedControl, StatusBadge } from "../../../../components/ui/index.ts";
 import type { FinanceInvoice } from "../../domain/entities/invoice.ts";
 import { inPeriod } from "../../domain/entities/period.ts";
-import { derivePaymentState } from "../../domain/entities/payment-state.ts";
+import { derivePaymentState, outstandingCents } from "../../domain/entities/payment-state.ts";
+import { sortByUrgency } from "../../domain/entities/due-date.ts";
+import { DueLabel } from "./DueLabel.tsx";
 import { ACCEPTED_TYPES, RECEIVED_STATUS_LABEL, needsAttention } from "../../domain/entities/received-document.ts";
 import { reviewIssues } from "../../domain/services/review.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
@@ -39,10 +41,11 @@ export function InboxPage() {
   const attention = r.documents.filter(needsAttention);
   const items = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return r.invoices
+    const list = r.invoices
       .filter((i) => (box === "review" ? i.reviewStatus === "to_review" : i.reviewStatus === "confirmed" && inPeriod(period, i.issueDate)))
       .filter((i) => !q || i.supplier.name.toLowerCase().includes(q) || i.number.toLowerCase().includes(q))
       .sort((a, b) => b.issueDate.localeCompare(a.issueDate));
+    return box === "review" ? sortByUrgency(list, todayYmd()) : list;
   }, [r.invoices, box, period, search]);
 
   const select = (id: string | null) =>
@@ -215,6 +218,7 @@ function InboxRow({ invoice: i, selected, today, onSelect }: { invoice: FinanceI
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium text-navy-900">{i.supplier.name || "Fornecedor por identificar"}</p>
         <p className="truncate text-xs text-ink-secondary">{i.number || "sem número"} · {dmy(i.issueDate)}</p>
+        <p className="truncate text-xs"><DueLabel dueDate={i.dueDate} today={today} stillOpen={i.reviewStatus === "to_review" || outstandingCents(derivePaymentState({ totalCents: i.totalCents, bankMatchedCents: i.bankMatchedCents, manualPayment: i.manualPayment, dueDate: i.dueDate }, today)) > 0} /></p>
         <div className="mt-1.5">
           {i.reviewStatus === "to_review" ? (
             <StatusBadge tone={blocking ? "danger" : issues.length > 0 ? "warning" : "success"}>{blocking ? "A corrigir" : issues.length > 0 ? "Com avisos" : "Pronta"}</StatusBadge>

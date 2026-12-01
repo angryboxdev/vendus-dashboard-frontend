@@ -7,6 +7,8 @@ import { ACCEPTED_TYPES, needsAttention } from "../../domain/entities/received-d
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { dmy, eur, todayYmd } from "./format.ts";
 import { PaymentStateBadge } from "./PaymentStateBadge.tsx";
+import { DueLabel } from "./DueLabel.tsx";
+import { dueUrgency, isUrgent, sortByUrgency } from "../../domain/entities/due-date.ts";
 import { PeriodSelector } from "./PeriodSelector.tsx";
 import { usePeriod } from "./period-context.tsx";
 import { variantPaths } from "./routes.ts";
@@ -30,7 +32,9 @@ export function GuidedPage() {
   const [over, setOver] = useState(false);
   const today = todayYmd();
 
-  const toReview = invoices.filter((i) => i.reviewStatus === "to_review");
+  const toReview = sortByUrgency(invoices.filter((i) => i.reviewStatus === "to_review"), today);
+  // Por rever ainda não entrou em «A pagar»: avisar das que vencem em breve.
+  const urgentToReview = toReview.filter((i) => isUrgent(dueUrgency(i.dueDate, today)));
   const attention = documents.filter(needsAttention);
   const withState = useMemo(
     () => invoices.filter((i) => i.reviewStatus === "confirmed").map((i) => ({ i, s: derivePaymentState({ totalCents: i.totalCents, bankMatchedCents: i.bankMatchedCents, manualPayment: i.manualPayment, dueDate: i.dueDate }, today) })),
@@ -61,6 +65,7 @@ export function GuidedPage() {
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Por rever" value={String(toReview.length)} tone={toReview.length > 0 ? "brand" : "neutral"}
+          alert={urgentToReview.length > 0 ? `${urgentToReview.length} ${urgentToReview.length === 1 ? "vence" : "vencem"} nos próximos 7 dias ou já ${urgentToReview.length === 1 ? "venceu" : "venceram"}` : undefined}
           action={toReview.length > 0 ? <Button size="sm" variant="primary" onClick={() => navigate(PATHS.review(toReview[0]!.id))}>Começar revisão</Button> : null} />
         <Kpi label="Precisam de atenção" value={String(attention.length)} tone={attention.length > 0 ? "warning" : "neutral"}
           hint={attention.length > 0 ? attention.map((d) => d.fileName).join(", ") : "Nenhum documento com problemas"}
@@ -113,6 +118,7 @@ export function GuidedPage() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium text-navy-900">{i.supplier.name}</span>
                   <span className="block text-xs text-ink-secondary">{i.number} · {dmy(i.issueDate)}</span>
+                  <span className="block text-xs"><DueLabel dueDate={i.dueDate} today={today} stillOpen={outstandingCents(s) > 0} /></span>
                   <span className="mt-2 block"><PaymentStateBadge state={s} /></span>
                 </span>
                 <span className="shrink-0 text-sm font-semibold tabular-nums text-navy-900">{eur(i.totalCents)}</span>
@@ -126,13 +132,14 @@ export function GuidedPage() {
   );
 }
 
-function Kpi({ label, value, tone, hint, action }: { label: string; value: string; tone: "brand" | "warning" | "danger" | "neutral"; hint?: string; action?: ReactNode }) {
+function Kpi({ label, value, tone, hint, alert, action }: { label: string; value: string; tone: "brand" | "warning" | "danger" | "neutral"; hint?: string; alert?: string | undefined; action?: ReactNode }) {
   const accent = { brand: "text-brand-600", warning: "text-amber-700", danger: "text-red-700", neutral: "text-navy-900" }[tone];
   return (
     <div className={`${SURFACE} flex flex-col gap-2 p-4`}>
       <p className="text-xs font-medium text-ink-secondary">{label}</p>
       <p className={`text-2xl font-bold tabular-nums ${accent}`}>{value}</p>
       {hint && <p className="truncate text-xs text-ink-muted" title={hint}>{hint}</p>}
+      {alert && <p className="text-xs font-medium text-red-700">{alert}</p>}
       {action && <div className="mt-auto pt-1">{action}</div>}
     </div>
   );

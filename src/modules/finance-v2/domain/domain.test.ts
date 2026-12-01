@@ -156,3 +156,31 @@ describe("Período", () => {
     expect(periodLabel({ kind: "month", year: 2026, index: 11 })).toBe("Novembro 2026");
   });
 });
+
+import { dueLabel, dueUrgency, sortByUrgency } from "./entities/due-date.ts";
+
+describe("Vencimento como alerta", () => {
+  it("relativo e por urgência", () => {
+    expect(dueLabel(dueUrgency("2026-11-29", TODAY))).toBe("venceu há 2 dias");
+    expect(dueLabel(dueUrgency("2026-11-30", TODAY))).toBe("venceu ontem");
+    expect(dueLabel(dueUrgency("2026-12-01", TODAY))).toBe("vence hoje");
+    expect(dueLabel(dueUrgency("2026-12-02", TODAY))).toBe("vence amanhã");
+    expect(dueLabel(dueUrgency("2026-12-08", TODAY))).toBe("vence em 7 dias");
+    expect(dueUrgency("2026-12-09", TODAY).kind).toBe("later");
+    expect(dueUrgency(null, TODAY).kind).toBe("none");
+  });
+
+  it("já paga → sem urgência", () => {
+    expect(dueUrgency("2026-11-01", TODAY, false).kind).toBe("none");
+  });
+
+  it("«Por rever»: urgentes primeiro (a mais cedo à frente), depois por data mais recente", () => {
+    const items = [
+      { id: "longe-recente", dueDate: "2027-01-10", issueDate: "2026-11-30" },
+      { id: "em-3-dias", dueDate: "2026-12-04", issueDate: "2026-11-01" },
+      { id: "vencida", dueDate: "2026-11-25", issueDate: "2026-11-02" },
+      { id: "sem-vencimento", dueDate: null, issueDate: "2026-11-20" },
+    ];
+    expect(sortByUrgency(items, TODAY).map((i) => i.id)).toEqual(["vencida", "em-3-dias", "longe-recente", "sem-vencimento"]);
+  });
+});

@@ -71,6 +71,10 @@ Três opções de desenho da página Faturas, com os mesmos dados e regras (sele
 - **Três opções (2026-12-01, a pedido):** só a moldura muda (`adapters/in`); domínio, use cases,
   «servidor» e as peças da revisão são os mesmos — compara-se o desenho, não comportamentos diferentes.
   A barra de leitura abre «Rever» na opção em que o utilizador está (`variantFromPath`).
+- **Vencimento como alerta (2026-12-01):** em todas as listas, relativo e com cor («venceu há 2 dias»
+  vermelho, «vence em 3 dias» âmbar até 7 dias, senão a data). «Por rever» e a fila da revisão ficam
+  ordenados por urgência (`sortByUrgency`): uma fatura por rever ainda não entrou em «A pagar». A
+  página «A pagar» continua a ser o sítio principal dos vencimentos.
 - **Testes de ficheiro no protótipo:** nomes com «erro», «recibo» ou «dup» simulam erro de leitura,
   «não é fatura» e duplicado; um PDF/imagem real aparece na revisão (object URL).
 
