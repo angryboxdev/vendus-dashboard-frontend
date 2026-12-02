@@ -1,5 +1,6 @@
 import type { CashFlowReport, CashFlowToHandle } from "../../entities/cash-flow.ts";
 import type { DreEntries, DreParameters, DreReport, DreRestaurantSales, ResolvedDreParameters } from "../../entities/dre.ts";
+import type { DeliveryExtras } from "../in/dre-parameters.port.ts";
 import type { SalesReconciliation } from "../../entities/sales-reconciliation.ts";
 
 export interface CashFlowApiPort {
@@ -15,4 +16,6 @@ export interface CashFlowApiPort {
   getSalesReconciliation(year: number, month: number): Promise<SalesReconciliation>;
   getDreParameters(year: number, month: number): Promise<ResolvedDreParameters>;
   saveDreParameters(year: number, month: number, parameters: DreParameters): Promise<ResolvedDreParameters>;
+  /** Ads e mercadoria oferecida do mês (lançados à mão no fim do mês). */
+  saveDeliveryExtras(year: number, month: number, extras: DeliveryExtras): Promise<ResolvedDreParameters>;
 }

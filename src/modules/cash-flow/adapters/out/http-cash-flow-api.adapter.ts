@@ -2,6 +2,7 @@ import { ApiError, apiGet, apiPut } from "../../../../lib/api.ts";
 import type { CashFlowReport, CashFlowToHandle } from "../../domain/entities/cash-flow.ts";
 import type { DreEntries, DreParameters, DreReport, DreRestaurantSales, ResolvedDreParameters } from "../../domain/entities/dre.ts";
 import type { SalesReconciliation } from "../../domain/entities/sales-reconciliation.ts";
+import type { DeliveryExtras } from "../../domain/ports/in/dre-parameters.port.ts";
 import type { CashFlowApiPort } from "../../domain/ports/out/cash-flow-api.port.ts";
 
 export class HttpCashFlowApiAdapter implements CashFlowApiPort {
@@ -27,6 +28,10 @@ export class HttpCashFlowApiAdapter implements CashFlowApiPort {
 
   saveDreParameters(year: number, month: number, parameters: DreParameters): Promise<ResolvedDreParameters> {
     return apiPut<ResolvedDreParameters>(`/api/reports/dre/parametros?year=${year}&month=${month}`, parameters);
+  }
+
+  saveDeliveryExtras(year: number, month: number, extras: DeliveryExtras): Promise<ResolvedDreParameters> {
+    return apiPut<ResolvedDreParameters>(`/api/reports/dre/plataformas-extras?year=${year}&month=${month}`, extras);
   }
 
   async getDreEntries(year: number, month: number): Promise<DreEntries | null> {

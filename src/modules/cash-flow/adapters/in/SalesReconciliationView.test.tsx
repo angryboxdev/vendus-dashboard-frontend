@@ -17,6 +17,7 @@ const fakeModule = (): CashFlowModule => ({
   getSalesReconciliation: { execute: async () => sampleReconciliation() },
   getDreParameters: { execute: async () => sampleParameters() },
   saveDreParameters: { execute: async () => sampleParameters() },
+  saveDeliveryExtras: { execute: async () => sampleParameters() },
 });
 
 function renderView(mod: CashFlowModule, year = 2026, month = 9) {

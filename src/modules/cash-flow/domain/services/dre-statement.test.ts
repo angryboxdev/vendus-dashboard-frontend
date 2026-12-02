@@ -112,4 +112,30 @@ describe("composeDreStatement", () => {
     expect(none.lines.map((x) => x.key)).not.toContain("off-heading");
     expect(none.afterOffOperationCents).toBe(none.netResultCents);
   });
+
+  it("pela Análise de Vendas com mercadoria oferecida: sai como promoção; mistura de origens no texto", () => {
+    const dre = sampleDre();
+    const uber = dre.revenue.byPlatform[0]!;
+    dre.revenue.byPlatform = [
+      { ...uber, source: "sales_analysis", netCents: uber.netCents + 2_000, promotionsNetCents: 2_000 },
+      { ...uber, platform: "glovo", source: "statements" },
+    ];
+    dre.platformCosts = { ...dre.platformCosts, promotionsNetCents: 2_000 };
+    const s = composeDreStatement(dre, sampleRestaurantSales(), l);
+    const platforms = s.lines.find((x) => x.key === "platforms")!;
+    expect(platforms.hint).toBe("Pela Análise de Vendas: uber_eats; pelos extratos: glovo · sem IVA");
+    expect(platforms.children[0]!.hint).toMatch(/^Pela Análise de Vendas · − comissão .* · − oferecida 20€ = líquido/);
+    const deductions = s.lines.find((x) => x.key === "platform-deductions")!;
+    expect(deductions.amountCents).toBe(2_000);
+    expect(deductions.children.map((c) => c.label)).toEqual(["Mercadoria oferecida uber_eats"]);
+    expect(deductions.hint).toMatch(/^Mercadoria oferecida, a preço de venda/);
+  });
+
+  it("só pela Análise de Vendas: texto próprio", () => {
+    const dre = sampleDre();
+    dre.revenue.byPlatform = [{ ...dre.revenue.byPlatform[0]!, source: "sales_analysis" }];
+    const s = composeDreStatement(dre, sampleRestaurantSales(), l);
+    expect(s.lines.find((x) => x.key === "platforms")!.hint).toBe("Pela Análise de Vendas (vendas da AirMenu já guardadas), sem IVA");
+  });
 });
+

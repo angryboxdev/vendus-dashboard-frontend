@@ -20,6 +20,7 @@ function fakeApi(calls: [number, number][] = []): CashFlowApiPort {
     getSalesReconciliation: async () => sampleReconciliation(),
     getDreParameters: async () => sampleParameters(),
     saveDreParameters: async () => sampleParameters(),
+    saveDeliveryExtras: async () => sampleParameters(),
   };
 }
 

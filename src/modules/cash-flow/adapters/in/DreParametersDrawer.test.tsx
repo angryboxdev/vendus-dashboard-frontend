@@ -24,6 +24,7 @@ function renderDrawer(saved: [number, number, DreParameters][], onClose = () => 
     getSalesReconciliation: { execute: async () => sampleReconciliation() },
     getDreParameters: { execute: async () => sampleParameters() },
     saveDreParameters: { execute: async (y, m, p) => (saved.push([y, m, p]), { ...p, source: "month" as const }) },
+    saveDeliveryExtras: { execute: async () => ({ ...sampleParameters() }) },
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
