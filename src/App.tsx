@@ -78,18 +78,6 @@ import { CalendarView } from "./modules/calendar/adapters/in/CalendarView.tsx";
 import { CompanyDocumentsView } from "./modules/documents/adapters/in/CompanyDocumentsView.tsx";
 import { SalesDeclarationProvider } from "./modules/sales-declaration/sales-declaration.module.tsx";
 import { SalesDeclarationView } from "./modules/sales-declaration/adapters/in/SalesDeclarationView.tsx";
-import { InvoicingProvider } from "./modules/invoicing/invoicing.module.tsx";
-import { InvoicingLayout } from "./modules/invoicing/adapters/in/InvoicingLayout.tsx";
-import { PosProvider } from "./modules/pos/pos.module.tsx";
-import { PosScreen } from "./modules/pos/adapters/in/PosScreen.tsx";
-import { PosProductsView } from "./modules/pos/adapters/in/PosProductsView.tsx";
-import { PosSettingsView } from "./modules/pos/adapters/in/PosSettingsView.tsx";
-import { IssueDocumentView } from "./modules/invoicing/adapters/in/IssueDocumentView.tsx";
-import { DocumentsView as InvoicingDocumentsView } from "./modules/invoicing/adapters/in/DocumentsView.tsx";
-import { SaftExportView } from "./modules/invoicing/adapters/in/SaftExportView.tsx";
-import { AtCommunicationView } from "./modules/invoicing/adapters/in/AtCommunicationView.tsx";
-import { AT_WEBSERVICE_ENABLED } from "./modules/invoicing/domain/entities/invoicing.ts";
-import { SeriesView as InvoicingSeriesView } from "./modules/invoicing/adapters/in/SeriesView.tsx";
 import { LocationCredentialsAdminView } from "./modules/location-credentials/adapters/in/LocationCredentialsAdminView.tsx";
 import { StockPurchaseReviewProvider } from "./modules/stock-purchase-review/stock-purchase-review.module.tsx";
 import { StockPurchaseReviewsListView } from "./modules/stock-purchase-review/adapters/in/StockPurchaseReviewsListView.tsx";
@@ -153,18 +141,6 @@ export default function App() {
           <DevicePairingGate>
             <KdsPage />
           </DevicePairingGate>
-        }
-      />
-
-      {/* POS do Mezza — ecrã inteiro, sem a barra lateral; sai-se só com PIN de gestor. Documentos de formação. */}
-      <Route
-        path="/pos"
-        element={
-          <ProtectedRoute>
-            <PosProvider>
-              <PosScreen />
-            </PosProvider>
-          </ProtectedRoute>
         }
       />
 
@@ -409,26 +385,6 @@ export default function App() {
                     </AirMenuProvider>
                   }
                 />
-                {/* Faturação certificada AT (testes): permissão sales.invoicing, só Admin por omissão. */}
-                <Route
-                  path="/vendas"
-                  element={
-                    <InvoicingProvider>
-                      <PosProvider>
-                        <InvoicingLayout />
-                      </PosProvider>
-                    </InvoicingProvider>
-                  }
-                >
-                  <Route index element={<Navigate to="emitir" replace />} />
-                  <Route path="emitir" element={<IssueDocumentView />} />
-                  <Route path="documentos" element={<InvoicingDocumentsView />} />
-                  <Route path="series" element={<InvoicingSeriesView />} />
-                  <Route path="saft" element={<SaftExportView />} />
-                  <Route path="produtos" element={<PosProductsView />} />
-                  <Route path="caixa" element={<PosSettingsView />} />
-                  {AT_WEBSERVICE_ENABLED && <Route path="at" element={<AtCommunicationView />} />}
-                </Route>
                 <Route
                   path="/analise-vendas"
                   element={
