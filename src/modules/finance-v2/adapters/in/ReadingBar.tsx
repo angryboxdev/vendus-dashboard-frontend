@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { AppIcon, IconCheck, IconChevronDown, IconClose } from "../../../../components/ui/index.ts";
 import {
   RECEIVED_STATUS_LABEL,
@@ -10,7 +10,7 @@ import {
   type ReceivedDocument,
 } from "../../domain/entities/received-document.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
-import { variantFromPath, variantPaths } from "./routes.ts";
+import { reviewPath } from "./routes.ts";
 
 /**
  * Barra de leitura (Q11): acompanha, em qualquer página, os documentos que estão a ser lidos no
@@ -20,7 +20,6 @@ import { variantFromPath, variantPaths } from "./routes.ts";
 export function ReadingBar({ documents }: { documents: ReceivedDocument[] }) {
   const mod = useFinanceV2Module();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   const [batch, setBatch] = useState<ReadonlySet<string>>(new Set());
   const [expanded, setExpanded] = useState(false);
 
@@ -38,8 +37,7 @@ export function ReadingBar({ documents }: { documents: ReceivedDocument[] }) {
     setBatch(new Set());
     setExpanded(false);
   };
-  // «Rever» abre na opção (A/B/C) em que o utilizador está.
-  const openReview = (invoiceId: string) => navigate(variantPaths(variantFromPath(pathname)).review(invoiceId));
+  const openReview = (invoiceId: string) => navigate(reviewPath(invoiceId));
   const manual = async (docId: string) => openReview(await mod.startManualEntry.execute(docId));
 
   return (

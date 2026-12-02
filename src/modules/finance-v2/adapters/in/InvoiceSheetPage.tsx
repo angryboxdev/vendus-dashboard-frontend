@@ -1,0 +1,349 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { AlertBanner, AppIcon, Button, Dialog, FIELD, IconChevronLeft, IconChevronRight, LABEL, SegmentedControl, Skeleton, StatusBadge } from "../../../../components/ui/index.ts";
+import type { FinanceInvoice, OriginChannel } from "../../domain/entities/invoice.ts";
+import { inPeriod } from "../../domain/entities/period.ts";
+import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
+import { canRegisterPayment, neighbours, paymentStateOf, PaymentNotAllowedError, vatBreakdown } from "../../domain/services/invoice-sheet.ts";
+import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
+import { useFinanceV2Module } from "../../finance-v2.module.tsx";
+import { DocumentViewer } from "./DocumentViewer.tsx";
+import { DueLabel } from "./DueLabel.tsx";
+import { READ_SOURCE_LABEL, dmy, eur, todayYmd } from "./format.ts";
+import { PaymentStateBadge } from "./PaymentStateBadge.tsx";
+import { usePeriod } from "./period-context.tsx";
+import { DetailSection, EssentialFields, IssuesSummary, StockToggle } from "./review-parts.tsx";
+import { INVOICES_PATH, sheetPath } from "./routes.ts";
+import { useReviewDraft } from "./use-review-draft.ts";
+
+const ORIGIN_LABEL: Record<OriginChannel, string> = { upload: "Carregada", photo: "Fotografia", email: "Email", manual: "Lançada à mão" };
+
+/**
+ * Ficha da fatura (2026-12-02): o documento grande à esquerda, com controlos; à direita o resumo só
+ * de leitura — total, estado de pagamento, IVA por taxa, banco, linhas, origem e histórico.
+ * «Editar» troca o resumo pelo formulário no mesmo ecrã; ← → passam à fatura vizinha da lista.
+ */
+export function InvoiceSheetPage() {
+  const { id = "" } = useParams();
+  // key: ao mudar de fatura (← →) o estado local (edição, documento) recomeça do zero.
+  return <InvoiceSheet key={id} id={id} />;
+}
+
+function InvoiceSheet({ id }: { id: string }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const mod = useFinanceV2Module();
+  const r = useReviewDraft(id);
+  const { period } = usePeriod();
+  const [editing, setEditing] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [doc, setDoc] = useState<InvoiceDocument | null>(null);
+  const today = todayYmd();
+  const invoice = r.stored;
+
+  // A ordem das vizinhas é a da lista de onde se veio (filtros e pesquisa); senão, o período atual.
+  const listIds = useMemo(() => {
+    const fromList = (location.state as { ids?: string[] } | null)?.ids;
+    if (fromList?.length) return fromList;
+    return r.invoices.filter((i) => i.reviewStatus === "confirmed" && inPeriod(period, i.issueDate)).sort((a, b) => b.issueDate.localeCompare(a.issueDate)).map((i) => i.id);
+  }, [location.state, r.invoices, period]);
+  const nav = neighbours(listIds, id);
+  const go = (target: string | null) => target && navigate(sheetPath(target), { state: location.state, replace: true });
+
+  useEffect(() => {
+    let alive = true;
+    void mod.openDocument.execute(id).then((d) => alive && setDoc(d));
+    return () => {
+      alive = false;
+    };
+  }, [id, mod]);
+
+  // ← → mudam de fatura (fora de campos de texto e fora do modo de edição).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (editing || paying || (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
+      if (e.key === "ArrowLeft") go(nav.previousId);
+      if (e.key === "ArrowRight") go(nav.nextId);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  if (r.loading) return <Shell><div className="m-auto w-full max-w-xl p-6"><Skeleton className="h-64 w-full" /></div></Shell>;
+  if (!invoice) {
+    return (
+      <Shell>
+        <div className="m-auto p-6 text-center">
+          <p className="text-sm font-medium text-navy-900">Esta fatura já não existe.</p>
+          <Link to={INVOICES_PATH} className="mt-3 inline-block text-sm font-semibold text-brand-600 hover:underline">Voltar às faturas</Link>
+        </div>
+      </Shell>
+    );
+  }
+
+  const state = paymentStateOf(invoice, today);
+  const payable = canRegisterPayment(invoice, today);
+  const save = async () => {
+    const next = await r.confirm();
+    if (next !== false) setEditing(false);
+  };
+
+  return (
+    <Shell>
+      <header className="flex flex-wrap items-center gap-3 border-b border-line bg-white px-4 py-2.5 sm:px-6">
+        <Link to={`${INVOICES_PATH}?tab=todas`} className="inline-flex items-center gap-1 text-sm font-medium text-ink-secondary hover:text-navy-900">
+          <IconChevronLeft size={16} /> Faturas
+        </Link>
+        <span className="h-5 w-px bg-line" aria-hidden />
+        <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-navy-900">
+          {invoice.supplier.name} <span className="font-normal text-ink-secondary">· {invoice.number}</span>
+        </h1>
+        {nav.total > 1 && nav.index > 0 && (
+          <span className="flex items-center gap-1 text-sm text-ink-secondary">
+            <button type="button" aria-label="Fatura anterior" disabled={!nav.previousId} onClick={() => go(nav.previousId)} className="rounded-lg p-1.5 hover:bg-surface-soft disabled:opacity-30"><IconChevronLeft size={16} /></button>
+            <span className="tabular-nums">{nav.index} de {nav.total}</span>
+            <button type="button" aria-label="Fatura seguinte" disabled={!nav.nextId} onClick={() => go(nav.nextId)} className="rounded-lg p-1.5 hover:bg-surface-soft disabled:opacity-30"><IconChevronRight size={16} /></button>
+          </span>
+        )}
+        {!editing && (
+          <>
+            <Button size="sm" variant="secondary" icon={<AppIcon name="edit" size={14} />} onClick={() => setEditing(true)}>Editar</Button>
+            {payable && <Button size="sm" variant="primary" onClick={() => setPaying(true)}>Registar pagamento</Button>}
+          </>
+        )}
+      </header>
+
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(380px,2fr)]">
+        <DocumentViewer document={doc} className="hidden border-r border-line lg:flex" />
+
+        <aside className="min-h-0 overflow-y-auto bg-surface-app">
+          {editing && r.draft ? (
+            <div key={invoice.id} className="space-y-4 p-4 sm:p-5">
+              {r.error && <AlertBanner tone="danger" title="Não foi possível guardar">{r.error}</AlertBanner>}
+              <Card title="Editar fatura">
+                <EssentialFields draft={r.draft} issues={r.issues} categories={r.categories} suppliers={r.suppliers} update={r.update} />
+              </Card>
+              {r.showStock && <Card title="Stock"><StockToggle draft={r.draft} update={r.update} /></Card>}
+              <DetailSection invoice={r.draft} categories={r.categories} onLines={(lines) => r.update({ lines })} />
+              <div className="sticky bottom-0 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-3 shadow-card">
+                <IssuesSummary issues={r.issues} />
+                <Button size="sm" variant="secondary" onClick={() => { r.reset(); setEditing(false); }}>Cancelar</Button>
+                <Button size="sm" variant="primary" onClick={() => void save()} disabled={r.blocking.length > 0} loading={r.busy}>Guardar alterações</Button>
+              </div>
+            </div>
+          ) : (
+            <Summary invoice={invoice} categoryName={r.categories.find((c) => c.id === invoice.categoryId)?.name ?? null} state={state} today={today} onPay={payable ? () => setPaying(true) : null} />
+          )}
+        </aside>
+      </div>
+
+      <RegisterPaymentDialog
+        open={paying}
+        invoice={invoice}
+        onClose={() => setPaying(false)}
+        onSubmit={async (method, date) => {
+          await mod.registerPayment.execute({ invoiceId: invoice.id, method, date });
+          setPaying(false);
+        }}
+      />
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: ReactNode }) {
+  return <div className="fixed inset-0 z-30 flex flex-col bg-surface-app">{children}</div>;
+}
+
+function Card({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
+  return (
+    <section className="rounded-2xl border border-line bg-surface-card p-4 shadow-card sm:p-5">
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-navy-900">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-1.5 text-sm">
+      <dt className="text-ink-secondary">{label}</dt>
+      <dd className="text-right text-ink">{children}</dd>
+    </div>
+  );
+}
+
+function Summary({ invoice: i, categoryName, state, today, onPay }: { invoice: FinanceInvoice; categoryName: string | null; state: ReturnType<typeof paymentStateOf>; today: string; onPay: (() => void) | null }) {
+  const vat = vatBreakdown(i);
+  const fmtAt = (iso: string) => `${dmy(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
+  return (
+    <div className="space-y-4 p-4 sm:p-5">
+      {/* Cabeçalho: quem, quanto e em que estado */}
+      <section className="rounded-2xl border border-line bg-surface-card p-5 shadow-card">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="truncate text-base font-semibold text-navy-900">{i.supplier.name}</p>
+            <p className="text-xs text-ink-secondary">NIF {i.supplier.nif ?? "—"} · {i.documentType === "credit_note" ? "Nota de crédito" : "Fatura"} {i.number}</p>
+          </div>
+          <span className="inline-flex items-center gap-1 rounded-md bg-surface-soft px-2 py-0.5 text-xs text-ink-secondary">
+            {i.origin.channel === "email" && <AppIcon name="invite" size={12} />}
+            {ORIGIN_LABEL[i.origin.channel]}
+          </span>
+        </div>
+        <p className="mt-4 text-[32px] font-bold leading-none tabular-nums text-navy-900">{eur(i.totalCents)}</p>
+        <p className="mt-1 text-xs text-ink-secondary">dos quais IVA {eur(i.vatCents)}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <PaymentStateBadge state={state} />
+          <span className="text-xs"><DueLabel dueDate={i.dueDate} today={today} stillOpen={state.kind === "to_pay" || state.kind === "overdue" || state.kind === "partially_paid"} withDate /></span>
+        </div>
+      </section>
+
+      <Card title="Resumo">
+        <dl className="divide-y divide-line-subtle">
+          <Row label="Data da fatura">{dmy(i.issueDate)}</Row>
+          <Row label="Vencimento">{dmy(i.dueDate)}</Row>
+          <Row label="Categoria">{categoryName ?? (i.lines.length > 0 ? "Por linha" : "—")}</Row>
+          <Row label="Lida por">{READ_SOURCE_LABEL[i.readSource]}</Row>
+          {i.sendToStock && <Row label="Stock"><span className="text-brand-600">Em «Compras por rever» →</span></Row>}
+        </dl>
+      </Card>
+
+      <Card title="IVA">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-xs text-ink-secondary">
+              <th className="pb-1 text-left font-medium">Taxa</th>
+              <th className="pb-1 text-right font-medium">Base</th>
+              <th className="pb-1 text-right font-medium">IVA</th>
+            </tr>
+          </thead>
+          <tbody className="tabular-nums">
+            {vat.map((v) => (
+              <tr key={String(v.rate)} className="border-t border-line-subtle">
+                <td className="py-1.5">{v.rate === null ? "—" : `${v.rate}%`}</td>
+                <td className="py-1.5 text-right">{eur(v.baseCents)}</td>
+                <td className="py-1.5 text-right">{eur(v.vatCents)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+
+      <Card title="Pagamento" aside={onPay && <Button size="sm" variant="tertiary" onClick={onPay}>Registar pagamento</Button>}>
+        {i.bankMovements.length > 0 ? (
+          <ul className="space-y-2">
+            {i.bankMovements.map((m, k) => (
+              <li key={k} className="flex items-start gap-3 rounded-xl bg-emerald-50/60 p-3">
+                <span className="mt-0.5 text-emerald-700"><AppIcon name="pay" size={16} /></span>
+                <div className="min-w-0 flex-1 text-sm">
+                  <p className="font-medium text-ink">{m.description}</p>
+                  <p className="text-xs text-ink-secondary">{dmy(m.date)} · {m.account}</p>
+                </div>
+                <span className="text-sm font-semibold tabular-nums text-ink">{eur(Math.abs(m.amountCents))}</span>
+              </li>
+            ))}
+          </ul>
+        ) : i.manualPayment ? (
+          <p className="text-sm text-ink">
+            {i.manualPayment.method === "off_bank" ? "Paga fora do banco" : "Pagamento registado com a conta da empresa"} a {dmy(i.manualPayment.date)}.
+            {i.manualPayment.method === "company_account" && <span className="block text-xs text-ink-secondary">Fica confirmada quando o movimento aparecer no extrato.</span>}
+          </p>
+        ) : (
+          <p className="text-sm text-ink-secondary">Ainda sem pagamento. Quando importar o extrato, o movimento é associado aqui.</p>
+        )}
+      </Card>
+
+      {i.lines.length > 0 && (
+        <Card title={`Linhas (${i.lines.length})`}>
+          <ul className="divide-y divide-line-subtle text-sm">
+            {i.lines.map((l) => (
+              <li key={l.id} className="flex items-baseline justify-between gap-3 py-1.5">
+                <span className="min-w-0 truncate text-ink" title={l.description}>{l.description}</span>
+                <span className="shrink-0 text-xs text-ink-muted">IVA {l.vatRate}%</span>
+                <span className="w-20 shrink-0 text-right tabular-nums text-ink">{eur(l.totalCents)}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      <Card title="Origem">
+        <dl className="divide-y divide-line-subtle">
+          <Row label="Como entrou">{ORIGIN_LABEL[i.origin.channel]}</Row>
+          {i.origin.emailFrom && <Row label="Remetente">{i.origin.emailFrom}</Row>}
+          <Row label="Quando">{fmtAt(i.origin.at)}</Row>
+          {i.origin.by && <Row label="Por">{i.origin.by}</Row>}
+          <Row label="Ficheiro"><span className="break-all">{i.documentName}</span></Row>
+        </dl>
+      </Card>
+
+      <Card title="Histórico">
+        <ol className="relative space-y-3 border-l border-line pl-4">
+          {[...i.history].reverse().map((e, k) => (
+            <li key={k} className="text-sm">
+              <span className={`absolute -left-[5px] mt-1.5 h-2.5 w-2.5 rounded-full ${k === 0 ? "bg-brand-500" : "bg-line"}`} aria-hidden />
+              <p className="text-ink">{e.label}</p>
+              <p className="text-xs text-ink-muted">{fmtAt(e.at)}{e.by ? ` · ${e.by}` : ""}</p>
+            </li>
+          ))}
+        </ol>
+      </Card>
+      {i.documentType === "credit_note" && <StatusBadge tone="neutral">Nota de crédito — não entra em «A pagar»</StatusBadge>}
+    </div>
+  );
+}
+
+/** «Registar pagamento» (ADR-0047): sempre com o meio; conta da empresa fica «a confirmar no banco». */
+function RegisterPaymentDialog({ open, invoice, onClose, onSubmit }: { open: boolean; invoice: FinanceInvoice; onClose: () => void; onSubmit: (method: PaymentMethod, date: string) => Promise<void> }) {
+  const [method, setMethod] = useState<PaymentMethod>("company_account");
+  const [date, setDate] = useState(todayYmd());
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onSubmit(method, date);
+    } catch (e) {
+      setError(e instanceof PaymentNotAllowedError ? e.message : "Não foi possível registar o pagamento.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Registar pagamento"
+      description={`${invoice.supplier.name} · ${invoice.number} · ${eur(invoice.totalCents)}`}
+      actions={
+        <>
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button variant="primary" onClick={() => void submit()} loading={busy} disabled={!date}>Registar</Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <div>
+          <span className={LABEL}>Como foi pago?</span>
+          <SegmentedControl<PaymentMethod>
+            label="Meio de pagamento"
+            value={method}
+            onChange={setMethod}
+            items={[{ key: "company_account", label: "Conta da empresa" }, { key: "off_bank", label: "Numerário / outro" }]}
+          />
+          <p className="mt-2 text-xs text-ink-secondary">
+            {method === "company_account" ? "Fica «a confirmar no banco» até o movimento aparecer no extrato." : "Fica «paga fora do banco» — não espera por extrato."}
+          </p>
+        </div>
+        <label className="block">
+          <span className={LABEL}>Data do pagamento</span>
+          <input type="date" className={`${FIELD} w-full`} value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        {error && <p className="text-sm text-red-700">{error}</p>}
+      </div>
+    </Dialog>
+  );
+}

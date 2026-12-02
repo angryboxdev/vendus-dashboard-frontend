@@ -34,6 +34,11 @@ export function useReviewDraft(id: string | null) {
   const isConfirmed = stored?.reviewStatus === "confirmed";
 
   const update = (patch: Partial<FinanceInvoice>) => setDraft((d) => (d ? { ...d, ...patch } : d));
+  /** Descarta as edições locais (volta ao que está guardado). */
+  const reset = () => {
+    setDraft(stored);
+    setError(null);
+  };
 
   /** Confirma; devolve a seguinte da fila (null se não houver) ou `false` se falhou. */
   const confirm = async (): Promise<string | null | false> => {
@@ -63,6 +68,7 @@ export function useReviewDraft(id: string | null) {
     stored,
     draft: current,
     update,
+    reset,
     issues,
     blocking: issues.filter((i) => i.blocking),
     isConfirmed,

@@ -115,3 +115,23 @@ describe("Confirmar fatura", () => {
     expect(result.supplier.id).not.toBeNull();
   });
 });
+
+import { RegisterPaymentUseCase } from "./invoice.use-cases.ts";
+import { PaymentNotAllowedError } from "../../domain/services/invoice-sheet.ts";
+
+describe("Registar pagamento", () => {
+  const today = () => "2026-12-01";
+  it("regista com o meio e acrescenta ao histórico", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    const uc = new RegisterPaymentUseCase(new InMemoryInvoiceApiAdapter(store), today);
+    const r = await uc.execute({ invoiceId: "inv-c4", method: "company_account", date: "2026-11-30" });
+    expect(r.manualPayment).toEqual({ method: "company_account", date: "2026-11-30" });
+    expect(r.history.at(-1)!.label).toMatch(/Pagamento registado/);
+  });
+
+  it("recusa numa fatura já paga pelo banco", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    const uc = new RegisterPaymentUseCase(new InMemoryInvoiceApiAdapter(store), today);
+    await expect(uc.execute({ invoiceId: "inv-c1", method: "off_bank", date: "2026-11-30" })).rejects.toBeInstanceOf(PaymentNotAllowedError);
+  });
+});

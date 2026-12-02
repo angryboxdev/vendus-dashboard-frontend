@@ -82,6 +82,7 @@ const invoice = (over: Partial<FinanceInvoice> = {}): FinanceInvoice => ({
   number: "FT A/1", issueDate: "2026-11-20", dueDate: "2026-12-20", totalCents: 12_300, vatCents: 2_300,
   categoryId: "cat-1", categoryFromHistory: true, lines: [], readSource: "qr_at", lowConfidenceFields: [],
   documentName: "fatura.pdf", documentUrl: null, sendToStock: null, possibleDuplicateOf: null, bankMatchedCents: 0, manualPayment: null,
+  origin: { channel: "upload", at: "2026-11-20T10:00:00Z", by: "Utilizadora", emailFrom: null }, bankMovements: [], history: [],
   ...over,
 });
 const line = (totalCents: number, categoryId: string | null = "cat-1") => ({ id: `l${totalCents}${categoryId}`, description: "Artigo", quantity: 1, unitCents: totalCents, vatRate: 23, totalCents, categoryId });
@@ -182,5 +183,36 @@ describe("Vencimento como alerta", () => {
       { id: "sem-vencimento", dueDate: null, issueDate: "2026-11-20" },
     ];
     expect(sortByUrgency(items, TODAY).map((i) => i.id)).toEqual(["vencida", "em-3-dias", "longe-recente", "sem-vencimento"]);
+  });
+});
+
+import { canRegisterPayment, neighbours, vatBreakdown } from "./services/invoice-sheet.ts";
+
+describe("Ficha da fatura", () => {
+  it("quadro de IVA por taxa a partir das linhas (valores com IVA)", () => {
+    const inv = invoice({ totalCents: 13_600, lines: [line(10_600, "cat-1"), { ...line(3_000, "cat-1"), id: "l2", vatRate: 6 }].map((l, k) => ({ ...l, vatRate: k === 0 ? 6 : 23 })) });
+    expect(vatBreakdown(inv)).toEqual([
+      { rate: 23, baseCents: 2_439, vatCents: 561 },
+      { rate: 6, baseCents: 10_000, vatCents: 600 },
+    ]);
+  });
+
+  it("sem linhas: uma só linha com base = total − IVA e taxa desconhecida", () => {
+    expect(vatBreakdown(invoice())).toEqual([{ rate: null, baseCents: 10_000, vatCents: 2_300 }]);
+  });
+
+  it("«Registar pagamento» só com valor em dívida, em faturas confirmadas (não notas de crédito)", () => {
+    expect(canRegisterPayment(invoice({ reviewStatus: "confirmed" }), TODAY)).toBe(true);
+    expect(canRegisterPayment(invoice({ reviewStatus: "to_review" }), TODAY)).toBe(false);
+    expect(canRegisterPayment(invoice({ reviewStatus: "confirmed", bankMatchedCents: 12_300 }), TODAY)).toBe(false);
+    expect(canRegisterPayment(invoice({ reviewStatus: "confirmed", manualPayment: { method: "company_account", date: TODAY } }), TODAY)).toBe(false);
+    expect(canRegisterPayment(invoice({ reviewStatus: "confirmed", bankMatchedCents: 5_000 }), TODAY)).toBe(true);
+    expect(canRegisterPayment(invoice({ reviewStatus: "confirmed", documentType: "credit_note", totalCents: -100 }), TODAY)).toBe(false);
+  });
+
+  it("vizinhas para ← →", () => {
+    expect(neighbours(["a", "b", "c"], "b")).toEqual({ previousId: "a", nextId: "c", index: 2, total: 3 });
+    expect(neighbours(["a", "b"], "a")).toEqual({ previousId: null, nextId: "b", index: 1, total: 2 });
+    expect(neighbours(["a"], "x")).toEqual({ previousId: null, nextId: null, index: 0, total: 1 });
   });
 });

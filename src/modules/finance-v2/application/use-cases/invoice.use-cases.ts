@@ -1,7 +1,11 @@
 import { InvoiceNotConfirmableError } from "../../domain/entities/errors.ts";
 import type { Category, FinanceInvoice, Supplier } from "../../domain/entities/invoice.ts";
 import { reviewIssues, supplierWithSameNif } from "../../domain/services/review.ts";
+import { canRegisterPayment, PaymentNotAllowedError, type RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
+import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import type {
+  OpenDocumentPort,
+  RegisterPaymentPort,
   ConfirmInvoicePort,
   GetInvoicePort,
   ListInvoicesPort,
@@ -67,5 +71,30 @@ export class ListReferenceDataUseCase implements ListReferenceDataPort {
   async execute(): Promise<{ categories: Category[]; suppliers: Supplier[] }> {
     const [categories, suppliers] = await Promise.all([this.api.listCategories(), this.api.listSuppliers()]);
     return { categories, suppliers };
+  }
+}
+
+export class RegisterPaymentUseCase implements RegisterPaymentPort {
+  private readonly api: InvoiceApiPort;
+  private readonly today: () => string;
+  constructor(api: InvoiceApiPort, today: () => string) {
+    this.api = api;
+    this.today = today;
+  }
+
+  async execute(command: RegisterPaymentCommand): Promise<FinanceInvoice> {
+    const invoice = await this.api.get(command.invoiceId);
+    if (!invoice || !canRegisterPayment(invoice, this.today())) throw new PaymentNotAllowedError();
+    return this.api.registerPayment(command);
+  }
+}
+
+export class OpenDocumentUseCase implements OpenDocumentPort {
+  private readonly api: InvoiceApiPort;
+  constructor(api: InvoiceApiPort) {
+    this.api = api;
+  }
+  execute(invoiceId: string): Promise<InvoiceDocument | null> {
+    return this.api.openDocument(invoiceId);
   }
 }

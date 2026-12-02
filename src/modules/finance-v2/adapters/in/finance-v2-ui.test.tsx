@@ -6,9 +6,8 @@ import { InMemoryFinanceStore, type FakeTiming } from "../out/in-memory-finance.
 import { buildFinanceV2Module, FinanceV2Provider } from "../../finance-v2.module.tsx";
 import { ReadingBar } from "./ReadingBar.tsx";
 import { ReviewPage } from "./ReviewPage.tsx";
-import { InboxPage } from "./InboxPage.tsx";
-import { GuidedReviewPage } from "./GuidedReviewPage.tsx";
 import { PeriodProvider } from "./period-context.tsx";
+import { InvoiceSheetPage } from "./InvoiceSheetPage.tsx";
 import { useFinanceData } from "./use-finance-data.ts";
 import { INVOICES_PATH, REVIEW_PATH } from "./routes.ts";
 
@@ -37,9 +36,7 @@ function renderAt(path: string, store: InMemoryFinanceStore) {
         <Routes>
           <Route path={`${REVIEW_PATH}/:id`} element={<ReviewPage />} />
           <Route path={INVOICES_PATH} element={<p>Lista de faturas</p>} />
-          <Route path="/prototipo/financeiro/b/faturas" element={<PeriodProvider><InboxPage /></PeriodProvider>} />
-          <Route path="/prototipo/financeiro/c/faturas/rever/:id" element={<GuidedReviewPage />} />
-          <Route path="/prototipo/financeiro/c/faturas" element={<p>Painel guiado</p>} />
+          <Route path="/prototipo/financeiro/faturas/:id" element={<PeriodProvider><InvoiceSheetPage /></PeriodProvider>} />
         </Routes>
         <Bar />
       </MemoryRouter>
@@ -88,23 +85,35 @@ describe("Barra de leitura", () => {
   });
 });
 
-describe("Opção B — caixa de entrada", () => {
-  it("abre a primeira e «Confirmar» passa à seguinte sem sair da página", async () => {
+describe("Ficha da fatura", () => {
+  it("mostra o resumo, o banco e o histórico; ← → nos botões passa à vizinha", async () => {
     const store = new InMemoryFinanceStore(manualClock().timing);
-    renderAt("/prototipo/financeiro/b/faturas?sel=inv-r1", store);
-    expect(await screen.findByText(/\d de 5/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-    await waitFor(() => expect(screen.getByText(/\d de 4/)).toBeInTheDocument());
-    expect(store.invoices.find((i) => i.id === "inv-r1")!.reviewStatus).toBe("confirmed");
+    renderAt("/prototipo/financeiro/faturas/inv-c1", store);
+    expect(await screen.findByText("Imobiliária Central", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("1800,00 €", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText(/TRF IMOBILIÁRIA CENTRAL/)).toBeInTheDocument();
+    expect(screen.getByText(/Movimento do banco associado/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Registar pagamento" })).not.toBeInTheDocument();
   });
-});
 
-describe("Opção C — revisão guiada", () => {
-  it("depois da última fatura mostra «Tudo revisto»", async () => {
+  it("«Registar pagamento» com a conta da empresa → «a confirmar no banco»", async () => {
     const store = new InMemoryFinanceStore(manualClock().timing);
-    store.invoices = store.invoices.filter((i) => i.reviewStatus === "confirmed" || i.id === "inv-r1");
-    renderAt("/prototipo/financeiro/c/faturas/rever/inv-r1", store);
-    await userEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
-    expect(await screen.findByText("Tudo revisto")).toBeInTheDocument();
+    renderAt("/prototipo/financeiro/faturas/inv-c4", store);
+    await userEvent.click((await screen.findAllByRole("button", { name: "Registar pagamento" }))[0]!);
+    await userEvent.click(screen.getByRole("button", { name: "Registar" }));
+    expect(await screen.findByText("Paga · a confirmar no banco")).toBeInTheDocument();
+    expect(store.invoices.find((i) => i.id === "inv-c4")!.manualPayment?.method).toBe("company_account");
+  });
+
+  it("«Editar» troca o resumo pelo formulário e «Cancelar» descarta", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    renderAt("/prototipo/financeiro/faturas/inv-c2", store);
+    await userEvent.click(await screen.findByRole("button", { name: "Editar" }));
+    const number = screen.getByDisplayValue("FT 2026A/4011");
+    await userEvent.clear(number);
+    await userEvent.type(number, "FT X");
+    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByText(/FT 2026A\/4011/, { selector: "p" })).toBeInTheDocument();
+    expect(store.invoices.find((i) => i.id === "inv-c2")!.number).toBe("FT 2026A/4011");
   });
 });

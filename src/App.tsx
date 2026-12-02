@@ -36,9 +36,7 @@ import { FinanceV2Layout } from "./modules/finance-v2/adapters/in/FinanceV2Layou
 import { InvoicesPage as FinanceV2InvoicesPage } from "./modules/finance-v2/adapters/in/InvoicesPage";
 import { ReviewPage as FinanceV2ReviewPage } from "./modules/finance-v2/adapters/in/ReviewPage";
 import { SettingsInvoicesPage as FinanceV2SettingsInvoicesPage } from "./modules/finance-v2/adapters/in/SettingsInvoicesPage";
-import { InboxPage as FinanceV2InboxPage } from "./modules/finance-v2/adapters/in/InboxPage";
-import { GuidedPage as FinanceV2GuidedPage } from "./modules/finance-v2/adapters/in/GuidedPage";
-import { GuidedReviewPage as FinanceV2GuidedReviewPage } from "./modules/finance-v2/adapters/in/GuidedReviewPage";
+import { InvoiceSheetPage as FinanceV2InvoiceSheetPage } from "./modules/finance-v2/adapters/in/InvoiceSheetPage";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { CrmLayout } from "./pages/crm/CrmLayout";
 import { CrmDashboardPage } from "./pages/crm/CrmDashboardPage";
@@ -441,9 +439,7 @@ export default function App() {
                   <Route path="/prototipo/financeiro" element={<Navigate to="/prototipo/financeiro/faturas" replace />} />
                   <Route path="/prototipo/financeiro/faturas" element={<FinanceV2InvoicesPage />} />
                   <Route path="/prototipo/financeiro/faturas/rever/:id" element={<FinanceV2ReviewPage />} />
-                  <Route path="/prototipo/financeiro/b/faturas" element={<FinanceV2InboxPage />} />
-                  <Route path="/prototipo/financeiro/c/faturas" element={<FinanceV2GuidedPage />} />
-                  <Route path="/prototipo/financeiro/c/faturas/rever/:id" element={<FinanceV2GuidedReviewPage />} />
+                  <Route path="/prototipo/financeiro/faturas/:id" element={<FinanceV2InvoiceSheetPage />} />
                   <Route path="/prototipo/configuracoes/faturas" element={<FinanceV2SettingsInvoicesPage />} />
                 </Route>
                 <Route

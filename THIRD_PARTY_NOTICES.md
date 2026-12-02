@@ -53,3 +53,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ```
+
+## pdfjs-dist 6.5.438 — https://github.com/mozilla/pdf.js
+
+Visualizador de PDF das faturas (`src/modules/finance-v2/adapters/in/DocumentViewer.tsx`), carregado só quando se abre um documento. Licença Apache-2.0 (Copyright Mozilla Foundation); texto integral em https://www.apache.org/licenses/LICENSE-2.0 e no ficheiro `LICENSE` distribuído no pacote. A dependência opcional `@napi-rs/canvas` (MIT) só é usada em Node, nunca no browser.

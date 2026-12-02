@@ -2,6 +2,8 @@ import type { Category, FinanceInvoice, Supplier } from "../../entities/invoice.
 import type { FileRejection, ReceivedDocument } from "../../entities/received-document.ts";
 import type { IncomingFile } from "../out/document-intake.port.ts";
 import type { FinanceSettings } from "../out/finance-settings.port.ts";
+import type { InvoiceDocument } from "../out/invoice-api.port.ts";
+import type { RegisterPaymentCommand } from "../../services/invoice-sheet.ts";
 
 export interface SubmitDocumentsResult {
   submitted: ReceivedDocument[];
@@ -41,6 +43,15 @@ export interface SaveInvoiceDraftPort {
 export interface ConfirmInvoicePort {
   /** Recusa (InvoiceNotConfirmableError) se houver problemas que bloqueiam. */
   execute(invoice: FinanceInvoice): Promise<FinanceInvoice>;
+}
+
+export interface RegisterPaymentPort {
+  /** Recusa (PaymentNotAllowedError) se a fatura já não tiver valor em dívida. */
+  execute(command: RegisterPaymentCommand): Promise<FinanceInvoice>;
+}
+
+export interface OpenDocumentPort {
+  execute(invoiceId: string): Promise<InvoiceDocument | null>;
 }
 
 export interface ListReferenceDataPort {

@@ -26,6 +26,7 @@ menu (rota `/prototipo/*`, só Admin).
 - `SubmitDocuments` — valida e envia ficheiros para a fila de leitura.
 - `ListReceivedDocuments`, `RetryReading`, `StartManualEntry` — observar a fila, tentar de novo,
   «Lançar à mão» (rascunho vazio com o ficheiro).
+- `RegisterPayment` (recusa sem valor em dívida — ADR-0047), `OpenDocument` (ficheiro a mostrar).
 - `ListInvoices`, `GetInvoice`, `SaveInvoiceDraft`, `ConfirmInvoice` (recusa com razões se houver
   bloqueios; «novo» com NIF existente passa a ser o existente), `ListReferenceData`.
 - `GetFinanceSettings`, `UpdateFinanceSettings`.
@@ -36,15 +37,17 @@ menu (rota `/prototipo/*`, só Admin).
 
 ## Adapters
 ### Entrada (UI)
-Três opções de desenho da página Faturas, com os mesmos dados e regras (seletor na faixa do protótipo):
-- **A · Clássica** — `InvoicesPage` + `ReviewPage` (revisão em ecrã inteiro).
-- **B · Caixa de entrada** — `InboxPage` (`/b/faturas?sel=<id>`): lista à esquerda, fatura aberta à
-  direita (separadores Dados/Documento), «Confirmar» passa à seguinte, ↑/↓ mudam de fatura.
-- **C · Guiada** — `GuidedPage` (números «Por rever», «Precisam de atenção», «Em atraso», «A pagar
-  até ao fim do mês» + zona grande para largar ficheiros + cartões) e `GuidedReviewPage` (cartão a
-  cartão com a fila em pontos, «Saltar», ecrã «Tudo revisto» em `/c/faturas/rever/fim`).
-- Peças comuns: `review-parts.tsx` (campos essenciais, Stock, Detalhe, documento, resumo de problemas)
-  e `useReviewDraft` (rascunho local, problemas, posição na fila, confirmar/guardar).
+- `InvoicesPage` — «Por rever» (caixa de entrada + «Precisam de atenção») e «Todas» (período,
+  filtro de pagamento, pesquisa, totais); arrastar ficheiros, «Adicionar faturas», «Tirar fotografia».
+  Separador no URL (`?tab=todas|por-rever`). Clicar numa fatura de «Todas» abre a ficha.
+- `ReviewPage` — revisão em ecrã inteiro das faturas por rever; «Confirmar e seguinte».
+- `InvoiceSheetPage` (`/faturas/:id`) — **ficha da fatura**: `DocumentViewer` grande à esquerda e
+  resumo só de leitura à direita (total, estado de pagamento, vencimento, IVA por taxa, movimentos do
+  banco, linhas, origem, histórico); «Editar» troca o resumo pelo formulário no mesmo ecrã,
+  «Registar pagamento» (meio + data), ← → para a vizinha da lista de onde se veio.
+- `DocumentViewer` — pdf.js (carregado à parte): páginas em scroll contínuo, miniaturas, zoom,
+  ajustar à largura, rodar, descarregar, abrir noutro separador, imprimir; imagens com a mesma barra.
+- Peças comuns: `review-parts.tsx` e `useReviewDraft` (rascunho local, `reset`, problemas, fila).
 - `FinanceV2Layout` — moldura do protótipo: provider, período comum, `ReadingBar`, seletor de opção.
 - `InvoicesPage` — «Por rever» (caixa de entrada + «Precisam de atenção») e «Todas» (período,
   filtro de pagamento, pesquisa, totais); arrastar ficheiros, «Adicionar faturas», «Tirar fotografia».
@@ -68,9 +71,14 @@ Três opções de desenho da página Faturas, com os mesmos dados e regras (sele
   linhas não batem com o total ou têm categorias diferentes.
 - **Ficheiro obrigatório (Q22):** «Lançar à mão» parte sempre de um documento recebido.
 - **Interruptor de Stock (Q23):** só aparece com «Enviar faturas ao Stock» ligado e o Stock ativo.
-- **Três opções (2026-12-01, a pedido):** só a moldura muda (`adapters/in`); domínio, use cases,
-  «servidor» e as peças da revisão são os mesmos — compara-se o desenho, não comportamentos diferentes.
-  A barra de leitura abre «Rever» na opção em que o utilizador está (`variantFromPath`).
+- **Ficha separada da revisão (2026-12-02):** uma fatura confirmada abre numa vista só de leitura
+  (o que interessa de relance: pagamento, banco, origem, histórico); editar é uma ação explícita. As
+  opções B (caixa de entrada) e C (guiada) foram experimentadas e retiradas a pedido.
+- **pdf.js (aprovado 2026-12-02):** controlos iguais em todos os browsers; carregado por `import()`
+  dinâmico para não pesar no arranque. Os dados fictícios geram um PDF A4 com jsPDF
+  (`simulated-invoice-pdf.ts`) para o visualizador mostrar sempre um PDF real.
+- **Origem fica para sempre** na fatura (`origin`: carregada / fotografia / email / à mão, quando, por
+  quem, remetente) — auditoria.
 - **Vencimento como alerta (2026-12-01):** em todas as listas, relativo e com cor («venceu há 2 dias»
   vermelho, «vence em 3 dias» âmbar até 7 dias, senão a data). «Por rever» e a fila da revisão ficam
   ordenados por urgência (`sortByUrgency`): uma fatura por rever ainda não entrou em «A pagar». A

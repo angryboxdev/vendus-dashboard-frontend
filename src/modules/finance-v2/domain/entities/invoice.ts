@@ -55,8 +55,42 @@ export interface FinanceInvoice {
   sendToStock: boolean | null;
   /** Outra fatura com o mesmo fornecedor, data e total mas outro número. */
   possibleDuplicateOf: string | null;
+  /** Soma dos movimentos bancários associados (= soma de `bankMovements`). */
   bankMatchedCents: number;
   manualPayment: ManualPayment | null;
+  /** De onde veio o documento (fica para sempre — auditoria). */
+  origin: InvoiceOrigin;
+  /** Movimentos do extrato associados a esta fatura (a prova do pagamento, ADR-0047). */
+  bankMovements: BankMovementRef[];
+  /** Linha do tempo: recebida, lida, confirmada, paga… (mais antigo primeiro). */
+  history: InvoiceEvent[];
+}
+
+export type OriginChannel = "upload" | "photo" | "email" | "manual";
+
+export interface InvoiceOrigin {
+  channel: OriginChannel;
+  /** ISO 8601 */
+  at: string;
+  /** Quem carregou (null = chegou sozinha, por email). */
+  by: string | null;
+  /** Remetente, quando veio por email. */
+  emailFrom: string | null;
+}
+
+export interface BankMovementRef {
+  /** YYYY-MM-DD */
+  date: string;
+  account: string;
+  description: string;
+  amountCents: number;
+}
+
+export interface InvoiceEvent {
+  /** ISO 8601 */
+  at: string;
+  label: string;
+  by: string | null;
 }
 
 export interface Category {

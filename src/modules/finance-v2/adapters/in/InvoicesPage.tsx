@@ -29,7 +29,7 @@ import { DueLabel } from "./DueLabel.tsx";
 import { dueLabel, dueUrgency, sortByUrgency } from "../../domain/entities/due-date.ts";
 import { PeriodSelector } from "./PeriodSelector.tsx";
 import { usePeriod } from "./period-context.tsx";
-import { REVIEW_PATH } from "./routes.ts";
+import { REVIEW_PATH, sheetPath } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 import { useSubmitFiles } from "./use-submit-files.ts";
 
@@ -183,7 +183,7 @@ export function InvoicesPage() {
                   </thead>
                   <tbody>
                     {listed.map(({ invoice: i, state }) => (
-                      <tr key={i.id} className={`${TR} cursor-pointer`} onClick={() => navigate(`${REVIEW_PATH}/${i.id}`)}>
+                      <tr key={i.id} className={`${TR} cursor-pointer`} onClick={() => navigate(sheetPath(i.id), { state: { ids: listed.map((x) => x.invoice.id) } })}>
                         <td className={TD}>
                           <span className="font-medium text-navy-900">{i.supplier.name}</span>
                           {i.documentType === "credit_note" && <span className="ml-2 rounded-md bg-surface-soft px-1.5 py-0.5 text-xs text-ink-secondary">Nota de crédito</span>}

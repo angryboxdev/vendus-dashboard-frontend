@@ -2,7 +2,7 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { InMemoryDocumentIntakeAdapter, InMemoryFinanceSettingsAdapter, InMemoryFinanceStore, InMemoryInvoiceApiAdapter } from "./adapters/out/in-memory-finance.adapters.ts";
 import { DEMO_EMAIL_FILES } from "./adapters/out/fake-data.ts";
 import { ListReceivedDocumentsUseCase, RetryReadingUseCase, StartManualEntryUseCase, SubmitDocumentsUseCase } from "./application/use-cases/intake.use-cases.ts";
-import { ConfirmInvoiceUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
+import { ConfirmInvoiceUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
 import { GetFinanceSettingsUseCase, UpdateFinanceSettingsUseCase } from "./application/use-cases/settings.use-cases.ts";
 import type {
   ConfirmInvoicePort,
@@ -11,6 +11,8 @@ import type {
   ListInvoicesPort,
   ListReceivedDocumentsPort,
   ListReferenceDataPort,
+  OpenDocumentPort,
+  RegisterPaymentPort,
   RetryReadingPort,
   SaveInvoiceDraftPort,
   StartManualEntryPort,
@@ -29,6 +31,8 @@ export interface FinanceV2Module {
   saveInvoiceDraft: SaveInvoiceDraftPort;
   confirmInvoice: ConfirmInvoicePort;
   listReferenceData: ListReferenceDataPort;
+  registerPayment: RegisterPaymentPort;
+  openDocument: OpenDocumentPort;
   getSettings: GetFinanceSettingsPort;
   updateSettings: UpdateFinanceSettingsPort;
   /** Avisa quando os dados mudaram (fila, faturas, configurações). */
@@ -59,6 +63,8 @@ export function buildFinanceV2Module(store = new InMemoryFinanceStore({}, previe
     saveInvoiceDraft: new SaveInvoiceDraftUseCase(api),
     confirmInvoice: new ConfirmInvoiceUseCase(api),
     listReferenceData: new ListReferenceDataUseCase(api),
+    registerPayment: new RegisterPaymentUseCase(api, () => new Date().toISOString().slice(0, 10)),
+    openDocument: new OpenDocumentUseCase(api),
     getSettings: new GetFinanceSettingsUseCase(settings),
     updateSettings: new UpdateFinanceSettingsUseCase(settings),
     subscribe: (listener) => store.subscribe(listener),

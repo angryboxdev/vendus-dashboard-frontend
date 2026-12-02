@@ -4,7 +4,10 @@ import { canAutoConfirm, normalizeNif } from "../../domain/services/review.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
 import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
 import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
-import { FAKE_CATEGORIES, FAKE_SUPPLIERS, SUPPLIER_HISTORY, seedInvoices } from "./fake-data.ts";
+import { DEMO_USER, FAKE_CATEGORIES, FAKE_SUPPLIERS, SUPPLIER_HISTORY, buildHistory, seedInvoices } from "./fake-data.ts";
+import { simulatedInvoicePdf } from "./simulated-invoice-pdf.ts";
+import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
+import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
 
 /**
  * «Servidor» em memória do protótipo: a fila de leitura (2 em simultâneo, até 3 tentativas
@@ -99,6 +102,8 @@ export class InMemoryFinanceStore {
       totalCents: 0, vatCents: 0, categoryId: null, categoryFromHistory: false, lines: [], readSource: "ai", lowConfidenceFields: [],
       documentName: doc?.fileName ?? "documento.pdf", documentUrl: file ? this.toUrl(file) : null,
       sendToStock: null, possibleDuplicateOf: null, bankMatchedCents: 0, manualPayment: null,
+      origin: { channel: "manual", at: new Date().toISOString(), by: DEMO_USER, emailFrom: null }, bankMovements: [],
+      history: [{ at: new Date().toISOString(), label: "Lançada à mão (o documento não foi lido)", by: DEMO_USER }],
     };
     this.invoices = [invoice, ...this.invoices];
     this.patchDoc(id, { status: "ready", invoiceId: invoice.id, errorMessage: null });
@@ -162,7 +167,11 @@ export class InMemoryFinanceStore {
     const due = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
     const total = 5_000 + (h % 90_000);
     const vat = Math.round(total - total / 1.23);
+    const origin = { channel: doc.channel === "email" ? ("email" as const) : file?.type.startsWith("image/") ? ("photo" as const) : ("upload" as const), at: doc.receivedAt, by: doc.channel === "email" ? null : DEMO_USER, emailFrom: doc.channel === "email" ? "faturacao@fornecedor.exemplo" : null };
     const base = {
+      origin,
+      bankMovements: [],
+      history: buildHistory({ origin, readSource: "qr_at", reviewStatus: "to_review", issueDate: today, manualPayment: null, bankMovements: [] }),
       id: this.nextId("inv"),
       documentType: "invoice" as const,
       reviewStatus: "to_review" as const,
@@ -263,10 +272,36 @@ export class InMemoryInvoiceApiAdapter implements InvoiceApiPort {
       if (!existing) this.store.suppliers = [...this.store.suppliers, created];
       supplier = { ...created };
     }
-    const confirmed: FinanceInvoice = { ...invoice, supplier, reviewStatus: "confirmed" };
+    const event = { at: new Date().toISOString(), label: invoice.reviewStatus === "confirmed" ? "Alterada" : "Confirmada", by: DEMO_USER };
+    const confirmed: FinanceInvoice = { ...invoice, supplier, reviewStatus: "confirmed", history: [...invoice.history, event] };
     this.replace(confirmed);
     return confirmed;
   }
+  async registerPayment(command: RegisterPaymentCommand): Promise<FinanceInvoice> {
+    const invoice = this.store.invoices.find((i) => i.id === command.invoiceId);
+    if (!invoice) throw new Error("Fatura não encontrada");
+    const label = command.method === "off_bank" ? "Pagamento registado — fora do banco" : "Pagamento registado — conta da empresa";
+    const updated: FinanceInvoice = {
+      ...invoice,
+      manualPayment: { method: command.method, date: command.date },
+      history: [...invoice.history, { at: new Date().toISOString(), label, by: DEMO_USER }],
+    };
+    this.replace(updated);
+    return updated;
+  }
+  async openDocument(invoiceId: string): Promise<InvoiceDocument | null> {
+    const invoice = this.store.invoices.find((i) => i.id === invoiceId);
+    if (!invoice) return null;
+    const isImage = /\.(jpe?g|png)$/i.test(invoice.documentName);
+    if (invoice.documentUrl) return { url: invoice.documentUrl, kind: isImage ? "image" : "pdf", fileName: invoice.documentName };
+    // Dados de demonstração: PDF fictício gerado uma vez por fatura.
+    if (typeof URL.createObjectURL !== "function") return null;
+    const cached = this.pdfCache.get(invoiceId);
+    const url = cached ?? URL.createObjectURL(simulatedInvoicePdf(invoice));
+    this.pdfCache.set(invoiceId, url);
+    return { url, kind: "pdf", fileName: invoice.documentName };
+  }
+  private readonly pdfCache = new Map<string, string>();
   async listCategories(): Promise<Category[]> {
     return this.store.categories;
   }

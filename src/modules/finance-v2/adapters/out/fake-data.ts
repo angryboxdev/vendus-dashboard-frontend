@@ -1,4 +1,4 @@
-import type { Category, FinanceInvoice, InvoiceLine, Supplier } from "../../domain/entities/invoice.ts";
+import type { Category, FinanceInvoice, InvoiceEvent, InvoiceLine, InvoiceOrigin, Supplier } from "../../domain/entities/invoice.ts";
 
 /**
  * Dados FICTÍCIOS do protótipo (nomes, NIF e valores inventados). Nada aqui vem da base de dados.
@@ -44,6 +44,26 @@ export const SUPPLIER_HISTORY: Record<string, string> = {
 
 const vatOf = (total: number, rate = 23) => Math.round(total - total / (1 + rate / 100));
 
+/** Utilizadora fictícia da demonstração. */
+export const DEMO_USER = "Ana Ribeiro";
+export const DEMO_ACCOUNT = "Conta à ordem ···4821";
+
+const READ_LABEL = { qr_at: "Lida pelo QR da AT", layout: "Lida pelo modelo do fornecedor", ai: "Lida por IA" } as const;
+const CHANNEL_LABEL = { upload: "Carregada", photo: "Fotografada", email: "Recebida por email", manual: "Lançada à mão" } as const;
+
+/** Linha do tempo coerente com o estado da fatura (dados fictícios). */
+export function buildHistory(i: Pick<FinanceInvoice, "origin" | "readSource" | "reviewStatus" | "issueDate" | "manualPayment" | "bankMovements">): InvoiceEvent[] {
+  const plus = (iso: string, minutes: number) => new Date(new Date(iso).getTime() + minutes * 60_000).toISOString();
+  const events: InvoiceEvent[] = [
+    { at: i.origin.at, label: i.origin.channel === "email" && i.origin.emailFrom ? `${CHANNEL_LABEL.email} de ${i.origin.emailFrom}` : CHANNEL_LABEL[i.origin.channel], by: i.origin.by },
+  ];
+  if (i.origin.channel !== "manual") events.push({ at: plus(i.origin.at, 1), label: READ_LABEL[i.readSource], by: null });
+  if (i.reviewStatus === "confirmed") events.push({ at: plus(i.origin.at, 60 * 20), label: "Confirmada", by: DEMO_USER });
+  if (i.manualPayment) events.push({ at: `${i.manualPayment.date}T18:00:00.000Z`, label: i.manualPayment.method === "off_bank" ? "Pagamento registado — fora do banco" : "Pagamento registado — conta da empresa", by: DEMO_USER });
+  for (const m of i.bankMovements) events.push({ at: `${m.date}T08:00:00.000Z`, label: `Movimento do banco associado (${m.account})`, by: null });
+  return events.sort((a, b) => a.at.localeCompare(b.at));
+}
+
 let lineSeq = 0;
 const line = (description: string, totalCents: number, categoryId: string | null, vatRate = 23): InvoiceLine => ({
   id: `line-${++lineSeq}`,
@@ -70,11 +90,22 @@ function inv(p: {
   lowConfidenceFields?: FinanceInvoice["lowConfidenceFields"];
   categoryId?: string | null;
   documentType?: FinanceInvoice["documentType"];
+  origin?: Partial<InvoiceOrigin>;
 }): FinanceInvoice {
   const supplier = FAKE_SUPPLIERS.find((s) => s.id === p.supplierId)!;
   const categoryId = p.categoryId === undefined ? (SUPPLIER_HISTORY[p.supplierId] ?? null) : p.categoryId;
   const stock = FAKE_CATEGORIES.find((c) => c.id === categoryId)?.stockByDefault ?? false;
+  const origin: InvoiceOrigin = { channel: "upload", at: `${p.issueDate}T09:30:00.000Z`, by: DEMO_USER, emailFrom: null, ...p.origin };
+  const bankMovements = p.bankMatchedCents
+    ? [{ date: p.dueDate ?? p.issueDate, account: DEMO_ACCOUNT, description: `${p.supplierId === "sup-energia" || p.supplierId === "sup-aguas" ? "DD" : "TRF"} ${supplier.name.toUpperCase().slice(0, 22)}`, amountCents: p.bankMatchedCents }]
+    : [];
+  const readSource = p.readSource ?? "qr_at";
+  const reviewStatus = p.reviewStatus ?? "confirmed";
+  const manualPayment = p.manualPayment ?? null;
   return {
+    origin,
+    bankMovements,
+    history: buildHistory({ origin, readSource, reviewStatus, issueDate: p.issueDate, manualPayment, bankMovements }),
     id: p.id,
     documentType: p.documentType ?? "invoice",
     reviewStatus: p.reviewStatus ?? "confirmed",
@@ -103,20 +134,21 @@ export function seedInvoices(): FinanceInvoice[] {
     // ── Por rever ──
     inv({ id: "inv-r1", supplierId: "sup-atlantico", number: "FT 2026A/4182", issueDate: "2026-11-28", dueDate: "2026-12-28", totalCents: 84_215, reviewStatus: "to_review",
       lines: [line("Farinha tipo 00 — 25 kg", 38_745, "cat-mercadorias", 6), line("Tomate pelado — 12 latas", 24_120, "cat-mercadorias", 6), line("Azeite virgem extra — 5 L", 21_350, "cat-mercadorias", 6)] }),
-    inv({ id: "inv-r2", supplierId: "sup-adega", number: "FT VV/0931", issueDate: "2026-11-27", dueDate: "2026-12-12", totalCents: 46_740, reviewStatus: "to_review", readSource: "layout", lowConfidenceFields: ["dueDate"] }),
+    inv({ id: "inv-r2", origin: { channel: "email", by: null, emailFrom: "faturacao@adegavaleverde.exemplo" }, supplierId: "sup-adega", number: "FT VV/0931", issueDate: "2026-11-27", dueDate: "2026-12-12", totalCents: 46_740, reviewStatus: "to_review", readSource: "layout", lowConfidenceFields: ["dueDate"] }),
     inv({ id: "inv-r3", supplierId: "sup-energia", number: "FT EE/2026/118204", issueDate: "2026-11-25", dueDate: "2026-12-10", totalCents: 61_930, reviewStatus: "to_review" }),
     inv({ id: "inv-r4", supplierId: "sup-embala", number: "FT 2026/771", issueDate: "2026-11-24", dueDate: "2026-12-24", totalCents: 19_680, reviewStatus: "to_review", readSource: "ai", lowConfidenceFields: ["category", "vat"], categoryId: null }),
     inv({ id: "inv-r5", supplierId: "sup-serra", number: "FT LS/55120", issueDate: "2026-11-22", dueDate: "2026-12-07", totalCents: 33_410, reviewStatus: "to_review",
       lines: [line("Mozzarella fior di latte — 10 kg", 21_900, "cat-mercadorias", 6), line("Natas — 6 L", 9_200, "cat-mercadorias", 6)] }),
     // ── Confirmadas: novembro ──
     inv({ id: "inv-c1", supplierId: "sup-imob", number: "FR 2026/11", issueDate: "2026-11-01", dueDate: "2026-11-08", totalCents: 180_000, bankMatchedCents: 180_000 }),
-    inv({ id: "inv-c2", supplierId: "sup-atlantico", number: "FT 2026A/4011", issueDate: "2026-11-14", dueDate: "2026-12-14", totalCents: 92_480 }),
-    inv({ id: "inv-c3", supplierId: "sup-telecom", number: "FT TE/889120", issueDate: "2026-11-05", dueDate: "2026-11-20", totalCents: 7_990, manualPayment: { method: "company_account", date: "2026-11-19" } }),
+    inv({ id: "inv-c2", origin: { channel: "email", by: null, emailFrom: "faturas@atlantico.exemplo" }, supplierId: "sup-atlantico", number: "FT 2026A/4011", issueDate: "2026-11-14", dueDate: "2026-12-14", totalCents: 92_480,
+      lines: [line("Farinha tipo 00 — 25 kg × 2", 41_330, "cat-mercadorias", 6), line("Queijo ralado — 5 kg", 22_150, "cat-mercadorias", 6), line("Detergente industrial — 10 L", 29_000, "cat-mercadorias", 23)] }),
+    inv({ id: "inv-c3", origin: { channel: "email", by: null, emailFrom: "nao-responder@telecom.exemplo" }, supplierId: "sup-telecom", number: "FT TE/889120", issueDate: "2026-11-05", dueDate: "2026-11-20", totalCents: 7_990, manualPayment: { method: "company_account", date: "2026-11-19" } }),
     inv({ id: "inv-c4", supplierId: "sup-aguas", number: "FT AC/2026/45120", issueDate: "2026-11-03", dueDate: "2026-11-18", totalCents: 12_840 }),
     inv({ id: "inv-c5", supplierId: "sup-serra", number: "FT LS/54980", issueDate: "2026-11-08", dueDate: "2026-11-23", totalCents: 41_200, bankMatchedCents: 20_000 }),
     inv({ id: "inv-c6", supplierId: "sup-contas", number: "FT GC/2026/112", issueDate: "2026-11-02", dueDate: "2026-11-30", totalCents: 36_900, bankMatchedCents: 36_900 }),
     inv({ id: "inv-c7", supplierId: "sup-adega", number: "NC VV/0044", issueDate: "2026-11-18", dueDate: null, totalCents: -6_150, documentType: "credit_note", bankMatchedCents: -6_150 }),
-    inv({ id: "inv-c8", supplierId: "sup-embala", number: "FT 2026/702", issueDate: "2026-11-10", dueDate: "2026-11-10", totalCents: 8_430, manualPayment: { method: "off_bank", date: "2026-11-10" } }),
+    inv({ id: "inv-c8", origin: { channel: "photo" }, supplierId: "sup-embala", number: "FT 2026/702", issueDate: "2026-11-10", dueDate: "2026-11-10", totalCents: 8_430, manualPayment: { method: "off_bank", date: "2026-11-10" } }),
     // ── Confirmadas: outubro ──
     inv({ id: "inv-o1", supplierId: "sup-imob", number: "FR 2026/10", issueDate: "2026-10-01", dueDate: "2026-10-08", totalCents: 180_000, bankMatchedCents: 180_000 }),
     inv({ id: "inv-o2", supplierId: "sup-energia", number: "FT EE/2026/109877", issueDate: "2026-10-24", dueDate: "2026-11-09", totalCents: 58_310, bankMatchedCents: 58_310 }),

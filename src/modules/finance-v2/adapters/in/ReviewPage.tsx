@@ -3,10 +3,10 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertBanner, Button, IconChevronLeft, Skeleton } from "../../../../components/ui/index.ts";
 import { READ_SOURCE_LABEL } from "./format.ts";
 import { DetailSection, DocumentPreview, DuplicateWarning, EssentialFields, IssuesSummary, Section, StockToggle } from "./review-parts.tsx";
-import { variantPaths } from "./routes.ts";
+import { INVOICES_PATH, reviewPath } from "./routes.ts";
 import { useReviewDraft } from "./use-review-draft.ts";
 
-const PATHS = variantPaths("a");
+const PATHS = { invoices: INVOICES_PATH, review: reviewPath };
 
 /**
  * Opção A — revisão em ecrã inteiro (Q20): o documento original à esquerda, o formulário à direita
