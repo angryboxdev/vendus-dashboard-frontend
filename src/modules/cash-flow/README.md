@@ -1,7 +1,7 @@
 # Módulo: cash-flow
 
 > Status: ativo
-> Última atualização: 2026-10-27 (conferência de vendas; parâmetros do mês no Mapa; DRE com delivery em bruto)
+> Última atualização: 2026-12-02 (vendas do delivery pela Análise de Vendas; «Ads e oferecidas» lançados à mão no fim do mês — ADR-0048 do backend). Antes: 2026-10-27 (conferência de vendas; parâmetros do mês no Mapa; DRE com delivery em bruto)
 
 ## Propósito
 
@@ -19,10 +19,11 @@ Página **Mapa de rentabilidade → Fluxo de caixa** (`/dre/fluxo-caixa`), só a
 
 - `GetCashFlowPort` — relatório de um mês.
 - `GetDrePort`, `GetSalesReconciliationPort`, `GetDreParametersPort` / `SaveDreParametersPort` — DRE, conferência de vendas e parâmetros do mês.
+- `SaveDreDeliveryExtrasPort` — ads e mercadoria oferecida do mês por plataforma.
 
 ### Saída (dependências do domínio)
 
-- `CashFlowApiPort` — `getCashFlow`, `getToHandle`, `getDre`, `getSalesReconciliation`, `getDreParameters`, `saveDreParameters`.
+- `CashFlowApiPort` — `getCashFlow`, `getToHandle`, `getDre`, `getSalesReconciliation`, `getDreParameters`, `saveDreParameters`, `saveDeliveryExtras`.
 
 ## Adapters
 
@@ -33,7 +34,7 @@ Página **Mapa de rentabilidade → Fluxo de caixa** (`/dre/fluxo-caixa`), só a
 
 ### Saída
 
-- `HttpCashFlowApiAdapter` → `GET /api/reports/dre/fluxo-caixa`, `/resultado`, `/conferencia-vendas`, `GET|PUT /parametros` (sempre `?year&month`) e `/fluxo-caixa/para-tratar`.
+- `HttpCashFlowApiAdapter` → `GET /api/reports/dre/fluxo-caixa`, `/resultado`, `/conferencia-vendas`, `GET|PUT /parametros`, `PUT /plataformas-extras` (sempre `?year&month`) e `/fluxo-caixa/para-tratar`.
 
 ## Decisões de design
 
@@ -64,6 +65,8 @@ Página **Mapa de rentabilidade → Fluxo de caixa** (`/dre/fluxo-caixa`), só a
 **Carregamento independente** (`useDre`): dois pedidos em paralelo — os custos do banco (`GET /api/reports/dre/resultado?restaurante=0`, segundos) e as vendas do restaurante (`GET /api/reports/dre/vendas-restaurante`, Vendus, até um minuto na primeira abertura do mês). Cada linha aparece logo que a sua parte chega, por qualquer ordem; subtotais e lucro só com as duas. Avisos: «As vendas do restaurante estão a carregar» (mais demorado na primeira vez do mês) / «Os custos do banco estão a carregar»; erro de uma parte não esconde a outra.
 
 **Parâmetros do mês** (botão no Mapa → `DreParametersDrawer`; `GetDreParametersPort` / `SaveDreParametersPort`, `GET|PUT /api/reports/dre/parametros`): IVA médio do delivery, comissão e IVA da comissão, base da comissão (com/sem IVA), IVA do marketing, taxa do TPA, IVA teórico dos gastos e marketing por plataforma (euros sem IVA → cêntimos com `parseEuroToCents` do `bank-statements`). Mostra se os valores são do mês, herdados ou de omissão. Gravar exige «Mapa» com gestão (ou Admin); sem ela o painel é só de consulta. Gravar invalida o Mapa e a conferência do mês. A conversão do formulário vive em `sales-reconciliation-view.ts` (`toForm` / `fromForm`).
+
+**Vendas do delivery pela Análise de Vendas (2026-12-02, ADR-0048 do backend):** sem extrato importado, cada plataforma vem do faturado da AirMenu já guardado na Análise de Vendas (`source: "sales_analysis"`); o Mapa só muda quando a Análise de Vendas é atualizada. Debaixo de «Vendas das plataformas» (`DeliverySalesFooter`): «Análise de Vendas: X de Y dias guardados» com o link para `/analise-vendas` quando faltam dias, e o botão **«Lançar ads e oferecidas»** (`DeliveryExtrasDrawer`, `PUT /api/reports/dre/plataformas-extras`) — por plataforma sem extrato, **ads** (marketing, sem IVA) e **mercadoria oferecida** (a preço de venda, sem IVA; ex.: pizza doce grátis na compra de uma salgada). Mês fechado com delivery e nada lançado → aviso «por lançar» no topo (`deliveryExtrasStatus`, `dre-view.ts`). A oferecida aparece em «Promoções e reembolsos das plataformas» como «Mercadoria oferecida …» e não muda o lucro (soma-se à venda a preço de tabela; já não foi faturada e o custo está nas compras). Formulário: `toDeliveryExtrasForm` / `fromDeliveryExtrasForm`. Gravar exige «Mapa» com gestão.
 
 ## Conferência de vendas
 

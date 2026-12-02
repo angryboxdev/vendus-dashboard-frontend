@@ -6,14 +6,14 @@ import { GetDreUseCase } from "./application/use-cases/get-dre.use-case.ts";
 import { GetDreRestaurantSalesUseCase } from "./application/use-cases/get-dre-restaurant-sales.use-case.ts";
 import { GetDreEntriesUseCase } from "./application/use-cases/get-dre-entries.use-case.ts";
 import { GetSalesReconciliationUseCase } from "./application/use-cases/sales-reconciliation.use-case.ts";
-import { GetDreParametersUseCase, SaveDreParametersUseCase } from "./application/use-cases/dre-parameters.use-case.ts";
+import { GetDreParametersUseCase, SaveDreDeliveryExtrasUseCase, SaveDreParametersUseCase } from "./application/use-cases/dre-parameters.use-case.ts";
 import type { GetCashFlowPort } from "./domain/ports/in/get-cash-flow.port.ts";
 import type { GetCashFlowToHandlePort } from "./domain/ports/in/get-cash-flow-to-handle.port.ts";
 import type { GetDrePort } from "./domain/ports/in/get-dre.port.ts";
 import type { GetDreRestaurantSalesPort } from "./domain/ports/in/get-dre-restaurant-sales.port.ts";
 import type { GetDreEntriesPort } from "./domain/ports/in/get-dre-entries.port.ts";
 import type { GetSalesReconciliationPort } from "./domain/ports/in/sales-reconciliation.port.ts";
-import type { GetDreParametersPort, SaveDreParametersPort } from "./domain/ports/in/dre-parameters.port.ts";
+import type { GetDreParametersPort, SaveDreDeliveryExtrasPort, SaveDreParametersPort } from "./domain/ports/in/dre-parameters.port.ts";
 
 export interface CashFlowModule {
   getCashFlow: GetCashFlowPort;
@@ -24,6 +24,7 @@ export interface CashFlowModule {
   getSalesReconciliation: GetSalesReconciliationPort;
   getDreParameters: GetDreParametersPort;
   saveDreParameters: SaveDreParametersPort;
+  saveDeliveryExtras: SaveDreDeliveryExtrasPort;
 }
 
 /** Composition root: liga o adapter HTTP aos casos de uso. */
@@ -38,6 +39,7 @@ function buildModule(): CashFlowModule {
     getSalesReconciliation: new GetSalesReconciliationUseCase(api),
     getDreParameters: new GetDreParametersUseCase(api),
     saveDreParameters: new SaveDreParametersUseCase(api),
+    saveDeliveryExtras: new SaveDreDeliveryExtrasUseCase(api),
   };
 }
 
