@@ -4,7 +4,7 @@ import { canAutoConfirm, normalizeNif } from "../../domain/services/review.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
 import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
 import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
-import { DEMO_USER, FAKE_CATEGORIES, FAKE_SUPPLIERS, SUPPLIER_HISTORY, buildHistory, seedInvoices } from "./fake-data.ts";
+import { DEMO_USER, FAKE_CATEGORIES, FAKE_SUPPLIERS, SUPPLIER_HISTORY, buildHistory, qrVatFor, seedInvoices } from "./fake-data.ts";
 import { simulatedInvoicePdf } from "./simulated-invoice-pdf.ts";
 import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
@@ -104,6 +104,7 @@ export class InMemoryFinanceStore {
       sendToStock: null, possibleDuplicateOf: null, bankMatchedCents: 0, manualPayment: null,
       origin: { channel: "manual", at: new Date().toISOString(), by: DEMO_USER, emailFrom: null }, bankMovements: [],
       history: [{ at: new Date().toISOString(), label: "Lançada à mão (o documento não foi lido)", by: DEMO_USER }],
+      qrVat: null,
     };
     this.invoices = [invoice, ...this.invoices];
     this.patchDoc(id, { status: "ready", invoiceId: invoice.id, errorMessage: null });
@@ -193,7 +194,7 @@ export class InMemoryFinanceStore {
       const s = this.suppliers[h % this.suppliers.length]!;
       const categoryId = SUPPLIER_HISTORY[s.id] ?? null;
       const stock = this.categories.find((c) => c.id === categoryId)?.stockByDefault ?? false;
-      return { ...base, supplier: { ...s }, categoryId, categoryFromHistory: categoryId !== null, readSource: "qr_at", lowConfidenceFields: [], sendToStock: stock ? true : null };
+      return { ...base, supplier: { ...s }, categoryId, categoryFromHistory: categoryId !== null, readSource: "qr_at", lowConfidenceFields: [], sendToStock: stock ? true : null, qrVat: qrVatFor(total, []) };
     }
     if (kind < 17) {
       // Fornecedor novo, lido pela IA: dúvidas no vencimento e sem categoria.
@@ -205,6 +206,7 @@ export class InMemoryFinanceStore {
         readSource: "ai",
         lowConfidenceFields: ["dueDate", "category"],
         sendToStock: null,
+        qrVat: null,
       };
     }
     // Conhecido por modelo do fornecedor, com linhas de categorias diferentes.
@@ -218,6 +220,7 @@ export class InMemoryFinanceStore {
       readSource: "layout",
       lowConfidenceFields: [],
       sendToStock: true,
+      qrVat: null,
       lines: [
         { id: this.nextId("line"), description: "Mercadoria diversa", quantity: 1, unitCents: half, vatRate: 23, totalCents: half, categoryId: "cat-mercadorias" },
         { id: this.nextId("line"), description: "Caixas de cartão", quantity: 1, unitCents: total - half, vatRate: 23, totalCents: total - half, categoryId: "cat-embalagens" },

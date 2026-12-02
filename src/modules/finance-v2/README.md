@@ -77,6 +77,10 @@ menu (rota `/prototipo/*`, só Admin).
 - **pdf.js (aprovado 2026-12-02):** controlos iguais em todos os browsers; carregado por `import()`
   dinâmico para não pesar no arranque. Os dados fictícios geram um PDF A4 com jsPDF
   (`simulated-invoice-pdf.ts`) para o visualizador mostrar sempre um PDF real.
+- **Linhas ≠ total: ajudar a corrigir (2026-12-02):** o QR da AT não traz linhas, só o total e o IVA
+  por taxa (`qrVat`, fidedignos); as linhas vêm do modelo do fornecedor ou da IA. `diagnoseLinesMismatch`
+  diz onde e porquê — por taxa (com QR), linhas lidas sem IVA, arredondamento, linha em falta ou a mais —
+  e `applyMismatchFix` propõe a correção num clique. O bloqueio mantém-se; com QR nunca se muda o total.
 - **Origem fica para sempre** na fatura (`origin`: carregada / fotografia / email / à mão, quando, por
   quem, remetente) — auditoria.
 - **Vencimento como alerta (2026-12-01):** em todas as listas, relativo e com cor («venceu há 2 dias»

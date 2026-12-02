@@ -124,7 +124,7 @@ function InvoiceSheet({ id }: { id: string }) {
                 <EssentialFields draft={r.draft} issues={r.issues} categories={r.categories} suppliers={r.suppliers} update={r.update} />
               </Card>
               {r.showStock && <Card title="Stock"><StockToggle draft={r.draft} update={r.update} /></Card>}
-              <DetailSection invoice={r.draft} categories={r.categories} onLines={(lines) => r.update({ lines })} />
+              <DetailSection invoice={r.draft} categories={r.categories} onLines={(lines) => r.update({ lines })} onFix={(fixed) => r.update({ lines: fixed.lines, totalCents: fixed.totalCents })} />
               <div className="sticky bottom-0 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-3 shadow-card">
                 <IssuesSummary issues={r.issues} />
                 <Button size="sm" variant="secondary" onClick={() => { r.reset(); setEditing(false); }}>Cancelar</Button>

@@ -64,6 +64,18 @@ export interface FinanceInvoice {
   bankMovements: BankMovementRef[];
   /** Linha do tempo: recebida, lida, confirmada, paga… (mais antigo primeiro). */
   history: InvoiceEvent[];
+  /**
+   * Base e IVA por taxa tal como vêm no QR da AT (só quando lida por QR). É a verdade fiscal: o QR
+   * não traz linhas, mas traz o valor por taxa — serve para dizer ONDE as linhas não batem.
+   */
+  qrVat: QrVatRow[] | null;
+}
+
+export interface QrVatRow {
+  /** Taxa em % (0 = isenta). */
+  rate: number;
+  baseCents: number;
+  vatCents: number;
 }
 
 export type OriginChannel = "upload" | "photo" | "email" | "manual";

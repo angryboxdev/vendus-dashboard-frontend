@@ -1,4 +1,4 @@
-import type { Category, FinanceInvoice, InvoiceEvent, InvoiceLine, InvoiceOrigin, Supplier } from "../../domain/entities/invoice.ts";
+import type { Category, FinanceInvoice, InvoiceEvent, InvoiceLine, InvoiceOrigin, QrVatRow, Supplier } from "../../domain/entities/invoice.ts";
 
 /**
  * Dados FICTÍCIOS do protótipo (nomes, NIF e valores inventados). Nada aqui vem da base de dados.
@@ -43,6 +43,24 @@ export const SUPPLIER_HISTORY: Record<string, string> = {
 };
 
 const vatOf = (total: number, rate = 23) => Math.round(total - total / (1 + rate / 100));
+
+/**
+ * O que o QR da AT traria: base e IVA por taxa, coerentes com o TOTAL (verdade fiscal). Com linhas que
+ * batem, agrupa-as por taxa; senão, uma só taxa (a das linhas, ou 23 %) com o total.
+ */
+export function qrVatFor(totalCents: number, lines: readonly InvoiceLine[]): QrVatRow[] {
+  const split = (gross: number, rate: number): QrVatRow => {
+    const base = Math.round(gross / (1 + rate / 100));
+    return { rate, baseCents: base, vatCents: gross - base };
+  };
+  const linesTotal = lines.reduce((s, l) => s + l.totalCents, 0);
+  if (lines.length > 0 && linesTotal === totalCents) {
+    const byRate = new Map<number, number>();
+    for (const l of lines) byRate.set(l.vatRate, (byRate.get(l.vatRate) ?? 0) + l.totalCents);
+    return [...byRate.entries()].map(([rate, g]) => split(g, rate));
+  }
+  return [split(totalCents, lines[0]?.vatRate ?? 23)];
+}
 
 /** Utilizadora fictícia da demonstração. */
 export const DEMO_USER = "Ana Ribeiro";
@@ -106,6 +124,7 @@ function inv(p: {
     origin,
     bankMovements,
     history: buildHistory({ origin, readSource, reviewStatus, issueDate: p.issueDate, manualPayment, bankMovements }),
+    qrVat: readSource === "qr_at" ? qrVatFor(p.totalCents, p.lines ?? []) : null,
     id: p.id,
     documentType: p.documentType ?? "invoice",
     reviewStatus: p.reviewStatus ?? "confirmed",
@@ -136,7 +155,9 @@ export function seedInvoices(): FinanceInvoice[] {
       lines: [line("Farinha tipo 00 — 25 kg", 38_745, "cat-mercadorias", 6), line("Tomate pelado — 12 latas", 24_120, "cat-mercadorias", 6), line("Azeite virgem extra — 5 L", 21_350, "cat-mercadorias", 6)] }),
     inv({ id: "inv-r2", origin: { channel: "email", by: null, emailFrom: "faturacao@adegavaleverde.exemplo" }, supplierId: "sup-adega", number: "FT VV/0931", issueDate: "2026-11-27", dueDate: "2026-12-12", totalCents: 46_740, reviewStatus: "to_review", readSource: "layout", lowConfidenceFields: ["dueDate"] }),
     inv({ id: "inv-r3", supplierId: "sup-energia", number: "FT EE/2026/118204", issueDate: "2026-11-25", dueDate: "2026-12-10", totalCents: 61_930, reviewStatus: "to_review" }),
-    inv({ id: "inv-r4", supplierId: "sup-embala", number: "FT 2026/771", issueDate: "2026-11-24", dueDate: "2026-12-24", totalCents: 19_680, reviewStatus: "to_review", readSource: "ai", lowConfidenceFields: ["category", "vat"], categoryId: null }),
+    inv({ id: "inv-r4", supplierId: "sup-embala", number: "FT 2026/771", issueDate: "2026-11-24", dueDate: "2026-12-24", totalCents: 19_680, reviewStatus: "to_review", readSource: "ai", lowConfidenceFields: ["category", "vat"], categoryId: null,
+      // A IA leu os valores SEM IVA (100,00 + 60,00 → com 23 % dá 196,80).
+      lines: [line("Caixas de pizza 33 cm — 100 un.", 10_000, null), line("Sacos kraft — 200 un.", 6_000, null)] }),
     inv({ id: "inv-r5", supplierId: "sup-serra", number: "FT LS/55120", issueDate: "2026-11-22", dueDate: "2026-12-07", totalCents: 33_410, reviewStatus: "to_review",
       lines: [line("Mozzarella fior di latte — 10 kg", 21_900, "cat-mercadorias", 6), line("Natas — 6 L", 9_200, "cat-mercadorias", 6)] }),
     // ── Confirmadas: novembro ──

@@ -117,3 +117,22 @@ describe("Ficha da fatura", () => {
     expect(store.invoices.find((i) => i.id === "inv-c2")!.number).toBe("FT 2026A/4011");
   });
 });
+
+describe("Linhas ≠ total na revisão", () => {
+  it("diz em que taxa falta (QR da AT) e «Acrescentar linha» desbloqueia", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    renderAt(`${REVIEW_PATH}/inv-r5`, store);
+    expect(await screen.findByText(/faltam 23,10\s€ na taxa de 6%/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Confirmar/ })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: /Acrescentar linha de 23,10/ }));
+    await waitFor(() => expect(screen.getByRole("button", { name: /Confirmar/ })).toBeEnabled());
+  });
+
+  it("linhas lidas sem IVA: «Converter» atualiza os valores mostrados", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    renderAt(`${REVIEW_PATH}/inv-r4`, store);
+    await userEvent.click(await screen.findByRole("button", { name: "Converter linhas para valores com IVA" }));
+    expect(await screen.findByDisplayValue("123,00")).toBeInTheDocument();
+    expect(screen.getByDisplayValue("73,80")).toBeInTheDocument();
+  });
+});

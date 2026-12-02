@@ -74,7 +74,7 @@ export function ReviewPage() {
                 <StockToggle draft={draft} update={r.update} />
               </Section>
             )}
-            <DetailSection invoice={draft} categories={r.categories} onLines={(lines) => r.update({ lines })} />
+            <DetailSection invoice={draft} categories={r.categories} onLines={(lines) => r.update({ lines })} onFix={(fixed) => r.update({ lines: fixed.lines, totalCents: fixed.totalCents })} />
             {r.isConfirmed && <p className="text-xs text-ink-muted">Confirmada. As alterações ficam registadas no histórico da fatura.</p>}
           </div>
         </div>

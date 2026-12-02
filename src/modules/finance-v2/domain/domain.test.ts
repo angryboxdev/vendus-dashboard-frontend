@@ -82,7 +82,7 @@ const invoice = (over: Partial<FinanceInvoice> = {}): FinanceInvoice => ({
   number: "FT A/1", issueDate: "2026-11-20", dueDate: "2026-12-20", totalCents: 12_300, vatCents: 2_300,
   categoryId: "cat-1", categoryFromHistory: true, lines: [], readSource: "qr_at", lowConfidenceFields: [],
   documentName: "fatura.pdf", documentUrl: null, sendToStock: null, possibleDuplicateOf: null, bankMatchedCents: 0, manualPayment: null,
-  origin: { channel: "upload", at: "2026-11-20T10:00:00Z", by: "Utilizadora", emailFrom: null }, bankMovements: [], history: [],
+  origin: { channel: "upload", at: "2026-11-20T10:00:00Z", by: "Utilizadora", emailFrom: null }, bankMovements: [], history: [], qrVat: null,
   ...over,
 });
 const line = (totalCents: number, categoryId: string | null = "cat-1") => ({ id: `l${totalCents}${categoryId}`, description: "Artigo", quantity: 1, unitCents: totalCents, vatRate: 23, totalCents, categoryId });
@@ -214,5 +214,59 @@ describe("Ficha da fatura", () => {
     expect(neighbours(["a", "b", "c"], "b")).toEqual({ previousId: "a", nextId: "c", index: 2, total: 3 });
     expect(neighbours(["a", "b"], "a")).toEqual({ previousId: null, nextId: "b", index: 1, total: 2 });
     expect(neighbours(["a"], "x")).toEqual({ previousId: null, nextId: null, index: 0, total: 1 });
+  });
+});
+
+import { applyMismatchFix, diagnoseLinesMismatch } from "./services/lines-mismatch.ts";
+
+describe("Linhas que não batem com o total — diagnóstico e correção", () => {
+  const l = (id: string, totalCents: number, vatRate: number) => ({ id, description: id, quantity: 1, unitCents: totalCents, vatRate, totalCents, categoryId: "cat-1" });
+
+  it("bate certo → sem diagnóstico", () => {
+    expect(diagnoseLinesMismatch(invoice({ totalCents: 300, lines: [l("a", 100, 23), l("b", 200, 23)] }))).toBeNull();
+  });
+
+  it("lida por QR: diz em que taxa falta e propõe a linha; nunca propõe mudar o total", () => {
+    const inv = invoice({ readSource: "qr_at", totalCents: 33_410, qrVat: [{ rate: 6, baseCents: 31_519, vatCents: 1_891 }], lines: [l("mozz", 21_900, 6), l("natas", 9_200, 6)] });
+    const d = diagnoseLinesMismatch(inv)!;
+    expect(d.cause).toBe("missing_by_rate");
+    expect(d.message).toMatch(/faltam 23,10\s€ na taxa de 6%/);
+    expect(d.fixes).toEqual([{ kind: "add_line", amountCents: 2_310, vatRate: 6, label: expect.stringMatching(/23,10/) }]);
+    expect(d.fixes.some((f) => f.kind === "use_lines_total")).toBe(false);
+    const fixed = applyMismatchFix(inv, d.fixes[0]!, "nova");
+    expect(diagnoseLinesMismatch(fixed)).toBeNull();
+    expect(fixed.totalCents).toBe(33_410);
+  });
+
+  it("QR com duas taxas: aponta só a taxa errada", () => {
+    const inv = invoice({ readSource: "qr_at", totalCents: 1_000 + 1_230, qrVat: [{ rate: 6, baseCents: 943, vatCents: 57 }, { rate: 23, baseCents: 1_000, vatCents: 230 }], lines: [l("a", 1_000, 6), l("b", 1_000, 23)] });
+    const d = diagnoseLinesMismatch(inv)!;
+    expect(d.message).toMatch(/2,30\s€ na taxa de 23%/);
+    expect(d.message).not.toMatch(/taxa de 6%/);
+  });
+
+  it("linhas lidas sem IVA → converter para valores com IVA", () => {
+    const inv = invoice({ readSource: "ai", totalCents: 19_680, lines: [l("caixas", 10_000, 23), l("sacos", 6_000, 23)] });
+    const d = diagnoseLinesMismatch(inv)!;
+    expect(d.cause).toBe("net_lines");
+    const fixed = applyMismatchFix(inv, d.fixes[0]!, "x");
+    expect(fixed.lines.map((x) => x.totalCents)).toEqual([12_300, 7_380]);
+    expect(diagnoseLinesMismatch(fixed)).toBeNull();
+  });
+
+  it("poucos cêntimos → arredondamento na última linha", () => {
+    const inv = invoice({ totalCents: 303, lines: [l("a", 100, 23), l("b", 200, 23)] });
+    const d = diagnoseLinesMismatch(inv)!;
+    expect(d.cause).toBe("rounding");
+    expect(diagnoseLinesMismatch(applyMismatchFix(inv, d.fixes[0]!, "x"))).toBeNull();
+  });
+
+  it("sem QR: pode propor usar a soma das linhas como total; linhas a mais → desconto", () => {
+    const missing = diagnoseLinesMismatch(invoice({ readSource: "layout", totalCents: 5_000, lines: [l("a", 3_000, 23)] }))!;
+    expect(missing.cause).toBe("missing");
+    expect(missing.fixes.map((f) => f.kind)).toEqual(["add_line", "use_lines_total"]);
+    const excess = diagnoseLinesMismatch(invoice({ readSource: "layout", totalCents: 2_000, lines: [l("a", 3_000, 23)] }))!;
+    expect(excess.cause).toBe("excess");
+    expect(excess.fixes[0]).toMatchObject({ kind: "add_line", amountCents: -1_000 });
   });
 });

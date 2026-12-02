@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { AlertBanner, Button, FIELD, IconChevronDown, IconPlus, IconTrash, LABEL, SegmentedControl } from "../../../../components/ui/index.ts";
 import type { Category, FinanceInvoice, InvoiceField, InvoiceLine, Supplier } from "../../domain/entities/invoice.ts";
 import { linesTotalCents, shouldOpenDetail, supplierWithSameNif, type ReviewIssue } from "../../domain/services/review.ts";
+import { applyMismatchFix, diagnoseLinesMismatch } from "../../domain/services/lines-mismatch.ts";
 import { centsToInput, dmy, eur, parseEuro } from "./format.ts";
 
 /**
@@ -74,7 +75,7 @@ export function IssuesSummary({ issues }: { issues: ReviewIssue[] }) {
   return (
     <p className="min-w-0 flex-1 text-sm" aria-live="polite">
       {blocking.length > 0 ? (
-        <span className="text-red-700">Falta: {blocking.map((b) => b.message.replace(" em falta", "").toLowerCase()).join(", ")}</span>
+        <span className="text-red-700">Falta: {blocking.map((b) => (b.kind === "mismatch" ? "acertar as linhas (ver Detalhe)" : b.message.replace(" em falta", "").toLowerCase())).join(", ")}</span>
       ) : issues.length > 0 ? (
         <span className="text-amber-700">{issues.length} {issues.length === 1 ? "aviso" : "avisos"} — confirme se está tudo certo</span>
       ) : (
@@ -119,6 +120,12 @@ function Field({ label, issue, children }: { label: string; issue?: ReviewIssue 
 
 function MoneyInput({ cents, onChange, invalid }: { cents: number; onChange: (cents: number) => void; invalid?: boolean }) {
   const [text, setText] = useState(cents === 0 ? "" : centsToInput(cents));
+  // Valor mudado por fora (ex.: «Converter linhas para valores com IVA») → o texto acompanha.
+  const [seen, setSeen] = useState(cents);
+  if (cents !== seen) {
+    setSeen(cents);
+    if (parseEuro(text) !== cents) setText(cents === 0 ? "" : centsToInput(cents));
+  }
   return (
     <div className="relative">
       <input
@@ -199,7 +206,7 @@ function SupplierField({ invoice, suppliers, issues, onChange }: { invoice: Fina
   );
 }
 
-export function DetailSection({ invoice, categories, onLines }: { invoice: FinanceInvoice; categories: Category[]; onLines: (lines: InvoiceLine[]) => void }) {
+export function DetailSection({ invoice, categories, onLines, onFix }: { invoice: FinanceInvoice; categories: Category[]; onLines: (lines: InvoiceLine[]) => void; onFix?: (fixed: FinanceInvoice) => void }) {
   const [open, setOpen] = useState(() => shouldOpenDetail(invoice));
   const sum = linesTotalCents(invoice);
   const mismatch = invoice.lines.length > 0 && sum !== invoice.totalCents;
@@ -230,7 +237,7 @@ export function DetailSection({ invoice, categories, onLines }: { invoice: Finan
           <Button size="sm" variant="tertiary" icon={<IconPlus size={14} />} onClick={() => onLines([...invoice.lines, { id: `line-${Date.now()}`, description: "", quantity: 1, unitCents: 0, vatRate: 23, totalCents: 0, categoryId: invoice.categoryId }])}>
             Adicionar linha
           </Button>
-          {mismatch && <p className="text-xs text-red-700">As linhas somam {eur(sum)}, o total da fatura é {eur(invoice.totalCents)}.</p>}
+          {mismatch && <MismatchHelp invoice={invoice} onFix={onFix ?? ((fixed) => onLines(fixed.lines))} />}
         </div>
       )}
     </section>
@@ -283,5 +290,32 @@ function SimulatedDocument({ invoice, categories }: { invoice: FinanceInvoice; c
         <p className="text-[14px] font-bold">TOTAL {eur(invoice.totalCents)}</p>
       </div>
     </article>
+  );
+}
+
+/**
+ * «As linhas não batem com o total»: diz onde e porquê (com o QR da AT, por taxa de IVA) e propõe a
+ * correção num clique. O bloqueio mantém-se até bater certo; numa fatura lida por QR o total nunca muda.
+ */
+function MismatchHelp({ invoice, onFix }: { invoice: FinanceInvoice; onFix: (fixed: FinanceInvoice) => void }) {
+  const d = diagnoseLinesMismatch(invoice);
+  if (!d) return null;
+  return (
+    <div className="rounded-xl border border-red-200 bg-red-50/60 p-3" role="alert">
+      <p className="text-sm font-medium text-red-800">
+        As linhas somam {eur(linesTotalCents(invoice))}, o total da fatura é {eur(invoice.totalCents)}.
+      </p>
+      <p className="mt-1 text-sm text-ink">{d.message}</p>
+      {invoice.readSource === "qr_at" && (
+        <p className="mt-1 text-xs text-ink-secondary">O total e o IVA por taxa vêm do QR da AT e estão certos; são as linhas que têm de ser acertadas.</p>
+      )}
+      <div className="mt-2 flex flex-wrap gap-2">
+        {d.fixes.map((f) => (
+          <Button key={f.label} size="sm" variant="secondary" onClick={() => onFix(applyMismatchFix(invoice, f, `line-${Date.now()}`))}>
+            {f.label}
+          </Button>
+        ))}
+      </div>
+    </div>
   );
 }
