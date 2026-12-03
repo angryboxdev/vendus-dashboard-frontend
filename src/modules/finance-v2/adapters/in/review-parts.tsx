@@ -75,7 +75,7 @@ export function IssuesSummary({ issues }: { issues: ReviewIssue[] }) {
   return (
     <p className="min-w-0 flex-1 text-sm" aria-live="polite">
       {blocking.length > 0 ? (
-        <span className="text-red-700">Falta: {blocking.map((b) => (b.kind === "mismatch" ? "acertar as linhas (ver Detalhe)" : b.message.replace(" em falta", "").toLowerCase())).join(", ")}</span>
+        <span className="text-red-700">Falta: {blocking.map((b) => (b.kind === "mismatch" ? "acertar as linhas (ver Detalhe)" : b.field === "lines" ? "descrever e classificar a linha acrescentada" : b.message.replace(" em falta", "").toLowerCase())).join(", ")}</span>
       ) : issues.length > 0 ? (
         <span className="text-amber-700">{issues.length} {issues.length === 1 ? "aviso" : "avisos"} — confirme se está tudo certo</span>
       ) : (
@@ -225,12 +225,22 @@ export function DetailSection({ invoice, categories, onLines, onFix }: { invoice
       {open && (
         <div className="space-y-3 border-t border-line-subtle px-4 py-4 sm:px-5">
           {invoice.lines.map((l) => (
-            <div key={l.id} className="grid grid-cols-[1fr_auto] gap-2 rounded-xl bg-surface-soft/50 p-2 sm:grid-cols-[1fr_9rem_7rem_auto] sm:items-center">
-              <input className={`${FIELD} w-full`} aria-label="Descrição" value={l.description} onChange={(e) => setLine(l.id, { description: e.target.value })} />
+            <div key={l.id} className={`grid grid-cols-[1fr_auto] gap-2 rounded-xl p-2 sm:grid-cols-[1fr_9rem_7rem_auto] sm:items-center ${l.addedToReconcile ? "border border-dashed border-amber-300 bg-amber-50/50" : "bg-surface-soft/50"}`}>
+              {l.addedToReconcile && (
+                <p className="col-span-full text-xs text-amber-800">Acrescentada para acertar com o total · não vem do documento · fica fora do Stock</p>
+              )}
+              <input
+                className={`${FIELD} w-full`}
+                aria-label="Descrição"
+                placeholder={l.addedToReconcile ? "O que é? (ex.: portes, vasilhame)" : undefined}
+                aria-invalid={l.addedToReconcile && !l.description.trim()}
+                value={l.description}
+                onChange={(e) => setLine(l.id, { description: e.target.value })}
+              />
               <button type="button" aria-label="Remover linha" className="rounded-lg p-2 text-ink-muted hover:bg-white hover:text-red-700 sm:order-last" onClick={() => onLines(invoice.lines.filter((x) => x.id !== l.id))}>
                 <IconTrash size={16} />
               </button>
-              <CategorySelect value={l.categoryId} categories={categories} onChange={(categoryId) => setLine(l.id, { categoryId })} />
+              <CategorySelect value={l.categoryId} categories={categories} invalid={l.addedToReconcile && !l.categoryId} onChange={(categoryId) => setLine(l.id, { categoryId })} />
               <MoneyInput cents={l.totalCents} onChange={(totalCents) => setLine(l.id, { totalCents, unitCents: totalCents })} />
             </div>
           ))}
@@ -306,9 +316,11 @@ function MismatchHelp({ invoice, onFix }: { invoice: FinanceInvoice; onFix: (fix
         As linhas somam {eur(linesTotalCents(invoice))}, o total da fatura é {eur(invoice.totalCents)}.
       </p>
       <p className="mt-1 text-sm text-ink">{d.message}</p>
-      {invoice.readSource === "qr_at" && (
-        <p className="mt-1 text-xs text-ink-secondary">O total e o IVA por taxa vêm do QR da AT e estão certos; são as linhas que têm de ser acertadas.</p>
-      )}
+      <p className="mt-1 text-xs text-ink-secondary">
+        {invoice.readSource === "qr_at"
+          ? "O total e o IVA por taxa vêm do QR da AT e estão certos; são as linhas que têm de ser acertadas."
+          : "O total que conta é o do documento. Se foi mal lido, corrija-o no campo «Total» olhando para o documento — fica registado."}
+      </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {d.fixes.map((f) => (
           <Button key={f.label} size="sm" variant="secondary" onClick={() => onFix(applyMismatchFix(invoice, f, `line-${Date.now()}`))}>

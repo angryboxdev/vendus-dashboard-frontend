@@ -33,8 +33,9 @@ export function linesTotalCents(invoice: FinanceInvoice): number {
 }
 
 function categoryCovered(invoice: FinanceInvoice): boolean {
+  const readLines = invoice.lines.filter((l) => !l.addedToReconcile);
   if (invoice.categoryId) return true;
-  return invoice.lines.length > 0 && invoice.lines.every((l) => l.categoryId !== null);
+  return readLines.length > 0 && readLines.every((l) => l.categoryId !== null);
 }
 
 export function reviewIssues(invoice: FinanceInvoice): ReviewIssue[] {
@@ -56,6 +57,17 @@ export function reviewIssues(invoice: FinanceInvoice): ReviewIssue[] {
     const sum = linesTotalCents(invoice);
     if (sum !== invoice.totalCents) {
       issues.push({ field: "lines", kind: "mismatch", message: `As linhas somam ${eur(sum)}, o total é ${eur(invoice.totalCents)}`, blocking: true });
+    }
+  }
+
+  for (const l of invoice.lines.filter((x) => x.addedToReconcile)) {
+    if (!l.description.trim() || !l.categoryId) {
+      issues.push({
+        field: "lines",
+        kind: "missing",
+        message: `Diga o que é a linha acrescentada de ${eur(l.totalCents)} (descrição e categoria) — a categoria decide se o IVA é dedutível`,
+        blocking: true,
+      });
     }
   }
 

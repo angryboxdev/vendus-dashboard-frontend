@@ -80,7 +80,12 @@ menu (rota `/prototipo/*`, só Admin).
 - **Linhas ≠ total: ajudar a corrigir (2026-12-02):** o QR da AT não traz linhas, só o total e o IVA
   por taxa (`qrVat`, fidedignos); as linhas vêm do modelo do fornecedor ou da IA. `diagnoseLinesMismatch`
   diz onde e porquê — por taxa (com QR), linhas lidas sem IVA, arredondamento, linha em falta ou a mais —
-  e `applyMismatchFix` propõe a correção num clique. O bloqueio mantém-se; com QR nunca se muda o total.
+  e `applyMismatchFix` propõe a correção num clique. O bloqueio mantém-se.
+- **Revisão fiscal das correções (2026-12-03, a validar com o contabilista):** nunca se propõe mudar o
+  total (o que conta é o do documento; corrige-se à mão no campo «Total» e fica no histórico). A linha
+  acrescentada (`addedToReconcile`) não herda categoria: exige descrição e categoria antes de confirmar
+  (a subcategoria decide a dedutibilidade do IVA) e fica fora do Stock. Linhas acrescentadas e totais
+  corrigidos ficam no histórico da fatura; o documento original nunca muda.
 - **Origem fica para sempre** na fatura (`origin`: carregada / fotografia / email / à mão, quando, por
   quem, remetente) — auditoria.
 - **Vencimento como alerta (2026-12-01):** em todas as listas, relativo e com cor («venceu há 2 dias»

@@ -28,6 +28,12 @@ export interface InvoiceLine {
   vatRate: number;
   totalCents: number;
   categoryId: string | null;
+  /**
+   * Linha acrescentada pelo utilizador para acertar as linhas com o total (não veio do documento).
+   * Exige descrição e categoria antes de confirmar (a categoria decide a dedutibilidade do IVA) e
+   * fica fora do Stock. Fica registada no histórico.
+   */
+  addedToReconcile?: boolean;
 }
 
 export interface FinanceInvoice {

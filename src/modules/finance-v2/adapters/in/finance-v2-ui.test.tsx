@@ -125,6 +125,12 @@ describe("Linhas ≠ total na revisão", () => {
     expect(await screen.findByText(/faltam 23,10\s€ na taxa de 6%/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Confirmar/ })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: /Acrescentar linha de 23,10/ }));
+    // A linha nova ainda não deixa confirmar: falta dizer o que é e classificá-la.
+    expect(await screen.findByText(/Falta: descrever e classificar a linha acrescentada/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Confirmar/ })).toBeDisabled();
+    await userEvent.type(screen.getByPlaceholderText(/O que é\?/), "Iogurtes");
+    const selects = screen.getAllByRole("combobox");
+    await userEvent.selectOptions(selects[selects.length - 1]!, "cat-mercadorias");
     await waitFor(() => expect(screen.getByRole("button", { name: /Confirmar/ })).toBeEnabled());
   });
 

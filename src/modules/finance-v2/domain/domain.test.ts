@@ -232,10 +232,16 @@ describe("Linhas que não batem com o total — diagnóstico e correção", () =
     expect(d.cause).toBe("missing_by_rate");
     expect(d.message).toMatch(/faltam 23,10\s€ na taxa de 6%/);
     expect(d.fixes).toEqual([{ kind: "add_line", amountCents: 2_310, vatRate: 6, label: expect.stringMatching(/23,10/) }]);
-    expect(d.fixes.some((f) => f.kind === "use_lines_total")).toBe(false);
+    expect(d.fixes.every((f) => f.kind === "add_line")).toBe(true);
     const fixed = applyMismatchFix(inv, d.fixes[0]!, "nova");
     expect(diagnoseLinesMismatch(fixed)).toBeNull();
     expect(fixed.totalCents).toBe(33_410);
+    // A linha acrescentada não herda categoria: tem de ser descrita e classificada (IVA dedutível).
+    expect(fixed.lines.at(-1)).toMatchObject({ description: "", categoryId: null, addedToReconcile: true });
+    expect(canConfirm(fixed)).toBe(false);
+    expect(reviewIssues(fixed).find((i) => i.field === "lines")?.message).toMatch(/linha acrescentada de 23,10/);
+    const described = { ...fixed, lines: fixed.lines.map((x) => (x.id === "nova" ? { ...x, description: "Iogurtes", categoryId: "cat-1" } : x)) };
+    expect(canConfirm(described)).toBe(true);
   });
 
   it("QR com duas taxas: aponta só a taxa errada", () => {
@@ -261,10 +267,10 @@ describe("Linhas que não batem com o total — diagnóstico e correção", () =
     expect(diagnoseLinesMismatch(applyMismatchFix(inv, d.fixes[0]!, "x"))).toBeNull();
   });
 
-  it("sem QR: pode propor usar a soma das linhas como total; linhas a mais → desconto", () => {
+  it("nunca propõe mudar o total (nem sem QR); linhas a mais → desconto", () => {
     const missing = diagnoseLinesMismatch(invoice({ readSource: "layout", totalCents: 5_000, lines: [l("a", 3_000, 23)] }))!;
     expect(missing.cause).toBe("missing");
-    expect(missing.fixes.map((f) => f.kind)).toEqual(["add_line", "use_lines_total"]);
+    expect(missing.fixes.map((f) => f.kind)).toEqual(["add_line"]);
     const excess = diagnoseLinesMismatch(invoice({ readSource: "layout", totalCents: 2_000, lines: [l("a", 3_000, 23)] }))!;
     expect(excess.cause).toBe("excess");
     expect(excess.fixes[0]).toMatchObject({ kind: "add_line", amountCents: -1_000 });

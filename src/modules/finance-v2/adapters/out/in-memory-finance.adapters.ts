@@ -275,8 +275,18 @@ export class InMemoryInvoiceApiAdapter implements InvoiceApiPort {
       if (!existing) this.store.suppliers = [...this.store.suppliers, created];
       supplier = { ...created };
     }
-    const event = { at: new Date().toISOString(), label: invoice.reviewStatus === "confirmed" ? "Alterada" : "Confirmada", by: DEMO_USER };
-    const confirmed: FinanceInvoice = { ...invoice, supplier, reviewStatus: "confirmed", history: [...invoice.history, event] };
+    const now = new Date().toISOString();
+    const before = this.store.invoices.find((i) => i.id === invoice.id);
+    const eur = (c: number) => `${(c / 100).toFixed(2).replace(".", ",")} €`;
+    const events = [
+      // Rasto de auditoria das correções (o documento original nunca muda).
+      ...invoice.lines
+        .filter((l) => l.addedToReconcile && !before?.lines.some((b) => b.id === l.id))
+        .map((l) => ({ at: now, label: `Linha acrescentada para acertar com o total${invoice.readSource === "qr_at" ? " do QR da AT" : ""}: «${l.description}», ${eur(l.totalCents)} a ${l.vatRate}%`, by: DEMO_USER })),
+      ...(before && before.totalCents !== invoice.totalCents ? [{ at: now, label: `Total corrigido à mão: ${eur(before.totalCents)} → ${eur(invoice.totalCents)}`, by: DEMO_USER }] : []),
+      { at: now, label: invoice.reviewStatus === "confirmed" ? "Alterada" : "Confirmada", by: DEMO_USER },
+    ];
+    const confirmed: FinanceInvoice = { ...invoice, supplier, reviewStatus: "confirmed", history: [...invoice.history, ...events] };
     this.replace(confirmed);
     return confirmed;
   }

@@ -4,7 +4,8 @@ import type { FinanceInvoice, InvoiceLine } from "../entities/invoice.ts";
  * «As linhas não batem com o total» — diagnóstico e correções propostas (decisão de 2026-12-02:
  * ajudar a corrigir, mantendo o bloqueio). O QR da AT não traz linhas; traz o total e o valor por
  * taxa de IVA, que são fidedignos. As linhas vêm do modelo do fornecedor ou da IA e é aí que falham.
- * Por isso, numa fatura lida por QR, nunca se propõe mudar o total.
+ * Nunca se propõe mudar o total (2026-12-02, revisão fiscal): o total que conta é o do documento — se
+ * foi mal lido, o utilizador corrige-o à mão no campo «Total», a olhar para o documento.
  *
  * Valores das linhas: com IVA (`totalCents`).
  */
@@ -14,8 +15,7 @@ export type MismatchCause = "rounding" | "net_lines" | "missing_by_rate" | "miss
 export type MismatchFix =
   | { kind: "add_line"; amountCents: number; vatRate: number; label: string }
   | { kind: "gross_up_lines"; label: string }
-  | { kind: "adjust_last_line"; amountCents: number; label: string }
-  | { kind: "use_lines_total"; label: string };
+  | { kind: "adjust_last_line"; amountCents: number; label: string };
 
 export interface MismatchDiagnosis {
   differenceCents: number;
@@ -42,8 +42,6 @@ export function diagnoseLinesMismatch(invoice: FinanceInvoice): MismatchDiagnosi
   const linesTotal = sum(lines);
   const diff = invoice.totalCents - linesTotal;
   if (diff === 0) return null;
-  const fromQr = invoice.readSource === "qr_at";
-  const canChangeTotal: MismatchFix[] = fromQr ? [] : [{ kind: "use_lines_total", label: `Usar ${eur(linesTotal)} como total` }];
 
   // 1. Arredondamento: poucos cêntimos.
   if (Math.abs(diff) <= ROUNDING_TOLERANCE) {
@@ -93,14 +91,14 @@ export function diagnoseLinesMismatch(invoice: FinanceInvoice): MismatchDiagnosi
       differenceCents: diff,
       cause: "missing",
       message: `Faltam ${eur(diff)} nas linhas — pode ser uma linha não lida ou portes, taxas ou vasilhame no rodapé.`,
-      fixes: [{ kind: "add_line", amountCents: diff, vatRate: rate, label: `Acrescentar linha de ${eur(diff)} a ${rate}%` }, ...canChangeTotal],
+      fixes: [{ kind: "add_line", amountCents: diff, vatRate: rate, label: `Acrescentar linha de ${eur(diff)} a ${rate}%` }],
     };
   }
   return {
     differenceCents: diff,
     cause: "excess",
     message: `As linhas passam o total em ${eur(-diff)} — pode ser uma linha repetida ou um desconto que não foi lido.`,
-    fixes: [{ kind: "add_line", amountCents: diff, vatRate: rate, label: `Acrescentar desconto de ${eur(-diff)} a ${rate}%` }, ...canChangeTotal],
+    fixes: [{ kind: "add_line", amountCents: diff, vatRate: rate, label: `Acrescentar desconto de ${eur(-diff)} a ${rate}%` }],
   };
 }
 
@@ -108,14 +106,17 @@ export function diagnoseLinesMismatch(invoice: FinanceInvoice): MismatchDiagnosi
 export function applyMismatchFix(invoice: FinanceInvoice, fix: MismatchFix, newLineId: string): FinanceInvoice {
   switch (fix.kind) {
     case "add_line": {
+      // Sem descrição nem categoria de propósito: o utilizador tem de dizer o que é (a categoria decide
+      // a dedutibilidade do IVA); nunca vai para o Stock.
       const line: InvoiceLine = {
         id: newLineId,
-        description: fix.amountCents < 0 ? "Desconto (não lido)" : "Linha por identificar",
+        description: "",
         quantity: 1,
         unitCents: fix.amountCents,
         vatRate: fix.vatRate,
         totalCents: fix.amountCents,
-        categoryId: invoice.categoryId ?? invoice.lines[0]?.categoryId ?? null,
+        categoryId: null,
+        addedToReconcile: true,
       };
       return { ...invoice, lines: [...invoice.lines, line] };
     }
@@ -125,7 +126,5 @@ export function applyMismatchFix(invoice: FinanceInvoice, fix: MismatchFix, newL
       const last = invoice.lines.at(-1)!;
       return { ...invoice, lines: invoice.lines.map((l) => (l.id === last.id ? { ...l, totalCents: l.totalCents + fix.amountCents, unitCents: l.unitCents + fix.amountCents } : l)) };
     }
-    case "use_lines_total":
-      return invoice.readSource === "qr_at" ? invoice : { ...invoice, totalCents: sum(invoice.lines) };
   }
 }

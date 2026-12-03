@@ -135,3 +135,18 @@ describe("Registar pagamento", () => {
     await expect(uc.execute({ invoiceId: "inv-c1", method: "off_bank", date: "2026-11-30" })).rejects.toBeInstanceOf(PaymentNotAllowedError);
   });
 });
+
+describe("Rasto de auditoria das correções", () => {
+  it("ao confirmar, regista a linha acrescentada e o total corrigido à mão", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    const confirm = new ConfirmInvoiceUseCase(new InMemoryInvoiceApiAdapter(store));
+    const draft = store.invoices.find((i) => i.id === "inv-r5")!;
+    const extra = { id: "extra", description: "Iogurtes", quantity: 1, unitCents: 2_310, vatRate: 6, totalCents: 2_310, categoryId: "cat-mercadorias", addedToReconcile: true };
+    const result = await confirm.execute({ ...draft, lines: [...draft.lines, extra] });
+    expect(result.history.map((e) => e.label)).toEqual(expect.arrayContaining([expect.stringMatching(/Linha acrescentada para acertar com o total do QR da AT: «Iogurtes», 23,10 € a 6%/), "Confirmada"]));
+
+    const other = store.invoices.find((i) => i.id === "inv-r3")!;
+    const corrected = await confirm.execute({ ...other, totalCents: other.totalCents + 100, vatCents: other.vatCents });
+    expect(corrected.history.some((e) => /Total corrigido à mão/.test(e.label))).toBe(true);
+  });
+});
