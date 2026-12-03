@@ -29,14 +29,22 @@ export function applyImport(form: Record<string, string>, result: IdentityImport
 }
 
 /**
- * Ficheiros a guardar na ficha: um por (ficheiro, tipo) reconhecido, com a
- * validade lida. Documentos não reconhecidos não vão (não há categoria).
+ * Documentos a guardar na ficha: um por tipo reconhecido (a ficha tem um
+ * documento atual por categoria), com todos os ficheiros desse tipo — frente
+ * e verso em fotos separadas — e a validade lida (a mais tardia, se diferirem).
+ * Documentos não reconhecidos não vão (não há categoria).
  */
 export function attachmentsFrom(result: IdentityImportResult): IdentityAttachment[] {
   const out: IdentityAttachment[] = [];
   for (const d of result.documents) {
-    if (!d.kind || out.some((a) => a.fileIndex === d.fileIndex && a.kind === d.kind)) continue;
-    out.push({ fileIndex: d.fileIndex, kind: d.kind, expiresAt: d.fields.expiryDate, save: true });
+    if (!d.kind) continue;
+    const a = out.find((x) => x.kind === d.kind);
+    if (!a) {
+      out.push({ fileIndexes: [d.fileIndex], kind: d.kind, expiresAt: d.fields.expiryDate, save: true });
+      continue;
+    }
+    if (!a.fileIndexes.includes(d.fileIndex)) a.fileIndexes.push(d.fileIndex);
+    if (d.fields.expiryDate && (!a.expiresAt || d.fields.expiryDate > a.expiresAt)) a.expiresAt = d.fields.expiryDate;
   }
   return out;
 }

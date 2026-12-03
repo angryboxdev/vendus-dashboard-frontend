@@ -33,7 +33,7 @@ describe("importar documento — aplicar ao formulário", () => {
 });
 
 describe("importar documento — ficheiros a guardar na ficha", () => {
-  it("um por ficheiro e tipo, com a validade lida; desconhecidos ficam de fora", () => {
+  it("um por tipo, com a validade lida; desconhecidos ficam de fora", () => {
     const r = result({
       documents: [
         doc({ fileIndex: 0, kind: "passaporte", fields: { ...doc({}).fields, expiryDate: "2030-01-01" } }),
@@ -43,9 +43,19 @@ describe("importar documento — ficheiros a guardar na ficha", () => {
       ],
     });
     expect(attachmentsFrom(r)).toEqual([
-      { fileIndex: 0, kind: "passaporte", expiresAt: "2030-01-01", save: true },
-      { fileIndex: 1, kind: "titulo_residencia", expiresAt: "2027-05-01", save: true },
+      { fileIndexes: [0], kind: "passaporte", expiresAt: "2030-01-01", save: true },
+      { fileIndexes: [1], kind: "titulo_residencia", expiresAt: "2027-05-01", save: true },
     ]);
+  });
+
+  it("frente e verso em fotos separadas ficam um só documento, com a validade de qualquer dos lados", () => {
+    const r = result({
+      documents: [
+        doc({ fileIndex: 0, kind: "titulo_residencia", fields: { ...doc({}).fields, expiryDate: "2029-03-15" } }),
+        doc({ fileIndex: 1, kind: "titulo_residencia" }),
+      ],
+    });
+    expect(attachmentsFrom(r)).toEqual([{ fileIndexes: [0, 1], kind: "titulo_residencia", expiresAt: "2029-03-15", save: true }]);
   });
 
   it("formata datas para o ecrã", () => {
