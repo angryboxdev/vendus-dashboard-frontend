@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { IconChevronLeft, IconChevronRight, IconDownload, Skeleton } from "../../../../components/ui/index.ts";
+import { AppIcon, IconChevronLeft, IconChevronRight, IconDownload, Skeleton } from "../../../../components/ui/index.ts";
+import { GLASS_PILL } from "./glass.ts";
 import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import { groupRows, locateLine, type LineToLocate, type TextItem, type TextRow } from "../../domain/services/line-locator.ts";
 
@@ -242,43 +243,12 @@ export function DocumentViewer({
   };
 
   const numPages = pdf?.numPages ?? 1;
-  const tool = "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-soft hover:text-navy-900 disabled:opacity-40 aria-pressed:bg-surface-soft aria-pressed:text-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40";
-  const zoomLabel = zoom === "page" ? "Página" : zoom === "width" ? "Largura" : `${Math.round(zoom * 100)}%`;
 
   return (
     <div className={`flex min-h-0 min-w-0 flex-col overflow-hidden ${className}`}>
-      <div className="flex flex-wrap items-center gap-1 border-b border-line bg-white px-2 py-1.5" role="toolbar" aria-label="Documento">
-        {doc?.kind === "pdf" && numPages > 1 && (
-          <button type="button" className={tool} aria-pressed={thumbs} onClick={() => setThumbs((t) => !t)}>Miniaturas</button>
-        )}
-        {doc?.kind === "pdf" && (
-          <span className="flex items-center">
-            <button type="button" className={tool} aria-label="Página anterior" disabled={page <= 1} onClick={() => goTo(page - 1)}><IconChevronLeft size={14} /></button>
-            <span className="px-1 text-xs tabular-nums text-ink-secondary" aria-live="polite">Página {page} de {numPages}</span>
-            <button type="button" className={tool} aria-label="Página seguinte" disabled={page >= numPages} onClick={() => goTo(page + 1)}><IconChevronRight size={14} /></button>
-          </span>
-        )}
-        <span className="mx-1 h-5 w-px bg-line" aria-hidden />
-        <button type="button" className={tool} aria-label="Diminuir zoom" onClick={() => stepZoom(-1)}>−</button>
-        <span className="w-14 text-center text-xs tabular-nums text-ink-secondary">{zoomLabel}</span>
-        <button type="button" className={tool} aria-label="Aumentar zoom" onClick={() => stepZoom(1)}>+</button>
-        <button type="button" className={tool} aria-pressed={zoom === "page"} onClick={() => setZoom("page")}>Página inteira</button>
-        <button type="button" className={tool} aria-pressed={zoom === "width"} onClick={() => setZoom("width")}>Largura</button>
-        <button type="button" className={tool} onClick={() => setRotation((r) => (r + 90) % 360)}>Rodar</button>
-        <span className="ml-auto flex items-center gap-1">
-          {doc && (
-            <>
-              <a className={tool} href={doc.url} download={doc.fileName} aria-label="Descarregar"><IconDownload size={14} /></a>
-              <a className={tool} href={doc.url} target="_blank" rel="noreferrer" title="Abrir noutro separador">Abrir</a>
-              <button type="button" className={tool} onClick={print}>Imprimir</button>
-            </>
-          )}
-        </span>
-      </div>
-
       <div className="flex min-h-0 min-w-0 flex-1">
         {thumbs && pdf && (
-          <nav className="w-28 shrink-0 space-y-3 overflow-y-auto border-r border-line bg-white p-3" aria-label="Miniaturas">
+          <nav className="w-28 shrink-0 space-y-3 overflow-y-auto border-r border-white/60 bg-white/40 p-3 pt-16 backdrop-blur-xl" aria-label="Miniaturas">
             {Array.from({ length: numPages }, (_, i) => (
               <button key={i} type="button" onClick={() => goTo(i + 1)} className={`block w-full rounded-md p-1 ${page === i + 1 ? "ring-2 ring-brand-500" : "hover:bg-surface-soft"}`} aria-label={`Ir para a página ${i + 1}`}>
                 <PdfPage pdf={pdf} number={i + 1} scale={0.16} rotation={rotation} />
@@ -288,15 +258,49 @@ export function DocumentViewer({
           </nav>
         )}
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-3">
+          <div className={`${GLASS_PILL} pointer-events-auto flex max-w-full items-center gap-0.5 overflow-x-auto px-1.5 py-1`} role="toolbar" aria-label="Documento">
+            {doc?.kind === "pdf" && numPages > 1 && (
+              <>
+                <ToolButton label="Miniaturas" pressed={thumbs} onClick={() => setThumbs((t) => !t)}><AppIcon name="thumbnails" size={16} /></ToolButton>
+                <Divider />
+              </>
+            )}
+            {doc?.kind === "pdf" && (
+              <>
+                <ToolButton label="Página anterior (PageUp)" disabled={page <= 1} onClick={() => goTo(page - 1)}><IconChevronLeft size={16} /></ToolButton>
+                <span className="min-w-[3.25rem] text-center text-xs font-medium tabular-nums text-navy-900" aria-live="polite">{page} / {numPages}</span>
+                <ToolButton label="Página seguinte (PageDown)" disabled={page >= numPages} onClick={() => goTo(page + 1)}><IconChevronRight size={16} /></ToolButton>
+                <Divider />
+              </>
+            )}
+            <ToolButton label="Diminuir zoom (−)" onClick={() => stepZoom(-1)}><AppIcon name="zoomOut" size={16} /></ToolButton>
+            <button type="button" title="Página inteira (0)" onClick={() => setZoom("page")} className="min-w-[3.25rem] rounded-lg px-1 py-1 text-center text-xs font-semibold tabular-nums text-navy-900 hover:bg-navy-900/5">
+              {zoom === "page" ? "Página" : zoom === "width" ? "Largura" : `${Math.round(scale * 100)}%`}
+            </button>
+            <ToolButton label="Aumentar zoom (+)" onClick={() => stepZoom(1)}><AppIcon name="zoomIn" size={16} /></ToolButton>
+            <ToolButton label="Página inteira (0)" pressed={zoom === "page"} onClick={() => setZoom("page")}><AppIcon name="fitPage" size={15} /></ToolButton>
+            <ToolButton label="Ajustar à largura" pressed={zoom === "width"} onClick={() => setZoom("width")}><AppIcon name="fitWidth" size={16} /></ToolButton>
+            <ToolButton label="Rodar" onClick={() => setRotation((r) => (r + 90) % 360)}><AppIcon name="rotate" size={15} /></ToolButton>
+            {doc && (
+              <>
+                <Divider />
+                <a href={doc.url} download={doc.fileName} title="Descarregar" aria-label="Descarregar" className={TOOL}><IconDownload size={16} /></a>
+                <a href={doc.url} target="_blank" rel="noreferrer" title="Abrir noutro separador" aria-label="Abrir noutro separador" className={TOOL}><AppIcon name="external" size={15} /></a>
+                <ToolButton label="Imprimir" onClick={print}><AppIcon name="print" size={15} /></ToolButton>
+              </>
+            )}
+          </div>
+        </div>
         {notFound && (
-          <p role="status" className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-navy-900 px-3 py-1.5 text-xs text-white shadow-pop">
+          <p role="status" className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-navy-900 px-3 py-1.5 text-xs text-white shadow-pop">
             Não encontrei esta linha no texto do documento (pode ser uma digitalização).
           </p>
         )}
         {overlay && <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-3 [&>*]:pointer-events-auto">{overlay}</div>}
         <div
           ref={scroller}
-          className={`relative min-h-0 flex-1 select-none overflow-auto bg-navy-900/[0.05] p-4 ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
+          className={`relative min-h-0 flex-1 select-none overflow-auto px-4 pb-4 pt-16 ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
           tabIndex={0}
           aria-label="Páginas do documento — roda do rato para zoom, arrastar para mover"
           onPointerDown={onPointerDown}
@@ -336,7 +340,7 @@ export function DocumentViewer({
                   key={i}
                   ref={(el) => { pageRefs.current[i] = el; }}
                   data-page={i + 1}
-                  className="relative overflow-hidden rounded-sm bg-white shadow-card"
+                  className="relative overflow-hidden rounded-md bg-white shadow-pop ring-1 ring-navy-900/5"
                   // Tamanho imediato (o canvas redesenha depois): o zoom no cursor não salta.
                   style={{ width: Math.floor(base.w * scale), minHeight: Math.floor(base.h * scale) }}
                 >
@@ -389,4 +393,19 @@ function PdfPage({ pdf, number, scale, rotation }: { pdf: PDFDocumentProxy; numb
     };
   }, [pdf, number, scale, rotation]);
   return <canvas ref={canvas} className="block max-w-none" />;
+}
+
+const TOOL =
+  "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors hover:bg-navy-900/5 hover:text-navy-900 disabled:opacity-30 aria-pressed:bg-navy-900 aria-pressed:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40";
+
+function ToolButton({ label, onClick, disabled, pressed, children }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: ReactNode }) {
+  return (
+    <button type="button" title={label} aria-label={label} aria-pressed={pressed} disabled={disabled} onClick={onClick} className={TOOL}>
+      {children}
+    </button>
+  );
+}
+
+function Divider() {
+  return <span className="mx-1 h-5 w-px shrink-0 bg-navy-900/10" aria-hidden />;
 }

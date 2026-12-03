@@ -1,25 +1,35 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
-const KEY = "finance-v2.split";
+const KEY = "finance-v2.rightWidth";
+const MIN = 360;
+const MAX = 720;
 
-function readSplit(fallback: number): number {
+function readWidth(fallback: number): number {
   try {
     const v = Number(localStorage.getItem(KEY));
-    return v >= 30 && v <= 75 ? v : fallback;
+    return v >= MIN && v <= MAX ? v : fallback;
   } catch {
     return fallback;
   }
 }
 
 /**
- * Documento | formulário com um divisor arrastável (em ecrãs largos): quem confere linha a linha
- * alarga o documento e o zoom acompanha. A largura escolhida fica guardada neste browser.
+ * Documento | painel com um divisor arrastável (em ecrãs largos). O painel direito tem largura fixa
+ * (compacto por omissão) e o documento fica com o resto; quem confere linha a linha estreita o painel
+ * e o zoom do documento acompanha. A largura escolhida fica guardada neste browser.
  */
-export function SplitPane({ left, right, initial = 55 }: { left: ReactNode; right: ReactNode; initial?: number }) {
-  const [pct, setPct] = useState(() => readSplit(initial));
+export function SplitPane({ left, right, initialRight = 440 }: { left: ReactNode; right: ReactNode; initialRight?: number }) {
+  const [width, setWidth] = useState(() => readWidth(initialRight));
   const box = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
 
+  const save = (w: number) => {
+    try {
+      localStorage.setItem(KEY, String(Math.round(w)));
+    } catch {
+      /* sem armazenamento */
+    }
+  };
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     dragging.current = true;
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -27,40 +37,41 @@ export function SplitPane({ left, right, initial = 55 }: { left: ReactNode; righ
   const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!dragging.current || !box.current) return;
     const r = box.current.getBoundingClientRect();
-    setPct(Math.min(75, Math.max(30, ((e.clientX - r.left) / r.width) * 100)));
+    setWidth(Math.min(MAX, Math.max(MIN, r.right - e.clientX)));
   };
   const onUp = () => {
     dragging.current = false;
-    try {
-      localStorage.setItem(KEY, String(Math.round(pct)));
-    } catch {
-      /* sem armazenamento */
-    }
+    save(width);
   };
 
   return (
     <div ref={box} className="flex min-h-0 flex-1">
-      <div className="hidden min-h-0 min-w-0 lg:flex" style={{ width: `${pct}%` }}>
-        {left}
-      </div>
+      <div className="hidden min-h-0 min-w-0 flex-1 lg:flex">{left}</div>
       <div
         role="separator"
         aria-orientation="vertical"
-        aria-label="Arraste para mudar a largura do documento"
-        aria-valuenow={Math.round(pct)}
+        aria-label="Arraste para mudar a largura do painel"
+        aria-valuenow={Math.round(width)}
         tabIndex={0}
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowLeft") setPct((p) => Math.max(30, p - 5));
-          if (e.key === "ArrowRight") setPct((p) => Math.min(75, p + 5));
+        onDoubleClick={() => {
+          setWidth(initialRight);
+          save(initialRight);
         }}
-        className="group hidden w-2 shrink-0 cursor-col-resize items-center justify-center bg-line/60 hover:bg-brand-100 focus-visible:bg-brand-100 focus-visible:outline-none lg:flex"
+        onKeyDown={(e) => {
+          if (e.key === "ArrowLeft") setWidth((w) => Math.min(MAX, w + 40));
+          if (e.key === "ArrowRight") setWidth((w) => Math.max(MIN, w - 40));
+        }}
+        title="Arraste para ajustar · duplo clique para repor"
+        className="group relative z-10 -mx-1 hidden w-2 shrink-0 cursor-col-resize items-center justify-center focus-visible:outline-none lg:flex"
       >
-        <span className="h-10 w-0.5 rounded-full bg-ink-muted/50 group-hover:bg-brand-500" aria-hidden />
+        <span className="h-12 w-1 rounded-full bg-navy-900/15 transition-colors group-hover:bg-brand-500 group-focus-visible:bg-brand-500" aria-hidden />
       </div>
-      <div className="min-h-0 min-w-0 flex-1">{right}</div>
+      <div className="min-h-0 min-w-0 flex-1 lg:flex-none lg:basis-[var(--rw)]" style={{ ["--rw" as string]: `${width}px` }}>
+        {right}
+      </div>
     </div>
   );
 }

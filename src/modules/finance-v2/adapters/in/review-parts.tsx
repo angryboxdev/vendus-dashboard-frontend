@@ -4,6 +4,7 @@ import type { Category, FinanceInvoice, InvoiceField, InvoiceLine, Supplier } fr
 import { linesTotalCents, shouldOpenDetail, supplierWithSameNif, type ReviewIssue } from "../../domain/services/review.ts";
 import { applyMismatchFix, diagnoseLinesMismatch } from "../../domain/services/lines-mismatch.ts";
 import { centsToInput, eur, parseEuro } from "./format.ts";
+import { GLASS_CARD } from "./glass.ts";
 
 /**
  * Peças da revisão partilhadas pelas três opções do protótipo (A ecrã inteiro, B caixa de
@@ -96,7 +97,7 @@ export function DuplicateWarning({ draft }: { draft: FinanceInvoice }) {
 
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-4 rounded-2xl border border-line bg-surface-card p-4 shadow-card sm:p-5">
+    <section className={`space-y-4 p-4 sm:p-5 ${GLASS_CARD}`}>
       <h2 className="text-sm font-semibold text-navy-900">{title}</h2>
       {children}
     </section>
@@ -221,7 +222,7 @@ export function DetailSection({ invoice, categories, onLines, onFix, onLocate, a
   const mismatch = invoice.lines.length > 0 && sum !== invoice.totalCents;
   const setLine = (id: string, patch: Partial<InvoiceLine>) => onLines(invoice.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   return (
-    <section className="rounded-2xl border border-line bg-surface-card shadow-card">
+    <section className={GLASS_CARD}>
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center justify-between gap-3 px-4 py-4 text-left sm:px-5">
         <span>
           <span className="block text-sm font-semibold text-navy-900">Detalhe</span>
@@ -239,7 +240,7 @@ export function DetailSection({ invoice, categories, onLines, onFix, onLocate, a
               onClick={() => onLocate?.(l.id)}
               onFocusCapture={() => activeLineId !== l.id && onLocate?.(l.id)}
               title={onLocate ? "Clique para ver esta linha no documento" : undefined}
-              className={`grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-2 rounded-xl p-2 transition-shadow ${onLocate ? "cursor-pointer" : ""} ${activeLineId === l.id ? "ring-2 ring-yellow-400" : ""} ${l.addedToReconcile ? "border border-dashed border-amber-300 bg-amber-50/50" : checkedIds?.has(l.id) ? "bg-emerald-50/70" : "bg-surface-soft/50"}`}
+              className={`grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-2 rounded-2xl p-2 transition-shadow ${onLocate ? "cursor-pointer" : ""} ${activeLineId === l.id ? "ring-2 ring-yellow-400" : ""} ${l.addedToReconcile ? "border border-dashed border-amber-300 bg-amber-50/60" : checkedIds?.has(l.id) ? "bg-emerald-50/80" : "bg-white/55"}`}
             >
               {l.addedToReconcile && (
                 <p className="col-span-full text-xs text-amber-800">Acrescentada para acertar com o total · não vem do documento · fica fora do Stock</p>

@@ -53,7 +53,12 @@ menu (rota `/prototipo/*`, só Admin).
   da descrição + valor), faz zoom até a linha inteira caber e realça-a a amarelo. `LineCheckBar`:
   conferir linha a linha («Linha 3 de 40», ‹ ›, ↑/↓, «Conferir» marca e passa à seguinte, contador,
   Esc) — ajuda de verificação, não gravada. Digitalizações sem texto: aviso «não encontrei».
-- `SplitPane` — divisor arrastável documento | formulário (30–75 %, guardado no browser).
+- `SplitPane` — divisor arrastável: painel direito com largura fixa (440 px na ficha, 500 px na revisão;
+  360–720, duplo clique repõe, guardado no browser); o documento fica com o resto.
+- **Aparência premium (2026-12-03, pedido do utilizador):** estilo vidro tipo iOS (`glass.ts`: fundo
+  suave, painéis/cartões translúcidos com desfoque) — exceção às regras do Design System Mezza, só neste
+  módulo. Barra do PDF em pílula de vidro flutuante com ícones agrupados. Linhas da ficha em colunas
+  alinhadas (descrição | IVA | valor) com lápis para editar a linha ali mesmo.
 - Peças comuns: `review-parts.tsx` e `useReviewDraft` (rascunho local, `reset`, problemas, fila).
 - `FinanceV2Layout` — moldura do protótipo: provider, período comum, `ReadingBar`, seletor de opção.
 - `InvoicesPage` — «Por rever» (caixa de entrada + «Precisam de atenção») e «Todas» (período,

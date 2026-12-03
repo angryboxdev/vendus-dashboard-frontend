@@ -11,6 +11,7 @@ import { useReviewDraft } from "./use-review-draft.ts";
 import { useLineCheck } from "./use-line-check.ts";
 import { LineCheckBar } from "./LineCheckBar.tsx";
 import { SplitPane } from "./SplitPane.tsx";
+import { GLASS_BACKDROP, GLASS_BAR, GLASS_PANEL } from "./glass.ts";
 
 const PATHS = { invoices: INVOICES_PATH, review: reviewPath };
 
@@ -61,7 +62,7 @@ export function ReviewPage() {
 
   return (
     <FullScreen>
-      <header className="flex flex-wrap items-center gap-3 border-b border-line bg-white px-4 py-3 sm:px-6">
+      <header className={`flex flex-wrap items-center gap-3 border-b px-4 py-3 sm:px-6 ${GLASS_BAR}`}>
         <Link to={PATHS.invoices} className="inline-flex items-center gap-1 text-sm font-medium text-ink-secondary hover:text-navy-900">
           <IconChevronLeft size={16} /> Faturas
         </Link>
@@ -75,6 +76,7 @@ export function ReviewPage() {
       </header>
 
       <SplitPane
+        initialRight={500}
         left={
         <DocumentViewer
           key={`doc-${id}`}
@@ -86,7 +88,7 @@ export function ReviewPage() {
         }
         right={
         // key: os campos com texto local (valores) recomeçam ao passar à fatura seguinte.
-        <div key={draft.id} className="h-full min-h-0 overflow-y-auto bg-surface-app">
+        <div key={draft.id} className={`h-full min-h-0 overflow-y-auto border-l border-white/60 ${GLASS_PANEL}`}>
           <div className="mx-auto max-w-xl space-y-5 p-4 sm:p-6">
             <DuplicateWarning draft={draft} />
             {r.error && <AlertBanner tone="danger" title="Ainda não dá para confirmar">{r.error}</AlertBanner>}
@@ -113,7 +115,7 @@ export function ReviewPage() {
         }
       />
 
-      <footer className="flex flex-wrap items-center gap-3 border-t border-line bg-white px-4 py-3 sm:px-6">
+      <footer className={`flex flex-wrap items-center gap-3 border-t px-4 py-3 sm:px-6 ${GLASS_BAR}`}>
         <IssuesSummary issues={r.issues} />
         {!r.isConfirmed && <Button variant="secondary" onClick={() => void saveAndExit()} disabled={r.busy}>Guardar e sair</Button>}
         <Button variant="primary" onClick={() => void confirm()} disabled={r.blocking.length > 0} loading={r.busy}>
@@ -125,5 +127,5 @@ export function ReviewPage() {
 }
 
 function FullScreen({ children }: { children: ReactNode }) {
-  return <div className="fixed inset-0 z-30 flex flex-col bg-surface-app">{children}</div>;
+  return <div className={`fixed inset-0 z-30 flex flex-col ${GLASS_BACKDROP}`}>{children}</div>;
 }
