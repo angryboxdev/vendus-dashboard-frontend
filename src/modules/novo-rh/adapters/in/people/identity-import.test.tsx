@@ -103,7 +103,39 @@ describe("Novo colaborador → Importar documento", () => {
     expect(m.people.create).toHaveBeenCalledWith(
       expect.objectContaining({ firstName: "Ram", lastName: "Gurung", nif: "123456789", birthDate: "1995-02-03", gender: "Masculino", nationality: countryName("NP"), idCardNumber: "Z1234567" }),
     );
-    expect(m.people.attachIdentityDocument).toHaveBeenCalledWith("new1", { file: passport, kind: "passaporte", expiresAt: "2030-01-01" });
+    expect(m.people.attachIdentityDocument).toHaveBeenCalledWith("new1", { files: [passport], kind: "passaporte", expiresAt: "2030-01-01" });
+  });
+
+  it("Título de Residência em duas fotos (frente e verso): um só documento guardado com as duas", async () => {
+    const m = setup();
+    m.people.readIdentityDocuments = vi.fn(async () => ({
+      documents: [
+        doc({ fileIndex: 0, fileName: "frente.jpeg", kind: "titulo_residencia", fields: { ...EMPTY, firstName: "André", lastName: "do Carmo", birthDate: "1994-06-08", sex: "M", nationality: "BR", documentNumber: "9X1234A56", expiryDate: "2029-03-15" } }),
+        doc({ fileIndex: 1, fileName: "verso.jpeg", kind: "titulo_residencia", mrzVerified: true, fields: { ...EMPTY, nif: "123456789", niss: "12345678901", expiryDate: "2029-03-15" } }),
+      ],
+      suggested: { firstName: "André", lastName: "do Carmo", birthDate: "1994-06-08", gender: "M", nationality: "BR", idCardNumber: "9X1234A56", nif: "123456789", niss: "12345678901" },
+      sources: {},
+      conflicts: [],
+    }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Novo colaborador" }));
+    const dialog = screen.getByRole("dialog");
+    const front = new File(["f"], "frente.jpeg", { type: "image/jpeg" });
+    const back = new File(["v"], "verso.jpeg", { type: "image/jpeg" });
+    await user.upload(within(dialog).getByLabelText("Escolher ficheiros"), [front, back]);
+    expect(await within(dialog).findByText("verso.jpeg")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/^NIF/)).toHaveValue("123456789");
+    expect(within(dialog).getByLabelText(/^NISS/)).toHaveValue("12345678901");
+    await user.click(within(dialog).getByRole("button", { name: "Seguinte" }));
+    await user.type(within(dialog).getByLabelText(/^Data de admissão/), "2026-12-07");
+    await user.selectOptions(within(dialog).getByLabelText(/^Centro/), "loc-1");
+    await user.click(within(dialog).getByRole("button", { name: "Seguinte" }));
+    await user.click(within(dialog).getByRole("button", { name: "Seguinte" }));
+    const save = within(dialog).getByRole("group", { name: "Guardar na ficha (Documentos)" });
+    expect(within(save).getAllByRole("checkbox")).toHaveLength(1);
+    expect(within(save).getByText(/frente\.jpeg \+ verso\.jpeg/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Criar colaborador" }));
+    await vi.waitFor(() => expect(m.people.attachIdentityDocument).toHaveBeenCalledWith("new1", { files: [front, back], kind: "titulo_residencia", expiresAt: "2029-03-15" }));
   });
 
   it("mais de 5 ficheiros: avisa e não envia", async () => {

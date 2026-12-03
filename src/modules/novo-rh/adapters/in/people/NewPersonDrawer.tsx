@@ -94,10 +94,10 @@ export function NewPersonDrawer({
         }
       }
       for (const a of attachments.filter((x) => x.save)) {
-        const file = imported?.files[a.fileIndex];
-        if (!file) continue;
+        const files = a.fileIndexes.map((i) => imported?.files[i]).filter((f): f is File => !!f);
+        if (files.length === 0) continue;
         try {
-          await people.attachIdentityDocument(p.id, { file, kind: a.kind, expiresAt: a.expiresAt });
+          await people.attachIdentityDocument(p.id, { files, kind: a.kind, expiresAt: a.expiresAt });
         } catch (e) {
           issues.push(`${t(`people.idImport.kind.${a.kind}` as MessageKey)}: ${e instanceof Error ? e.message : String(e)}`);
         }
@@ -324,13 +324,13 @@ export function NewPersonDrawer({
           <fieldset className="space-y-1.5">
             <legend className="mb-1 text-sm font-medium text-stone-900">{t("people.idImport.saveTitle")}</legend>
             {attachments.map((a, i) => (
-              <label key={`${a.fileIndex}-${a.kind}`} className="flex items-center gap-2 text-sm text-stone-800">
+              <label key={a.kind} className="flex items-center gap-2 text-sm text-stone-800">
                 <input type="checkbox" checked={a.save} onChange={(e) => setAttachments(attachments.map((x, j) => (j === i ? { ...x, save: e.target.checked } : x)))} />
                 <span>
                   {t(`people.idImport.kind.${a.kind}` as MessageKey)}
                   <span className="text-stone-500">
                     {" "}
-                    · {imported?.files[a.fileIndex]?.name}
+                    · {a.fileIndexes.map((i) => imported?.files[i]?.name).join(" + ")}
                     {a.expiresAt && ` · ${t("people.idImport.validUntil", { date: ddmmyyyy(a.expiresAt) })}`}
                   </span>
                 </span>

@@ -15,6 +15,7 @@ import type {
   PositionDetail,
 } from "../../domain/entities/people.ts";
 import type { PeopleApiPort } from "../../domain/ports/out/people-api.port.ts";
+import { combineIdentityFiles } from "./identity-files.combiner.ts";
 
 const P = "/api/novo-rh/people";
 const C = "/api/novo-rh/catalog";
@@ -25,10 +26,10 @@ export class HttpPeopleApiAdapter implements PeopleApiPort {
     for (const f of files) form.append("files", f);
     return apiPostFormData<IdentityImportResult>("/api/novo-rh/identity-documents/read", form);
   }
-  async attachIdentityDocument(id: string, input: { file: File; kind: IdentityDocumentKind; expiresAt: string | null }) {
+  async attachIdentityDocument(id: string, input: { files: File[]; kind: IdentityDocumentKind; expiresAt: string | null }) {
     // Mesmo endpoint do separador Documentos da ficha; a identificação conta para o requisito obrigatório.
     const form = new FormData();
-    form.append("file", input.file);
+    form.append("file", await combineIdentityFiles(input.files, input.kind));
     form.append("category", input.kind);
     form.append("mandatory", "true");
     form.append("origin", "rh");

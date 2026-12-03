@@ -25,6 +25,8 @@ export interface ReadIdentityDocument {
   kind: IdentityDocumentKind | null;
   fields: IdentityFields;
   mrzVerified: boolean;
+  /** O nome veio da zona impressa (não só da MRZ). */
+  namesFromPrint?: boolean;
   warnings: string[];
 }
 
@@ -50,9 +52,13 @@ export interface IdentityImportResult {
   conflicts: FieldConflict[];
 }
 
-/** Um ficheiro importado a guardar na ficha depois de a criar. */
+/**
+ * Um documento a guardar na ficha depois de a criar. Frente e verso em
+ * ficheiros separados são o mesmo documento: vários `fileIndexes`, juntos
+ * num só PDF ao enviar.
+ */
 export interface IdentityAttachment {
-  fileIndex: number;
+  fileIndexes: number[];
   kind: IdentityDocumentKind;
   expiresAt: string | null;
   save: boolean;

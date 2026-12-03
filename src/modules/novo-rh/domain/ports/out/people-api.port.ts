@@ -21,8 +21,8 @@ export interface PeopleApiPort {
   create(input: Partial<Person>): Promise<Person>;
   /** «Importar documento»: lê CC/TR/Passaporte (até 5 ficheiros) e devolve os campos sugeridos. Não grava nada. */
   readIdentityDocuments(files: File[]): Promise<IdentityImportResult>;
-  /** Guarda um documento de identificação importado na ficha (motor de documentos), com a validade lida. */
-  attachIdentityDocument(id: string, input: { file: File; kind: IdentityDocumentKind; expiresAt: string | null }): Promise<void>;
+  /** Guarda um documento de identificação importado na ficha (motor de documentos), com a validade lida. Várias fotos (frente e verso) vão juntas num só PDF. */
+  attachIdentityDocument(id: string, input: { files: File[]; kind: IdentityDocumentKind; expiresAt: string | null }): Promise<void>;
   update(id: string, etag: string | null, input: Partial<Person> & { reason?: string }): Promise<VersionedPerson>;
   deactivate(id: string, etag: string | null, reason: string): Promise<VersionedPerson>;
   reactivate(id: string, etag: string | null, reason: string): Promise<VersionedPerson>;
