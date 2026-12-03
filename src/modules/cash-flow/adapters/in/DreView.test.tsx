@@ -148,10 +148,11 @@ describe("DreView", () => {
     renderView(mod);
 
     expect(await screen.findByText("Ads e mercadoria oferecida do delivery por lançar")).toBeInTheDocument();
-    expect(screen.getByText(/30 de 31 dias guardados/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "buscar os 1 em falta" })).toHaveAttribute("href", "/analise-vendas");
+    expect(screen.getByText(/Análise de Vendas: 30 de 31 dias/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "buscar 1 em falta" })).toHaveAttribute("href", "/analise-vendas");
+    expect(screen.getByText("· por lançar")).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Lançar ads e oferecidas (por lançar)" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lançar ads e oferecidas" }));
     const ads = await screen.findAllByLabelText("Ads (marketing)");
     const offered = screen.getAllByLabelText("Mercadoria oferecida");
     await userEvent.clear(ads[0]!);

@@ -111,24 +111,29 @@ function StatementRow({ line, onPayments, showRunning, footer }: { line: Stateme
 function DeliverySalesFooter({ status, onExtras }: { status: DeliveryExtrasStatus; onExtras: () => void }) {
   const c = status.coverage;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pb-2.5 pl-6 text-xs">
+    <p className="-mt-1.5 px-3 pb-2.5 text-xs text-ink-secondary">
       {c && c.closedDays > 0 && (
-        <span className={c.missingDays > 0 ? "text-amber-700" : "text-ink-secondary"}>
-          Análise de Vendas: {c.storedDays} de {c.closedDays} dias guardados
+        <>
+          <span className={c.missingDays > 0 ? "text-amber-700" : undefined}>
+            Análise de Vendas: {c.storedDays} de {c.closedDays} dias
+          </span>
           {c.missingDays > 0 && (
             <>
-              {" · "}
-              <Link to="/analise-vendas" className="font-medium text-brand-600 underline">
-                buscar os {c.missingDays} em falta
+              {" ("}
+              <Link to="/analise-vendas" className="text-brand-600 hover:underline">
+                buscar {c.missingDays} em falta
               </Link>
+              {")"}
             </>
           )}
-        </span>
+          {" · "}
+        </>
       )}
-      <Button size="sm" variant={status.pending ? "secondary" : "tertiary"} onClick={onExtras}>
-        {status.pending ? "Lançar ads e oferecidas (por lançar)" : status.confirmed ? "Ads e oferecidas ✓" : "Lançar ads e oferecidas"}
-      </Button>
-    </div>
+      <button type="button" onClick={onExtras} className="text-brand-600 hover:underline">
+        {status.confirmed ? "Editar ads e oferecidas" : "Lançar ads e oferecidas"}
+      </button>
+      {status.pending && <span className="text-amber-700"> · por lançar</span>}
+    </p>
   );
 }
 
