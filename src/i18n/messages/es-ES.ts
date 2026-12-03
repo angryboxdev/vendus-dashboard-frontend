@@ -5,6 +5,23 @@ import type { MessageKey } from "./pt-PT.ts";
  * usam o texto pt-PT; `missingKeys("es-ES")` lista-as para o relatório de fase.
  */
 export const esES: Partial<Record<MessageKey, string>> = {
+  "people.idImport.title": "Importar documento",
+  "people.idImport.hint": "Tarjeta de Ciudadano, Título de Residencia o Pasaporte, en PDF (o foto JPG/PNG). Puede elegir varios a la vez (hasta {max}) — por ejemplo, pasaporte y título.",
+  "people.idImport.choose": "Elegir archivos",
+  "people.idImport.reading": "Leyendo…",
+  "people.idImport.tooMany": "Como máximo {max} documentos a la vez.",
+  "people.idImport.failed": "No se pudieron leer los documentos",
+  "people.idImport.readList": "Documentos leídos",
+  "people.idImport.validUntil": "válido hasta {date}",
+  "people.idImport.mrzOk": "Verificado",
+  "people.idImport.conflict": "{field}: los documentos no coinciden — elija el correcto",
+  "people.idImport.confirm": "Los campos se han rellenado con lo leído. Confírmelos antes de continuar.",
+  "people.idImport.fromDocument": "del documento",
+  "people.idImport.saveTitle": "Guardar en la ficha (Documentos)",
+  "people.idImport.kind.cartao_cidadao": "Tarjeta de Ciudadano",
+  "people.idImport.kind.titulo_residencia": "Título de Residencia",
+  "people.idImport.kind.passaporte": "Pasaporte",
+  "people.idImport.kind.unknown": "Documento no reconocido",
   "ros.assign.collapse": "Contraer «Asignar turnos»",
   "ros.assign.expand": "Expandir «Asignar turnos»",
   "ros.assign.rail": "Modelos de turno (panel contraído)",

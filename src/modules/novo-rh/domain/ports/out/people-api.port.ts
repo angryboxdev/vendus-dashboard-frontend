@@ -12,12 +12,17 @@ import type {
   VersionedPerson,
   PositionDetail,
 } from "../../entities/people.ts";
+import type { IdentityDocumentKind, IdentityImportResult } from "../../entities/identity-import.ts";
 
 /** Novo RH → Pessoas e catálogos. */
 export interface PeopleApiPort {
   list(filter: { status?: "active" | "inactive" | "all"; q?: string }): Promise<Person[]>;
   get(id: string): Promise<VersionedPerson>;
   create(input: Partial<Person>): Promise<Person>;
+  /** «Importar documento»: lê CC/TR/Passaporte (até 5 ficheiros) e devolve os campos sugeridos. Não grava nada. */
+  readIdentityDocuments(files: File[]): Promise<IdentityImportResult>;
+  /** Guarda um documento de identificação importado na ficha (motor de documentos), com a validade lida. */
+  attachIdentityDocument(id: string, input: { file: File; kind: IdentityDocumentKind; expiresAt: string | null }): Promise<void>;
   update(id: string, etag: string | null, input: Partial<Person> & { reason?: string }): Promise<VersionedPerson>;
   deactivate(id: string, etag: string | null, reason: string): Promise<VersionedPerson>;
   reactivate(id: string, etag: string | null, reason: string): Promise<VersionedPerson>;
