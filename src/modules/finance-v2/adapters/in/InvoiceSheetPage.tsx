@@ -122,12 +122,13 @@ function InvoiceSheet({ id }: { id: string }) {
       </header>
 
       <SplitPane
-        initialRight={440}
+        initialRight={660}
         left={
         <DocumentViewer
           document={doc}
           className="flex-1"
           focusLine={check.focused ? { key: check.requestKey, line: { description: check.focused.description, totalCents: check.focused.totalCents, unitCents: check.focused.unitCents } } : null}
+          hoverLine={check.hovered ? { id: check.hovered.id, line: { description: check.hovered.description, totalCents: check.hovered.totalCents, unitCents: check.hovered.unitCents } } : null}
           overlay={<LineCheckBar check={check} />}
         />
         }
@@ -140,7 +141,8 @@ function InvoiceSheet({ id }: { id: string }) {
                 <EssentialFields draft={r.draft} issues={r.issues} categories={r.categories} suppliers={r.suppliers} update={r.update} />
               </Card>
               {r.showStock && <Card title="Stock"><StockToggle draft={r.draft} update={r.update} /></Card>}
-              <DetailSection invoice={r.draft} categories={r.categories} onLines={(lines) => r.update({ lines })} onFix={(fixed) => r.update({ lines: fixed.lines, totalCents: fixed.totalCents })} onLocate={check.focus} activeLineId={check.focused?.id ?? null} checkedIds={check.checked} />
+              <DetailSection invoice={r.draft} categories={r.categories} onLines={(lines) => r.update({ lines })} onFix={(fixed) => r.update({ lines: fixed.lines, totalCents: fixed.totalCents })} onLocate={check.focus}
+              onHover={check.hover} activeLineId={check.focused?.id ?? null} checkedIds={check.checked} />
               <div className={`sticky bottom-0 flex flex-wrap items-center gap-2 p-3 ${GLASS_PILL}`}>
                 <IssuesSummary issues={r.issues} />
                 <Button size="sm" variant="secondary" onClick={() => { r.reset(); setEditing(false); }}>Cancelar</Button>
@@ -148,7 +150,8 @@ function InvoiceSheet({ id }: { id: string }) {
               </div>
             </div>
           ) : (
-            <Summary invoice={invoice} categoryName={r.categories.find((c) => c.id === invoice.categoryId)?.name ?? null} state={state} today={today} onPay={payable ? () => setPaying(true) : null} onLocate={check.focus} activeLineId={check.focused?.id ?? null} checkedIds={check.checked}
+            <Summary invoice={invoice} categoryName={r.categories.find((c) => c.id === invoice.categoryId)?.name ?? null} state={state} today={today} onPay={payable ? () => setPaying(true) : null} onLocate={check.focus}
+              onHover={check.hover} activeLineId={check.focused?.id ?? null} checkedIds={check.checked}
               categories={r.categories}
               onSaveLine={async (line) => {
                 await mod.confirmInvoice.execute({ ...invoice, lines: invoice.lines.map((l) => (l.id === line.id ? line : l)) });
@@ -197,13 +200,14 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Summary({ invoice: i, categoryName, state, today, onPay, onLocate, activeLineId, checkedIds, categories, onSaveLine }: {
+function Summary({ invoice: i, categoryName, state, today, onPay, onLocate, onHover, activeLineId, checkedIds, categories, onSaveLine }: {
   invoice: FinanceInvoice;
   categoryName: string | null;
   state: ReturnType<typeof paymentStateOf>;
   today: string;
   onPay: (() => void) | null;
   onLocate: (lineId: string) => void;
+  onHover: (lineId: string | null) => void;
   activeLineId: string | null;
   checkedIds: ReadonlySet<string>;
   categories: Category[];
@@ -229,7 +233,13 @@ function Summary({ invoice: i, categoryName, state, today, onPay, onLocate, acti
         <p className="mt-1 text-xs text-ink-secondary">dos quais IVA {eur(i.vatCents)}</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <PaymentStateBadge state={state} />
-          <span className="text-xs"><DueLabel dueDate={i.dueDate} today={today} stillOpen={state.kind === "to_pay" || state.kind === "overdue" || state.kind === "partially_paid"} withDate /></span>
+          <span className="text-xs">
+            {state.kind === "overdue" ? (
+              <span className="text-ink-muted">vencimento {dmy(i.dueDate)}</span>
+            ) : (
+              <DueLabel dueDate={i.dueDate} today={today} stillOpen={state.kind === "to_pay" || state.kind === "partially_paid"} withDate />
+            )}
+          </span>
         </div>
       </section>
 
@@ -290,7 +300,7 @@ function Summary({ invoice: i, categoryName, state, today, onPay, onLocate, acti
 
       {i.lines.length > 0 && (
         <Card title={`Linhas (${i.lines.length})`} aside={<span className="text-xs text-ink-muted">clique para ver no documento</span>}>
-          <LinesTable invoice={i} categories={categories} onLocate={onLocate} activeLineId={activeLineId} checkedIds={checkedIds} onSaveLine={onSaveLine} />
+          <LinesTable invoice={i} categories={categories} onLocate={onLocate} onHover={onHover} activeLineId={activeLineId} checkedIds={checkedIds} onSaveLine={onSaveLine} />
         </Card>
       )}
 
@@ -377,10 +387,11 @@ function RegisterPaymentDialog({ open, invoice, onClose, onSubmit }: { open: boo
  * Linhas da ficha em colunas alinhadas (descrição | IVA | valor | lápis). Clicar mostra a linha no
  * documento; o lápis edita só essa linha ali mesmo (descrição, categoria, valor).
  */
-function LinesTable({ invoice: i, categories, onLocate, activeLineId, checkedIds, onSaveLine }: {
+function LinesTable({ invoice: i, categories, onLocate, onHover, activeLineId, checkedIds, onSaveLine }: {
   invoice: FinanceInvoice;
   categories: Category[];
   onLocate: (lineId: string) => void;
+  onHover: (lineId: string | null) => void;
   activeLineId: string | null;
   checkedIds: ReadonlySet<string>;
   onSaveLine: (line: InvoiceLine) => Promise<void>;
@@ -449,7 +460,9 @@ function LinesTable({ invoice: i, categories, onLocate, activeLineId, checkedIds
             key={l.id}
             role="row"
             onClick={() => onLocate(l.id)}
-            className={`group grid cursor-pointer grid-cols-[minmax(0,1fr)_3.5rem_5.5rem_1.75rem] items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-white/70 ${activeLineId === l.id ? "bg-yellow-100/90 ring-1 ring-yellow-400" : checkedIds.has(l.id) ? "bg-emerald-50/80" : ""}`}
+            onMouseEnter={() => onHover(l.id)}
+            onMouseLeave={() => onHover(null)}
+            className={`group grid cursor-pointer grid-cols-[minmax(0,1fr)_3.5rem_5.5rem_1.75rem] items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-yellow-50 ${activeLineId === l.id ? "bg-yellow-100/90 ring-1 ring-yellow-400" : checkedIds.has(l.id) ? "bg-emerald-50/80" : ""}`}
           >
             <span role="cell" className="min-w-0 truncate text-ink" title={l.description}>
               {checkedIds.has(l.id) && <span className="mr-1 text-emerald-700">✓</span>}

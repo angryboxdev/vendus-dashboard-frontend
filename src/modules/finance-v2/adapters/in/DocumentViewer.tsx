@@ -31,12 +31,15 @@ export function DocumentViewer({
   document: doc,
   className = "",
   focusLine = null,
+  hoverLine = null,
   overlay,
 }: {
   document: InvoiceDocument | null;
   className?: string;
   /** Linha a procurar; `key` muda a cada pedido (o mesmo clique volta a fazer zoom). */
   focusLine?: { key: number; line: LineToLocate } | null;
+  /** Linha sob o rato: só realce a amarelo, sem zoom nem scroll (o zoom é no clique). */
+  hoverLine?: { id: string; line: LineToLocate } | null;
   /** Barra flutuante por cima do documento (ex.: «conferir linha a linha»). */
   overlay?: ReactNode;
 }) {
@@ -55,6 +58,7 @@ export function DocumentViewer({
   const [dragging, setDragging] = useState(false);
   const [mark, setMark] = useState<TextRow | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [hoverMark, setHoverMark] = useState<TextRow | null>(null);
   const rowsCache = useRef<Promise<TextRow[]> | null>(null);
 
   // Carrega o PDF.
@@ -211,6 +215,19 @@ export function DocumentViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusLine?.key, pdf, base !== null, box.width > 0]);
 
+  useEffect(() => {
+    if (!hoverLine || !pdf) {
+      setHoverMark(null);
+      return;
+    }
+    let alive = true;
+    void textRows().then((rows) => alive && setHoverMark(locateLine(rows, hoverLine.line)));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hoverLine?.id, pdf]);
+
   const goTo = useCallback((n: number) => pageRefs.current[n - 1]?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
   const stepZoom = (dir: 1 | -1) => setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale * (dir > 0 ? 1.25 : 0.8))));
   const print = () => {
@@ -345,6 +362,18 @@ export function DocumentViewer({
                   style={{ width: Math.floor(base.w * scale), minHeight: Math.floor(base.h * scale) }}
                 >
                   <PdfPage pdf={pdf} number={i + 1} scale={scale} rotation={rotation} />
+                  {hoverMark && hoverMark !== mark && hoverMark.page === i + 1 && rotation === 0 && (
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute rounded-sm bg-yellow-200/50 mix-blend-multiply ring-1 ring-yellow-400/80 transition-opacity"
+                      style={{
+                        left: hoverMark.x0 * scale - 4,
+                        top: (base.h - hoverMark.y1) * scale - 3,
+                        width: (hoverMark.x1 - hoverMark.x0) * scale + 8,
+                        height: (hoverMark.y1 - hoverMark.y0) * scale + 6,
+                      }}
+                    />
+                  )}
                   {mark && mark.page === i + 1 && rotation === 0 && (
                     <span
                       aria-hidden

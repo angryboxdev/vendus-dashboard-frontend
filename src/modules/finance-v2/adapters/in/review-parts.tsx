@@ -207,13 +207,15 @@ function SupplierField({ invoice, suppliers, issues, onChange }: { invoice: Fina
   );
 }
 
-export function DetailSection({ invoice, categories, onLines, onFix, onLocate, activeLineId = null, checkedIds }: {
+export function DetailSection({ invoice, categories, onLines, onFix, onLocate, onHover, activeLineId = null, checkedIds }: {
   invoice: FinanceInvoice;
   categories: Category[];
   onLines: (lines: InvoiceLine[]) => void;
   onFix?: (fixed: FinanceInvoice) => void;
   /** Clicar numa linha: o visualizador faz zoom até ela no documento e realça-a. */
   onLocate?: (lineId: string) => void;
+  /** Passar o rato: realce no documento sem zoom. */
+  onHover?: (lineId: string | null) => void;
   activeLineId?: string | null;
   checkedIds?: ReadonlySet<string>;
 }) {
@@ -238,6 +240,8 @@ export function DetailSection({ invoice, categories, onLines, onFix, onLocate, a
             <div
               key={l.id}
               onClick={() => onLocate?.(l.id)}
+              onMouseEnter={() => onHover?.(l.id)}
+              onMouseLeave={() => onHover?.(null)}
               onFocusCapture={() => activeLineId !== l.id && onLocate?.(l.id)}
               title={onLocate ? "Clique para ver esta linha no documento" : undefined}
               className={`grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-2 rounded-2xl p-2 transition-shadow ${onLocate ? "cursor-pointer" : ""} ${activeLineId === l.id ? "ring-2 ring-yellow-400" : ""} ${l.addedToReconcile ? "border border-dashed border-amber-300 bg-amber-50/60" : checkedIds?.has(l.id) ? "bg-emerald-50/80" : "bg-white/55"}`}

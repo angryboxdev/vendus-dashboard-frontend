@@ -1,8 +1,8 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
-const KEY = "finance-v2.rightWidth";
+const KEY = "finance-v2.rightWidth.v2";
 const MIN = 360;
-const MAX = 720;
+const MAX = 960;
 
 function readWidth(fallback: number): number {
   try {
@@ -18,7 +18,7 @@ function readWidth(fallback: number): number {
  * (compacto por omissão) e o documento fica com o resto; quem confere linha a linha estreita o painel
  * e o zoom do documento acompanha. A largura escolhida fica guardada neste browser.
  */
-export function SplitPane({ left, right, initialRight = 440 }: { left: ReactNode; right: ReactNode; initialRight?: number }) {
+export function SplitPane({ left, right, initialRight = 660 }: { left: ReactNode; right: ReactNode; initialRight?: number }) {
   const [width, setWidth] = useState(() => readWidth(initialRight));
   const box = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);

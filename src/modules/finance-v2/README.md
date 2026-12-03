@@ -49,12 +49,12 @@ menu (rota `/prototipo/*`, só Admin).
   inteira** (A4 completo); **roda do rato = zoom** no ponto do cursor e arrastar move a folha; páginas
   por setas, miniaturas ou PageUp/PageDown; largura, rodar, descarregar, abrir, imprimir; imagens igual.
 - **Linha → documento (2026-12-03):** clicar numa linha (Detalhe na revisão/edição, lista na ficha)
-  procura-a no texto do PDF (`line-locator.ts`: agrupa o texto em linhas visuais e pontua por palavras
+  procura-a no texto do PDF (`line-locator.ts`; **passar o rato só realça**, sem zoom: agrupa o texto em linhas visuais e pontua por palavras
   da descrição + valor), faz zoom até a linha inteira caber e realça-a a amarelo. `LineCheckBar`:
   conferir linha a linha («Linha 3 de 40», ‹ ›, ↑/↓, «Conferir» marca e passa à seguinte, contador,
   Esc) — ajuda de verificação, não gravada. Digitalizações sem texto: aviso «não encontrei».
-- `SplitPane` — divisor arrastável: painel direito com largura fixa (440 px na ficha, 500 px na revisão;
-  360–720, duplo clique repõe, guardado no browser); o documento fica com o resto.
+- `SplitPane` — divisor arrastável: painel direito com largura fixa (660 px; 360–960, duplo clique
+  repõe, guardado no browser); o documento fica com o resto.
 - **Aparência premium (2026-12-03, pedido do utilizador):** estilo vidro tipo iOS (`glass.ts`: fundo
   suave, painéis/cartões translúcidos com desfoque) — exceção às regras do Design System Mezza, só neste
   módulo. Barra do PDF em pílula de vidro flutuante com ícones agrupados. Linhas da ficha em colunas

@@ -76,13 +76,14 @@ export function ReviewPage() {
       </header>
 
       <SplitPane
-        initialRight={500}
+        initialRight={660}
         left={
         <DocumentViewer
           key={`doc-${id}`}
           document={doc?.id === id ? doc.value : null}
           className="flex-1"
           focusLine={check.focused ? { key: check.requestKey, line: { description: check.focused.description, totalCents: check.focused.totalCents, unitCents: check.focused.unitCents } } : null}
+          hoverLine={check.hovered ? { id: check.hovered.id, line: { description: check.hovered.description, totalCents: check.hovered.totalCents, unitCents: check.hovered.unitCents } } : null}
           overlay={<LineCheckBar check={check} />}
         />
         }
@@ -106,6 +107,7 @@ export function ReviewPage() {
               onLines={(lines) => r.update({ lines })}
               onFix={(fixed) => r.update({ lines: fixed.lines, totalCents: fixed.totalCents })}
               onLocate={check.focus}
+              onHover={check.hover}
               activeLineId={check.focused?.id ?? null}
               checkedIds={check.checked}
             />
