@@ -9,7 +9,8 @@ import type { ManualPayment } from "./payment-state.ts";
 export type InvoiceDocumentType = "invoice" | "credit_note";
 export type ReviewStatus = "to_review" | "confirmed";
 /** De onde vieram os dados: QR da AT e modelos do fornecedor são fidedignos; a IA é um palpite. */
-export type ReadSource = "qr_at" | "layout" | "ai";
+/** `unknown`: dados reais — o backend ainda não guarda como foi lida. */
+export type ReadSource = "qr_at" | "layout" | "ai" | "unknown";
 
 export type InvoiceField = "supplier" | "number" | "issueDate" | "dueDate" | "total" | "vat" | "category";
 

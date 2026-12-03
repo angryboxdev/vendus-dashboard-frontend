@@ -66,7 +66,7 @@ export function qrVatFor(totalCents: number, lines: readonly InvoiceLine[]): QrV
 export const DEMO_USER = "Ana Ribeiro";
 export const DEMO_ACCOUNT = "Conta à ordem ···4821";
 
-const READ_LABEL = { qr_at: "Lida pelo QR da AT", layout: "Lida pelo modelo do fornecedor", ai: "Lida por IA" } as const;
+const READ_LABEL = { qr_at: "Lida pelo QR da AT", layout: "Lida pelo modelo do fornecedor", ai: "Lida por IA", unknown: "Lida" } as const;
 const CHANNEL_LABEL = { upload: "Carregada", photo: "Fotografada", email: "Recebida por email", manual: "Lançada à mão" } as const;
 
 /** Linha do tempo coerente com o estado da fatura (dados fictícios). */

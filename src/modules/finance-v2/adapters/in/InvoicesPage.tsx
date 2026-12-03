@@ -83,13 +83,14 @@ export function InvoicesPage() {
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDragging(false);
+    if (mod.dataMode === "real") return;
     void submit(e.dataTransfer.files);
   };
 
   return (
     <div
       className="relative"
-      onDragEnter={(e) => { if (e.dataTransfer.types.includes("Files")) setDragging(true); }}
+      onDragEnter={(e) => { if (mod.dataMode === "fake" && e.dataTransfer.types.includes("Files")) setDragging(true); }}
       onDragOver={(e) => e.preventDefault()}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
       onDrop={onDrop}
@@ -100,10 +101,14 @@ export function InvoicesPage() {
         title="Faturas"
         description="Os documentos dos seus fornecedores. Arraste ficheiros para qualquer ponto desta página."
         actions={
-          <>
-            <Button variant="secondary" icon={<AppIcon name="camera" size={16} />} onClick={() => cameraInput.current?.click()}>Tirar fotografia</Button>
-            <Button variant="primary" icon={<AppIcon name="upload" size={16} />} onClick={() => fileInput.current?.click()}>Adicionar faturas</Button>
-          </>
+          mod.dataMode === "real" ? (
+            <span className="text-xs text-ink-muted">Só leitura com dados reais</span>
+          ) : (
+            <>
+              <Button variant="secondary" icon={<AppIcon name="camera" size={16} />} onClick={() => cameraInput.current?.click()}>Tirar fotografia</Button>
+              <Button variant="primary" icon={<AppIcon name="upload" size={16} />} onClick={() => fileInput.current?.click()}>Adicionar faturas</Button>
+            </>
+          )
         }
         tabs={
           <Tabs<Tab>

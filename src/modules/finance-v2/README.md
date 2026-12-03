@@ -95,6 +95,15 @@ menu (rota `/prototipo/*`, só Admin).
 - **Testes de ficheiro no protótipo:** nomes com «erro», «recibo» ou «dup» simulam erro de leitura,
   «não é fatura» e duplicado; um PDF/imagem real aparece na revisão (object URL).
 
+## Dados reais (só leitura)
+Seletor «Dados fictícios | Dados reais · novembro» na faixa do protótipo (fica na sessão; recarrega).
+`buildRealFinanceV2Module` liga os adapters `HttpReadOnly*` à API existente (só GET): faturas do mês +
+todas as por rever, linhas, valor em dívida (`open-balances`), movimentos do banco por fatura,
+categorias, fornecedores e faturas por email (remetente e fila). **Nada é escrito**: confirmar, guardar
+e registar pagamento ficam numa camada local do browser; carregar ficheiros está desligado. Sem
+equivalente no backend (por isso neutros): como foi lida (QR/modelo/IA), IVA por taxa do QR, autor das
+ações e histórico completo — a acrescentar quando a página for ligada a sério.
+
 ## Como testar
 - Domínio/use cases + UI: `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=teste-ficticio npx vitest run src/modules/finance-v2`
 - Abrir: `/prototipo/financeiro/faturas` (Admin).

@@ -4,6 +4,7 @@ export const READ_SOURCE_LABEL: Record<ReadSource, string> = {
   qr_at: "QR da AT",
   layout: "Modelo do fornecedor",
   ai: "Leitura por IA",
+  unknown: "Leitura não indicada",
 };
 
 export function eur(cents: number): string {

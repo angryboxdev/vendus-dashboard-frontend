@@ -1,6 +1,10 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { InMemoryDocumentIntakeAdapter, InMemoryFinanceSettingsAdapter, InMemoryFinanceStore, InMemoryInvoiceApiAdapter } from "./adapters/out/in-memory-finance.adapters.ts";
 import { DEMO_EMAIL_FILES } from "./adapters/out/fake-data.ts";
+import { HttpReadOnlyFinanceSource, HttpReadOnlyIntakeAdapter, HttpReadOnlyInvoiceApiAdapter, HttpReadOnlySettingsAdapter } from "./adapters/out/http-readonly-finance.adapters.ts";
+import type { DocumentIntakePort } from "./domain/ports/out/document-intake.port.ts";
+import type { InvoiceApiPort } from "./domain/ports/out/invoice-api.port.ts";
+import type { FinanceSettingsPort } from "./domain/ports/out/finance-settings.port.ts";
 import { ListReceivedDocumentsUseCase, RetryReadingUseCase, StartManualEntryUseCase, SubmitDocumentsUseCase } from "./application/use-cases/intake.use-cases.ts";
 import { ConfirmInvoiceUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
 import { GetFinanceSettingsUseCase, UpdateFinanceSettingsUseCase } from "./application/use-cases/settings.use-cases.ts";
@@ -21,7 +25,11 @@ import type {
 } from "./domain/ports/in/finance.ports.ts";
 import type { IncomingFile } from "./domain/ports/out/document-intake.port.ts";
 
+/** `fake`: «servidor» em memória. `real`: API do backend, só de leitura (alterações ficam no browser). */
+export type DataMode = "fake" | "real";
+
 export interface FinanceV2Module {
+  dataMode: DataMode;
   submitDocuments: SubmitDocumentsPort;
   listReceivedDocuments: ListReceivedDocumentsPort;
   retryReading: RetryReadingPort;
@@ -50,10 +58,19 @@ function previewUrl(file: IncomingFile): string | null {
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function buildFinanceV2Module(store = new InMemoryFinanceStore({}, previewUrl)): FinanceV2Module {
-  const intake = new InMemoryDocumentIntakeAdapter(store);
-  const api = new InMemoryInvoiceApiAdapter(store);
-  const settings = new InMemoryFinanceSettingsAdapter(store);
+  return compose("fake", new InMemoryDocumentIntakeAdapter(store), new InMemoryInvoiceApiAdapter(store), new InMemoryFinanceSettingsAdapter(store), (l) => store.subscribe(l));
+}
+
+/** Dados reais do mês de referência (novembro de 2026), só de leitura. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function buildRealFinanceV2Module(from = "2026-11-01", to = "2026-11-30"): FinanceV2Module {
+  const src = new HttpReadOnlyFinanceSource(from, to);
+  return compose("real", new HttpReadOnlyIntakeAdapter(src), new HttpReadOnlyInvoiceApiAdapter(src), new HttpReadOnlySettingsAdapter(src), (l) => src.subscribe(l));
+}
+
+function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApiPort, settings: FinanceSettingsPort, subscribe: (l: () => void) => () => void): FinanceV2Module {
   return {
+    dataMode,
     submitDocuments: new SubmitDocumentsUseCase(intake),
     listReceivedDocuments: new ListReceivedDocumentsUseCase(intake),
     retryReading: new RetryReadingUseCase(intake),
@@ -67,13 +84,36 @@ export function buildFinanceV2Module(store = new InMemoryFinanceStore({}, previe
     openDocument: new OpenDocumentUseCase(api),
     getSettings: new GetFinanceSettingsUseCase(settings),
     updateSettings: new UpdateFinanceSettingsUseCase(settings),
-    subscribe: (listener) => store.subscribe(listener),
+    subscribe,
   };
 }
 
 /** Uma instância por sessão da app: a fila sobrevive à navegação entre páginas. */
+const MODE_KEY = "finance-v2.dataMode";
+// eslint-disable-next-line react-refresh/only-export-components
+export function storedDataMode(): DataMode {
+  try {
+    return sessionStorage.getItem(MODE_KEY) === "real" ? "real" : "fake";
+  } catch {
+    return "fake";
+  }
+}
+/** Muda o modo de dados e recarrega (o módulo é montado uma vez por sessão). */
+// eslint-disable-next-line react-refresh/only-export-components
+export function switchDataMode(mode: DataMode): void {
+  try {
+    sessionStorage.setItem(MODE_KEY, mode);
+    // Dados reais: o mês de referência é novembro.
+    if (mode === "real") sessionStorage.setItem("finance-v2.period", JSON.stringify({ kind: "month", year: 2026, index: 11 }));
+  } catch {
+    /* sem armazenamento */
+  }
+  window.location.reload();
+}
+
 let sessionModule: FinanceV2Module | null = null;
 function sessionFinanceModule(): FinanceV2Module {
+  if (!sessionModule && storedDataMode() === "real") sessionModule = buildRealFinanceV2Module();
   if (!sessionModule) {
     const store = new InMemoryFinanceStore({}, previewUrl);
     sessionModule = buildFinanceV2Module(store);
