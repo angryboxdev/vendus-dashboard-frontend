@@ -276,3 +276,40 @@ describe("Linhas que não batem com o total — diagnóstico e correção", () =
     expect(excess.fixes[0]).toMatchObject({ kind: "add_line", amountCents: -1_000 });
   });
 });
+
+import { groupRows, locateLine, type TextItem } from "./services/line-locator.ts";
+
+describe("Encontrar a linha no documento", () => {
+  // Texto fictício como o pdf.js o devolve (y = linha de base, a contar de baixo).
+  const t = (str: string, x: number, y: number, page = 1): TextItem => ({ page, str, x, y, width: str.length * 5, height: 9 });
+  const items = [
+    t("Fatura FT 2026A/4182", 50, 760),
+    t("Farinha tipo 00 — 25 kg", 50, 600), t("1", 330, 600), t("6%", 380, 600), t("387,45 €", 500, 600),
+    t("Tomate pelado — 12 latas", 50, 580), t("1", 330, 580), t("6%", 380, 581), t("241,20 €", 500, 580),
+    t("Azeite virgem extra — 5 L", 50, 560), t("213,50 €", 500, 560),
+    t("TOMATE PELADO 2,5KG", 50, 700, 2), t("12", 330, 700, 2),
+  ];
+
+  it("agrupa pedaços à mesma altura numa linha", () => {
+    const rows = groupRows(items);
+    const tomate = rows.find((r) => r.text.startsWith("Tomate"))!;
+    expect(tomate.text).toBe("Tomate pelado — 12 latas 1 6% 241,20 €");
+    expect(tomate.page).toBe(1);
+  });
+
+  it("encontra pela descrição e desempata pelo valor", () => {
+    const rows = groupRows(items);
+    expect(locateLine(rows, { description: "Tomate pelado — 12 latas", totalCents: 24_120 })?.page).toBe(1);
+    expect(locateLine(rows, { description: "Azeite virgem extra", totalCents: 21_350 })?.text).toMatch(/^Azeite/);
+  });
+
+  it("acentos e maiúsculas não contam; só o valor também serve", () => {
+    const rows = groupRows([t("AGUA MINERAL 1,5L", 50, 500), t("12,30", 400, 500)]);
+    expect(locateLine(rows, { description: "Água mineral", totalCents: 1_230 })).not.toBeNull();
+    expect(locateLine(rows, { description: "", totalCents: 1_230 })).not.toBeNull();
+  });
+
+  it("sem nada parecido → null", () => {
+    expect(locateLine(groupRows(items), { description: "Detergente industrial", totalCents: 29_000 })).toBeNull();
+  });
+});

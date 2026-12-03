@@ -8,6 +8,9 @@ import { DocumentViewer } from "./DocumentViewer.tsx";
 import { DetailSection, DuplicateWarning, EssentialFields, IssuesSummary, Section, StockToggle } from "./review-parts.tsx";
 import { INVOICES_PATH, reviewPath } from "./routes.ts";
 import { useReviewDraft } from "./use-review-draft.ts";
+import { useLineCheck } from "./use-line-check.ts";
+import { LineCheckBar } from "./LineCheckBar.tsx";
+import { SplitPane } from "./SplitPane.tsx";
 
 const PATHS = { invoices: INVOICES_PATH, review: reviewPath };
 
@@ -21,6 +24,7 @@ export function ReviewPage() {
   const navigate = useNavigate();
   const r = useReviewDraft(id);
   const mod = useFinanceV2Module();
+  const check = useLineCheck(r.draft?.lines ?? []);
   const [doc, setDoc] = useState<{ id: string; value: InvoiceDocument | null } | null>(null);
   useEffect(() => {
     let alive = true;
@@ -70,11 +74,19 @@ export function ReviewPage() {
         {!r.isConfirmed && r.position.total > 0 && <span className="text-sm tabular-nums text-ink-secondary">{r.position.index} de {r.position.total}</span>}
       </header>
 
-      <div className="grid min-h-0 flex-1 lg:grid-cols-2">
-        <DocumentViewer key={`doc-${id}`} document={doc?.id === id ? doc.value : null} className="hidden border-r border-line lg:flex" />
-
-        {/* key: os campos com texto local (valores) recomeçam ao passar à fatura seguinte. */}
-        <div key={draft.id} className="min-h-0 overflow-y-auto bg-surface-app">
+      <SplitPane
+        left={
+        <DocumentViewer
+          key={`doc-${id}`}
+          document={doc?.id === id ? doc.value : null}
+          className="flex-1"
+          focusLine={check.focused ? { key: check.requestKey, line: { description: check.focused.description, totalCents: check.focused.totalCents, unitCents: check.focused.unitCents } } : null}
+          overlay={<LineCheckBar check={check} />}
+        />
+        }
+        right={
+        // key: os campos com texto local (valores) recomeçam ao passar à fatura seguinte.
+        <div key={draft.id} className="h-full min-h-0 overflow-y-auto bg-surface-app">
           <div className="mx-auto max-w-xl space-y-5 p-4 sm:p-6">
             <DuplicateWarning draft={draft} />
             {r.error && <AlertBanner tone="danger" title="Ainda não dá para confirmar">{r.error}</AlertBanner>}
@@ -86,11 +98,20 @@ export function ReviewPage() {
                 <StockToggle draft={draft} update={r.update} />
               </Section>
             )}
-            <DetailSection invoice={draft} categories={r.categories} onLines={(lines) => r.update({ lines })} onFix={(fixed) => r.update({ lines: fixed.lines, totalCents: fixed.totalCents })} />
+            <DetailSection
+              invoice={draft}
+              categories={r.categories}
+              onLines={(lines) => r.update({ lines })}
+              onFix={(fixed) => r.update({ lines: fixed.lines, totalCents: fixed.totalCents })}
+              onLocate={check.focus}
+              activeLineId={check.focused?.id ?? null}
+              checkedIds={check.checked}
+            />
             {r.isConfirmed && <p className="text-xs text-ink-muted">Confirmada. As alterações ficam registadas no histórico da fatura.</p>}
           </div>
         </div>
-      </div>
+        }
+      />
 
       <footer className="flex flex-wrap items-center gap-3 border-t border-line bg-white px-4 py-3 sm:px-6">
         <IssuesSummary issues={r.issues} />

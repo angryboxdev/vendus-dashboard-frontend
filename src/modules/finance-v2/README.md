@@ -48,6 +48,12 @@ menu (rota `/prototipo/*`, só Admin).
 - `DocumentViewer` — pdf.js (carregado à parte), usado na revisão e na ficha: abre com a **página
   inteira** (A4 completo); **roda do rato = zoom** no ponto do cursor e arrastar move a folha; páginas
   por setas, miniaturas ou PageUp/PageDown; largura, rodar, descarregar, abrir, imprimir; imagens igual.
+- **Linha → documento (2026-12-03):** clicar numa linha (Detalhe na revisão/edição, lista na ficha)
+  procura-a no texto do PDF (`line-locator.ts`: agrupa o texto em linhas visuais e pontua por palavras
+  da descrição + valor), faz zoom até a linha inteira caber e realça-a a amarelo. `LineCheckBar`:
+  conferir linha a linha («Linha 3 de 40», ‹ ›, ↑/↓, «Conferir» marca e passa à seguinte, contador,
+  Esc) — ajuda de verificação, não gravada. Digitalizações sem texto: aviso «não encontrei».
+- `SplitPane` — divisor arrastável documento | formulário (30–75 %, guardado no browser).
 - Peças comuns: `review-parts.tsx` e `useReviewDraft` (rascunho local, `reset`, problemas, fila).
 - `FinanceV2Layout` — moldura do protótipo: provider, período comum, `ReadingBar`, seletor de opção.
 - `InvoicesPage` — «Por rever» (caixa de entrada + «Precisam de atenção») e «Todas» (período,

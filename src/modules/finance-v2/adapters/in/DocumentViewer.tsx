@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { IconChevronLeft, IconChevronRight, IconDownload, Skeleton } from "../../../../components/ui/index.ts";
 import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
+import { groupRows, locateLine, type LineToLocate, type TextItem, type TextRow } from "../../domain/services/line-locator.ts";
 
 /**
  * Visualizador do documento original (PDF via pdf.js, ou imagem).
@@ -9,6 +10,8 @@ import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts
  * - **Roda do rato = zoom** no ponto do cursor; com zoom, **arrastar** move a folha.
  * - Páginas: setas, miniaturas ou PageUp/PageDown. Também: largura, rodar, descarregar,
  *   abrir noutro separador e imprimir. O pdf.js é carregado só quando é preciso.
+ * - `focusLine`: procura a linha da fatura no texto do PDF, faz zoom até ela e realça-a a amarelo
+ *   (PDFs com texto; num digitalizado avisa que não encontrou).
  */
 
 type Zoom = "page" | "width" | number;
@@ -23,7 +26,19 @@ async function loadPdfjs() {
   return pdfjs;
 }
 
-export function DocumentViewer({ document: doc, className = "" }: { document: InvoiceDocument | null; className?: string }) {
+export function DocumentViewer({
+  document: doc,
+  className = "",
+  focusLine = null,
+  overlay,
+}: {
+  document: InvoiceDocument | null;
+  className?: string;
+  /** Linha a procurar; `key` muda a cada pedido (o mesmo clique volta a fazer zoom). */
+  focusLine?: { key: number; line: LineToLocate } | null;
+  /** Barra flutuante por cima do documento (ex.: «conferir linha a linha»). */
+  overlay?: ReactNode;
+}) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState<Zoom>("page");
@@ -37,6 +52,9 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
   const pageRefs = useRef<Array<HTMLDivElement | null>>([]);
   const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [mark, setMark] = useState<TextRow | null>(null);
+  const [notFound, setNotFound] = useState(false);
+  const rowsCache = useRef<Promise<TextRow[]> | null>(null);
 
   // Carrega o PDF.
   useEffect(() => {
@@ -133,6 +151,65 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
     return () => el.removeEventListener("wheel", onWheel);
   }, [zoom, scaleFor]);
 
+  // Texto do PDF com posições (lido uma vez por documento).
+  const textRows = useCallback(async (): Promise<TextRow[]> => {
+    if (!pdf) return [];
+    rowsCache.current ??= (async () => {
+      const items: TextItem[] = [];
+      for (let n = 1; n <= pdf.numPages; n++) {
+        const content = await (await pdf.getPage(n)).getTextContent();
+        for (const it of content.items) {
+          if (!("str" in it)) continue;
+          const [, , c, d, e, f] = it.transform as number[];
+          items.push({ page: n, str: it.str, x: e!, y: f!, width: it.width, height: it.height || Math.hypot(c!, d!) });
+        }
+      }
+      return groupRows(items);
+    })();
+    return rowsCache.current;
+  }, [pdf]);
+
+  useEffect(() => {
+    rowsCache.current = null;
+  }, [pdf]);
+
+  useEffect(() => {
+    if (!focusLine || !pdf || !base || box.width === 0) return;
+    let alive = true;
+    void textRows().then((rows) => {
+      if (!alive) return;
+      const row = locateLine(rows, focusLine.line);
+      if (!row) {
+        setMark(null);
+        setNotFound(true);
+        setTimeout(() => alive && setNotFound(false), 3500);
+        return;
+      }
+      setNotFound(false);
+      setRotation(0);
+      setMark(row);
+      // Zoom: a linha inteira (da descrição ao valor) a ocupar a largura visível; nunca menos que a
+      // largura da página.
+      const byWidth = (box.width - PADDING) / base.w;
+      const target = Math.max(byWidth, Math.min(MAX_ZOOM, (box.width - PADDING) / (row.x1 - row.x0 + 40)));
+      setZoom(target);
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const el = scroller.current;
+          const pageEl = pageRefs.current[row.page - 1];
+          if (!el || !pageEl) return;
+          const rowTop = pageEl.offsetTop + (base.h - row.y1) * target;
+          const rowHeight = (row.y1 - row.y0) * target;
+          el.scrollTo({ top: rowTop - el.clientHeight / 2 + rowHeight / 2, left: pageEl.offsetLeft + row.x0 * target - 20, behavior: "smooth" });
+        }),
+      );
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusLine?.key, pdf, base !== null, box.width > 0]);
+
   const goTo = useCallback((n: number) => pageRefs.current[n - 1]?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
   const stepZoom = (dir: 1 | -1) => setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale * (dir > 0 ? 1.25 : 0.8))));
   const print = () => {
@@ -169,7 +246,7 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
   const zoomLabel = zoom === "page" ? "Página" : zoom === "width" ? "Largura" : `${Math.round(zoom * 100)}%`;
 
   return (
-    <div className={`flex min-h-0 flex-col ${className}`}>
+    <div className={`flex min-h-0 min-w-0 flex-col overflow-hidden ${className}`}>
       <div className="flex flex-wrap items-center gap-1 border-b border-line bg-white px-2 py-1.5" role="toolbar" aria-label="Documento">
         {doc?.kind === "pdf" && numPages > 1 && (
           <button type="button" className={tool} aria-pressed={thumbs} onClick={() => setThumbs((t) => !t)}>Miniaturas</button>
@@ -199,7 +276,7 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
         </span>
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1">
         {thumbs && pdf && (
           <nav className="w-28 shrink-0 space-y-3 overflow-y-auto border-r border-line bg-white p-3" aria-label="Miniaturas">
             {Array.from({ length: numPages }, (_, i) => (
@@ -210,6 +287,13 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
             ))}
           </nav>
         )}
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {notFound && (
+          <p role="status" className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-navy-900 px-3 py-1.5 text-xs text-white shadow-pop">
+            Não encontrei esta linha no texto do documento (pode ser uma digitalização).
+          </p>
+        )}
+        {overlay && <div className="pointer-events-none absolute inset-x-0 bottom-3 z-10 flex justify-center px-3 [&>*]:pointer-events-auto">{overlay}</div>}
         <div
           ref={scroller}
           className={`relative min-h-0 flex-1 select-none overflow-auto bg-navy-900/[0.05] p-4 ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
@@ -252,15 +336,28 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
                   key={i}
                   ref={(el) => { pageRefs.current[i] = el; }}
                   data-page={i + 1}
-                  className="overflow-hidden rounded-sm bg-white shadow-card"
+                  className="relative overflow-hidden rounded-sm bg-white shadow-card"
                   // Tamanho imediato (o canvas redesenha depois): o zoom no cursor não salta.
                   style={{ width: Math.floor(base.w * scale), minHeight: Math.floor(base.h * scale) }}
                 >
                   <PdfPage pdf={pdf} number={i + 1} scale={scale} rotation={rotation} />
+                  {mark && mark.page === i + 1 && rotation === 0 && (
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute rounded-sm bg-yellow-300/45 mix-blend-multiply ring-2 ring-yellow-400 motion-safe:animate-motion-fade"
+                      style={{
+                        left: mark.x0 * scale - 4,
+                        top: (base.h - mark.y1) * scale - 3,
+                        width: (mark.x1 - mark.x0) * scale + 8,
+                        height: (mark.y1 - mark.y0) * scale + 6,
+                      }}
+                    />
+                  )}
                 </div>
               ))}
             </div>
           )}
+        </div>
         </div>
       </div>
     </div>

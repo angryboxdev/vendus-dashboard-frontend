@@ -206,7 +206,16 @@ function SupplierField({ invoice, suppliers, issues, onChange }: { invoice: Fina
   );
 }
 
-export function DetailSection({ invoice, categories, onLines, onFix }: { invoice: FinanceInvoice; categories: Category[]; onLines: (lines: InvoiceLine[]) => void; onFix?: (fixed: FinanceInvoice) => void }) {
+export function DetailSection({ invoice, categories, onLines, onFix, onLocate, activeLineId = null, checkedIds }: {
+  invoice: FinanceInvoice;
+  categories: Category[];
+  onLines: (lines: InvoiceLine[]) => void;
+  onFix?: (fixed: FinanceInvoice) => void;
+  /** Clicar numa linha: o visualizador faz zoom até ela no documento e realça-a. */
+  onLocate?: (lineId: string) => void;
+  activeLineId?: string | null;
+  checkedIds?: ReadonlySet<string>;
+}) {
   const [open, setOpen] = useState(() => shouldOpenDetail(invoice));
   const sum = linesTotalCents(invoice);
   const mismatch = invoice.lines.length > 0 && sum !== invoice.totalCents;
@@ -225,19 +234,25 @@ export function DetailSection({ invoice, categories, onLines, onFix }: { invoice
       {open && (
         <div className="space-y-3 border-t border-line-subtle px-4 py-4 sm:px-5">
           {invoice.lines.map((l) => (
-            <div key={l.id} className={`grid grid-cols-[1fr_auto] gap-2 rounded-xl p-2 sm:grid-cols-[1fr_9rem_7rem_auto] sm:items-center ${l.addedToReconcile ? "border border-dashed border-amber-300 bg-amber-50/50" : "bg-surface-soft/50"}`}>
+            <div
+              key={l.id}
+              onClick={() => onLocate?.(l.id)}
+              onFocusCapture={() => activeLineId !== l.id && onLocate?.(l.id)}
+              title={onLocate ? "Clique para ver esta linha no documento" : undefined}
+              className={`grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-2 rounded-xl p-2 transition-shadow ${onLocate ? "cursor-pointer" : ""} ${activeLineId === l.id ? "ring-2 ring-yellow-400" : ""} ${l.addedToReconcile ? "border border-dashed border-amber-300 bg-amber-50/50" : checkedIds?.has(l.id) ? "bg-emerald-50/70" : "bg-surface-soft/50"}`}
+            >
               {l.addedToReconcile && (
                 <p className="col-span-full text-xs text-amber-800">Acrescentada para acertar com o total · não vem do documento · fica fora do Stock</p>
               )}
               <input
-                className={`${FIELD} w-full`}
+                className={`${FIELD} col-span-full w-full`}
                 aria-label="Descrição"
                 placeholder={l.addedToReconcile ? "O que é? (ex.: portes, vasilhame)" : undefined}
                 aria-invalid={l.addedToReconcile && !l.description.trim()}
                 value={l.description}
                 onChange={(e) => setLine(l.id, { description: e.target.value })}
               />
-              <button type="button" aria-label="Remover linha" className="rounded-lg p-2 text-ink-muted hover:bg-white hover:text-red-700 sm:order-last" onClick={() => onLines(invoice.lines.filter((x) => x.id !== l.id))}>
+              <button type="button" aria-label="Remover linha" className="rounded-lg p-2 text-ink-muted hover:bg-white hover:text-red-700 order-last" onClick={() => onLines(invoice.lines.filter((x) => x.id !== l.id))}>
                 <IconTrash size={16} />
               </button>
               <CategorySelect value={l.categoryId} categories={categories} invalid={l.addedToReconcile && !l.categoryId} onChange={(categoryId) => setLine(l.id, { categoryId })} />

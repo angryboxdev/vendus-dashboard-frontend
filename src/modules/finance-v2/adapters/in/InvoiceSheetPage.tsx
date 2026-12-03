@@ -15,6 +15,9 @@ import { usePeriod } from "./period-context.tsx";
 import { DetailSection, EssentialFields, IssuesSummary, StockToggle } from "./review-parts.tsx";
 import { INVOICES_PATH, sheetPath } from "./routes.ts";
 import { useReviewDraft } from "./use-review-draft.ts";
+import { useLineCheck } from "./use-line-check.ts";
+import { LineCheckBar } from "./LineCheckBar.tsx";
+import { SplitPane } from "./SplitPane.tsx";
 
 const ORIGIN_LABEL: Record<OriginChannel, string> = { upload: "Carregada", photo: "Fotografia", email: "Email", manual: "Lançada à mão" };
 
@@ -40,6 +43,7 @@ function InvoiceSheet({ id }: { id: string }) {
   const [doc, setDoc] = useState<InvoiceDocument | null>(null);
   const today = todayYmd();
   const invoice = r.stored;
+  const check = useLineCheck((editing ? r.draft?.lines : invoice?.lines) ?? []);
 
   // A ordem das vizinhas é a da lista de onde se veio (filtros e pesquisa); senão, o período atual.
   const listIds = useMemo(() => {
@@ -113,10 +117,18 @@ function InvoiceSheet({ id }: { id: string }) {
         )}
       </header>
 
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(380px,2fr)]">
-        <DocumentViewer document={doc} className="hidden border-r border-line lg:flex" />
-
-        <aside className="min-h-0 overflow-y-auto bg-surface-app">
+      <SplitPane
+        initial={60}
+        left={
+        <DocumentViewer
+          document={doc}
+          className="flex-1"
+          focusLine={check.focused ? { key: check.requestKey, line: { description: check.focused.description, totalCents: check.focused.totalCents, unitCents: check.focused.unitCents } } : null}
+          overlay={<LineCheckBar check={check} />}
+        />
+        }
+        right={
+        <aside className="h-full min-h-0 overflow-y-auto bg-surface-app">
           {editing && r.draft ? (
             <div key={invoice.id} className="space-y-4 p-4 sm:p-5">
               {r.error && <AlertBanner tone="danger" title="Não foi possível guardar">{r.error}</AlertBanner>}
@@ -124,7 +136,7 @@ function InvoiceSheet({ id }: { id: string }) {
                 <EssentialFields draft={r.draft} issues={r.issues} categories={r.categories} suppliers={r.suppliers} update={r.update} />
               </Card>
               {r.showStock && <Card title="Stock"><StockToggle draft={r.draft} update={r.update} /></Card>}
-              <DetailSection invoice={r.draft} categories={r.categories} onLines={(lines) => r.update({ lines })} onFix={(fixed) => r.update({ lines: fixed.lines, totalCents: fixed.totalCents })} />
+              <DetailSection invoice={r.draft} categories={r.categories} onLines={(lines) => r.update({ lines })} onFix={(fixed) => r.update({ lines: fixed.lines, totalCents: fixed.totalCents })} onLocate={check.focus} activeLineId={check.focused?.id ?? null} checkedIds={check.checked} />
               <div className="sticky bottom-0 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-white p-3 shadow-card">
                 <IssuesSummary issues={r.issues} />
                 <Button size="sm" variant="secondary" onClick={() => { r.reset(); setEditing(false); }}>Cancelar</Button>
@@ -132,10 +144,11 @@ function InvoiceSheet({ id }: { id: string }) {
               </div>
             </div>
           ) : (
-            <Summary invoice={invoice} categoryName={r.categories.find((c) => c.id === invoice.categoryId)?.name ?? null} state={state} today={today} onPay={payable ? () => setPaying(true) : null} />
+            <Summary invoice={invoice} categoryName={r.categories.find((c) => c.id === invoice.categoryId)?.name ?? null} state={state} today={today} onPay={payable ? () => setPaying(true) : null} onLocate={check.focus} activeLineId={check.focused?.id ?? null} checkedIds={check.checked} />
           )}
         </aside>
-      </div>
+        }
+      />
 
       <RegisterPaymentDialog
         open={paying}
@@ -175,7 +188,16 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Summary({ invoice: i, categoryName, state, today, onPay }: { invoice: FinanceInvoice; categoryName: string | null; state: ReturnType<typeof paymentStateOf>; today: string; onPay: (() => void) | null }) {
+function Summary({ invoice: i, categoryName, state, today, onPay, onLocate, activeLineId, checkedIds }: {
+  invoice: FinanceInvoice;
+  categoryName: string | null;
+  state: ReturnType<typeof paymentStateOf>;
+  today: string;
+  onPay: (() => void) | null;
+  onLocate: (lineId: string) => void;
+  activeLineId: string | null;
+  checkedIds: ReadonlySet<string>;
+}) {
   const vat = vatBreakdown(i);
   const fmtAt = (iso: string) => `${dmy(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
   return (
@@ -256,13 +278,22 @@ function Summary({ invoice: i, categoryName, state, today, onPay }: { invoice: F
       </Card>
 
       {i.lines.length > 0 && (
-        <Card title={`Linhas (${i.lines.length})`}>
-          <ul className="divide-y divide-line-subtle text-sm">
+        <Card title={`Linhas (${i.lines.length})`} aside={<span className="text-xs text-ink-muted">clique para ver no documento</span>}>
+          <ul className="space-y-0.5 text-sm">
             {i.lines.map((l) => (
-              <li key={l.id} className="flex items-baseline justify-between gap-3 py-1.5">
-                <span className="min-w-0 truncate text-ink" title={l.description}>{l.description}</span>
-                <span className="shrink-0 text-xs text-ink-muted">IVA {l.vatRate}%</span>
-                <span className="w-20 shrink-0 text-right tabular-nums text-ink">{eur(l.totalCents)}</span>
+              <li key={l.id}>
+                <button
+                  type="button"
+                  onClick={() => onLocate(l.id)}
+                  className={`flex w-full items-baseline justify-between gap-3 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-surface-soft ${activeLineId === l.id ? "bg-yellow-100 ring-1 ring-yellow-400" : checkedIds.has(l.id) ? "bg-emerald-50" : ""}`}
+                >
+                  <span className="min-w-0 truncate text-ink" title={l.description}>
+                    {checkedIds.has(l.id) && <span className="mr-1 text-emerald-700">✓</span>}
+                    {l.description}
+                  </span>
+                  <span className="shrink-0 text-xs text-ink-muted">IVA {l.vatRate}%</span>
+                  <span className="w-20 shrink-0 text-right tabular-nums text-ink">{eur(l.totalCents)}</span>
+                </button>
               </li>
             ))}
           </ul>

@@ -142,3 +142,22 @@ describe("Linhas ≠ total na revisão", () => {
     expect(screen.getByDisplayValue("73,80")).toBeInTheDocument();
   });
 });
+
+describe("Conferir linha a linha", () => {
+  it("clicar numa linha abre a barra; «Conferir» marca e passa à seguinte; ↓ avança; Esc fecha", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    renderAt(`${REVIEW_PATH}/inv-r1`, store);
+    await userEvent.click(await screen.findByRole("button", { name: /Detalhe/ }));
+    const rows = screen.getAllByTitle("Clique para ver esta linha no documento");
+    await userEvent.click(rows[0]!);
+    expect(await screen.findByText("Linha 1 de 3")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Conferir/ }));
+    expect(await screen.findByText("Linha 2 de 3")).toBeInTheDocument();
+    expect(screen.getByText("1/3")).toBeInTheDocument();
+    (document.activeElement as HTMLElement | null)?.blur();
+    await userEvent.keyboard("{ArrowDown}");
+    expect(await screen.findByText("Linha 3 de 3")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByText(/Linha \d de 3/)).not.toBeInTheDocument());
+  });
+});
