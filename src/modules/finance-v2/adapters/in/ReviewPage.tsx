@@ -1,8 +1,11 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertBanner, Button, IconChevronLeft, Skeleton } from "../../../../components/ui/index.ts";
 import { READ_SOURCE_LABEL } from "./format.ts";
-import { DetailSection, DocumentPreview, DuplicateWarning, EssentialFields, IssuesSummary, Section, StockToggle } from "./review-parts.tsx";
+import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
+import { useFinanceV2Module } from "../../finance-v2.module.tsx";
+import { DocumentViewer } from "./DocumentViewer.tsx";
+import { DetailSection, DuplicateWarning, EssentialFields, IssuesSummary, Section, StockToggle } from "./review-parts.tsx";
 import { INVOICES_PATH, reviewPath } from "./routes.ts";
 import { useReviewDraft } from "./use-review-draft.ts";
 
@@ -17,6 +20,15 @@ export function ReviewPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
   const r = useReviewDraft(id);
+  const mod = useFinanceV2Module();
+  const [doc, setDoc] = useState<{ id: string; value: InvoiceDocument | null } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void mod.openDocument.execute(id).then((d) => alive && setDoc({ id, value: d }));
+    return () => {
+      alive = false;
+    };
+  }, [id, mod]);
 
   if (r.loading || (r.stored && !r.draft)) {
     return <FullScreen><div className="m-auto w-full max-w-xl space-y-3 p-6">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div></FullScreen>;
@@ -59,7 +71,7 @@ export function ReviewPage() {
       </header>
 
       <div className="grid min-h-0 flex-1 lg:grid-cols-2">
-        <DocumentPreview invoice={draft} categories={r.categories} />
+        <DocumentViewer key={`doc-${id}`} document={doc?.id === id ? doc.value : null} className="hidden border-r border-line lg:flex" />
 
         {/* key: os campos com texto local (valores) recomeçam ao passar à fatura seguinte. */}
         <div key={draft.id} className="min-h-0 overflow-y-auto bg-surface-app">

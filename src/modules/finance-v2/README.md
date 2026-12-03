@@ -45,8 +45,9 @@ menu (rota `/prototipo/*`, só Admin).
   resumo só de leitura à direita (total, estado de pagamento, vencimento, IVA por taxa, movimentos do
   banco, linhas, origem, histórico); «Editar» troca o resumo pelo formulário no mesmo ecrã,
   «Registar pagamento» (meio + data), ← → para a vizinha da lista de onde se veio.
-- `DocumentViewer` — pdf.js (carregado à parte): páginas em scroll contínuo, miniaturas, zoom,
-  ajustar à largura, rodar, descarregar, abrir noutro separador, imprimir; imagens com a mesma barra.
+- `DocumentViewer` — pdf.js (carregado à parte), usado na revisão e na ficha: abre com a **página
+  inteira** (A4 completo); **roda do rato = zoom** no ponto do cursor e arrastar move a folha; páginas
+  por setas, miniaturas ou PageUp/PageDown; largura, rodar, descarregar, abrir, imprimir; imagens igual.
 - Peças comuns: `review-parts.tsx` e `useReviewDraft` (rascunho local, `reset`, problemas, fila).
 - `FinanceV2Layout` — moldura do protótipo: provider, período comum, `ReadingBar`, seletor de opção.
 - `InvoicesPage` — «Por rever» (caixa de entrada + «Precisam de atenção») e «Todas» (período,

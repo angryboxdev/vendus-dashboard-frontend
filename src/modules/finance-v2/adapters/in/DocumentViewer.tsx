@@ -1,16 +1,20 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { IconChevronLeft, IconChevronRight, IconDownload, Skeleton } from "../../../../components/ui/index.ts";
 import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 
 /**
- * Visualizador do documento original (PDF via pdf.js, ou imagem): páginas em scroll contínuo,
- * miniaturas, zoom, ajustar à largura, rodar, descarregar, abrir noutro separador e imprimir.
- * O pdf.js é carregado só quando é preciso (fica fora do bundle inicial).
+ * Visualizador do documento original (PDF via pdf.js, ou imagem).
+ * - Abre com a **página inteira** visível (A4 completo).
+ * - **Roda do rato = zoom** no ponto do cursor; com zoom, **arrastar** move a folha.
+ * - Páginas: setas, miniaturas ou PageUp/PageDown. Também: largura, rodar, descarregar,
+ *   abrir noutro separador e imprimir. O pdf.js é carregado só quando é preciso.
  */
 
-type Zoom = "fit" | number;
-const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
+type Zoom = "page" | "width" | number;
+const MIN_ZOOM = 0.2;
+const MAX_ZOOM = 5;
+const PADDING = 32;
 
 async function loadPdfjs() {
   const pdfjs = await import("pdfjs-dist");
@@ -22,13 +26,17 @@ async function loadPdfjs() {
 export function DocumentViewer({ document: doc, className = "" }: { document: InvoiceDocument | null; className?: string }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
   const [failed, setFailed] = useState(false);
-  const [zoom, setZoom] = useState<Zoom>("fit");
+  const [zoom, setZoom] = useState<Zoom>("page");
   const [rotation, setRotation] = useState(0);
   const [page, setPage] = useState(1);
   const [thumbs, setThumbs] = useState(false);
-  const [width, setWidth] = useState(0);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  /** Tamanho da 1.ª página (ou da imagem) à escala 1, já com a rotação. */
+  const [base, setBase] = useState<{ w: number; h: number } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const pageRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
 
   // Carrega o PDF.
   useEffect(() => {
@@ -55,16 +63,40 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
     };
   }, [doc]);
 
-  // Largura disponível (para «ajustar à largura»).
+  // Tamanho da página à escala 1 (para «página inteira» e «largura»).
+  useEffect(() => {
+    if (!pdf) return;
+    let alive = true;
+    void pdf.getPage(1).then((p) => {
+      const v = p.getViewport({ scale: 1, rotation });
+      if (alive) setBase({ w: v.width, h: v.height });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [pdf, rotation]);
+
+  // Área disponível.
   useEffect(() => {
     const el = scroller.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(([entry]) => setWidth(entry!.contentRect.width));
+    const ro = new ResizeObserver(([entry]) => setBox({ width: entry!.contentRect.width, height: entry!.contentRect.height }));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
-  // Página visível → indicador «página X de N».
+  const scaleFor = useCallback(
+    (z: Zoom): number => {
+      if (typeof z === "number") return z;
+      if (!base || box.width === 0) return 1;
+      const byWidth = (box.width - PADDING) / base.w;
+      return z === "width" ? byWidth : Math.min(byWidth, (box.height - PADDING) / base.h);
+    },
+    [base, box],
+  );
+  const scale = scaleFor(zoom);
+
+  // Página visível → «página X de N».
   useEffect(() => {
     const root = scroller.current;
     if (!root || !pdf || typeof IntersectionObserver === "undefined") return;
@@ -77,15 +109,32 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
     );
     pageRefs.current.forEach((el) => el && io.observe(el));
     return () => io.disconnect();
-  }, [pdf, zoom, rotation]);
+  }, [pdf, scale, rotation]);
+
+  // Roda do rato = zoom no ponto do cursor (listener não passivo para impedir o scroll).
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const current = scaleFor(zoom);
+      const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+      if (next === current) return;
+      const rect = el.getBoundingClientRect();
+      const cx = e.clientX - rect.left;
+      const cy = e.clientY - rect.top;
+      const ratio = next / current;
+      const left = (el.scrollLeft + cx) * ratio - cx;
+      const top = (el.scrollTop + cy) * ratio - cy;
+      setZoom(next);
+      requestAnimationFrame(() => el.scrollTo({ left, top }));
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [zoom, scaleFor]);
 
   const goTo = useCallback((n: number) => pageRefs.current[n - 1]?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
-  const stepZoom = (dir: 1 | -1) =>
-    setZoom((z) => {
-      const current = z === "fit" ? 1 : z;
-      const next = dir > 0 ? ZOOM_STEPS.find((s) => s > current + 0.01) : [...ZOOM_STEPS].reverse().find((s) => s < current - 0.01);
-      return next ?? current;
-    });
+  const stepZoom = (dir: 1 | -1) => setZoom(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale * (dir > 0 ? 1.25 : 0.8))));
   const print = () => {
     if (!doc) return;
     const frame = window.document.createElement("iframe");
@@ -96,8 +145,28 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
     setTimeout(() => frame.remove(), 60_000);
   };
 
+  // Arrastar para mover a folha (quando o zoom a faz passar da área visível).
+  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const el = scroller.current;
+    if (!el || e.button !== 0) return;
+    drag.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
+    setDragging(true);
+    el.setPointerCapture?.(e.pointerId);
+  };
+  const onPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const el = scroller.current;
+    if (!el || !drag.current) return;
+    el.scrollLeft = drag.current.left - (e.clientX - drag.current.x);
+    el.scrollTop = drag.current.top - (e.clientY - drag.current.y);
+  };
+  const endDrag = () => {
+    drag.current = null;
+    setDragging(false);
+  };
+
   const numPages = pdf?.numPages ?? 1;
-  const tool = "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-soft hover:text-navy-900 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40";
+  const tool = "inline-flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-soft hover:text-navy-900 disabled:opacity-40 aria-pressed:bg-surface-soft aria-pressed:text-navy-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40";
+  const zoomLabel = zoom === "page" ? "Página" : zoom === "width" ? "Largura" : `${Math.round(zoom * 100)}%`;
 
   return (
     <div className={`flex min-h-0 flex-col ${className}`}>
@@ -114,15 +183,16 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
         )}
         <span className="mx-1 h-5 w-px bg-line" aria-hidden />
         <button type="button" className={tool} aria-label="Diminuir zoom" onClick={() => stepZoom(-1)}>−</button>
-        <span className="w-12 text-center text-xs tabular-nums text-ink-secondary">{zoom === "fit" ? "Largura" : `${Math.round(zoom * 100)}%`}</span>
+        <span className="w-14 text-center text-xs tabular-nums text-ink-secondary">{zoomLabel}</span>
         <button type="button" className={tool} aria-label="Aumentar zoom" onClick={() => stepZoom(1)}>+</button>
-        <button type="button" className={tool} aria-pressed={zoom === "fit"} onClick={() => setZoom("fit")}>Ajustar à largura</button>
+        <button type="button" className={tool} aria-pressed={zoom === "page"} onClick={() => setZoom("page")}>Página inteira</button>
+        <button type="button" className={tool} aria-pressed={zoom === "width"} onClick={() => setZoom("width")}>Largura</button>
         <button type="button" className={tool} onClick={() => setRotation((r) => (r + 90) % 360)}>Rodar</button>
         <span className="ml-auto flex items-center gap-1">
           {doc && (
             <>
-              <a className={tool} href={doc.url} download={doc.fileName}><IconDownload size={14} /><span className="ml-1 hidden sm:inline">Descarregar</span></a>
-              <a className={tool} href={doc.url} target="_blank" rel="noreferrer">Abrir noutro separador</a>
+              <a className={tool} href={doc.url} download={doc.fileName} aria-label="Descarregar"><IconDownload size={14} /></a>
+              <a className={tool} href={doc.url} target="_blank" rel="noreferrer" title="Abrir noutro separador">Abrir</a>
               <button type="button" className={tool} onClick={print}>Imprimir</button>
             </>
           )}
@@ -140,15 +210,32 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
             ))}
           </nav>
         )}
-        <div ref={scroller} className="min-h-0 flex-1 overflow-auto bg-navy-900/[0.05] p-4" tabIndex={0} aria-label="Páginas do documento"
-          onKeyDown={(e) => { if (e.key === "+" || e.key === "=") stepZoom(1); if (e.key === "-") stepZoom(-1); }}>
-          {!doc && <div className="mx-auto max-w-[600px] space-y-3"><Skeleton className="h-[780px] w-full" /></div>}
+        <div
+          ref={scroller}
+          className={`relative min-h-0 flex-1 select-none overflow-auto bg-navy-900/[0.05] p-4 ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
+          tabIndex={0}
+          aria-label="Páginas do documento — roda do rato para zoom, arrastar para mover"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onKeyDown={(e) => {
+            if (e.key === "+" || e.key === "=") stepZoom(1);
+            if (e.key === "-") stepZoom(-1);
+            if (e.key === "0") setZoom("page");
+            if (e.key === "PageDown") { e.preventDefault(); goTo(Math.min(numPages, page + 1)); }
+            if (e.key === "PageUp") { e.preventDefault(); goTo(Math.max(1, page - 1)); }
+          }}
+        >
+          {!doc && <div className="mx-auto max-w-[600px]"><Skeleton className="h-[780px] w-full" /></div>}
           {doc?.kind === "image" && (
             <img
               src={doc.url}
               alt={`Documento ${doc.fileName}`}
-              className="mx-auto origin-top rounded-md bg-white shadow-card transition-transform"
-              style={{ width: zoom === "fit" ? "100%" : `${zoom * 100}%`, maxWidth: zoom === "fit" ? 900 : "none", transform: `rotate(${rotation}deg)` }}
+              draggable={false}
+              onLoad={(e) => setBase({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+              className="mx-auto block max-w-none rounded-md bg-white shadow-card"
+              style={base ? { width: base.w * scale, transform: `rotate(${rotation}deg)` } : { maxWidth: "100%" }}
             />
           )}
           {doc?.kind === "pdf" && failed && (
@@ -157,12 +244,19 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
               <a href={doc.url} download={doc.fileName} className="mt-2 inline-block text-sm font-semibold text-brand-600 hover:underline">Descarregar o ficheiro</a>
             </div>
           )}
-          {doc?.kind === "pdf" && !failed && !pdf && <div className="mx-auto max-w-[600px]"><Skeleton className="h-[780px] w-full" /></div>}
-          {pdf && (
-            <div className="flex flex-col items-center gap-4">
+          {doc?.kind === "pdf" && !failed && (!pdf || !base) && <div className="mx-auto max-w-[600px]"><Skeleton className="h-[780px] w-full" /></div>}
+          {pdf && base && (
+            <div className="flex min-w-max flex-col items-center gap-4">
               {Array.from({ length: numPages }, (_, i) => (
-                <div key={i} ref={(el) => { pageRefs.current[i] = el; }} data-page={i + 1} className="rounded-sm bg-white shadow-card">
-                  <PdfPage pdf={pdf} number={i + 1} scale={zoom} fitWidth={Math.max(0, width - 8)} rotation={rotation} />
+                <div
+                  key={i}
+                  ref={(el) => { pageRefs.current[i] = el; }}
+                  data-page={i + 1}
+                  className="overflow-hidden rounded-sm bg-white shadow-card"
+                  // Tamanho imediato (o canvas redesenha depois): o zoom no cursor não salta.
+                  style={{ width: Math.floor(base.w * scale), minHeight: Math.floor(base.h * scale) }}
+                >
+                  <PdfPage pdf={pdf} number={i + 1} scale={scale} rotation={rotation} />
                 </div>
               ))}
             </div>
@@ -174,16 +268,14 @@ export function DocumentViewer({ document: doc, className = "" }: { document: In
 }
 
 /** Uma página desenhada num canvas (nítida em ecrãs de alta densidade). */
-function PdfPage({ pdf, number, scale, fitWidth = 0, rotation }: { pdf: PDFDocumentProxy; number: number; scale: Zoom; fitWidth?: number; rotation: number }) {
+function PdfPage({ pdf, number, scale, rotation }: { pdf: PDFDocumentProxy; number: number; scale: number; rotation: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let cancelled = false;
     let task: { cancel: () => void } | null = null;
     void pdf.getPage(number).then((p) => {
       if (cancelled || !canvas.current) return;
-      const base = p.getViewport({ scale: 1, rotation });
-      const s = scale === "fit" ? (fitWidth > 0 ? Math.min(fitWidth, 1100) / base.width : 1) : scale;
-      const viewport = p.getViewport({ scale: s, rotation });
+      const viewport = p.getViewport({ scale, rotation });
       const ratio = window.devicePixelRatio || 1;
       const el = canvas.current;
       el.width = Math.floor(viewport.width * ratio);
@@ -198,6 +290,6 @@ function PdfPage({ pdf, number, scale, fitWidth = 0, rotation }: { pdf: PDFDocum
       cancelled = true;
       task?.cancel();
     };
-  }, [pdf, number, scale, fitWidth, rotation]);
+  }, [pdf, number, scale, rotation]);
   return <canvas ref={canvas} className="block max-w-none" />;
 }

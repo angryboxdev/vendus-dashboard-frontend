@@ -3,7 +3,7 @@ import { AlertBanner, Button, FIELD, IconChevronDown, IconPlus, IconTrash, LABEL
 import type { Category, FinanceInvoice, InvoiceField, InvoiceLine, Supplier } from "../../domain/entities/invoice.ts";
 import { linesTotalCents, shouldOpenDetail, supplierWithSameNif, type ReviewIssue } from "../../domain/services/review.ts";
 import { applyMismatchFix, diagnoseLinesMismatch } from "../../domain/services/lines-mismatch.ts";
-import { centsToInput, dmy, eur, parseEuro } from "./format.ts";
+import { centsToInput, eur, parseEuro } from "./format.ts";
 
 /**
  * Peças da revisão partilhadas pelas três opções do protótipo (A ecrã inteiro, B caixa de
@@ -251,55 +251,6 @@ export function DetailSection({ invoice, categories, onLines, onFix }: { invoice
         </div>
       )}
     </section>
-  );
-}
-
-/** O ficheiro original. Sem ficheiro (dados de demonstração), uma pré-visualização simulada. */
-export function DocumentPreview({ invoice, categories, className = "hidden min-h-0 flex-col border-r border-line bg-navy-900/[0.04] lg:flex" }: { invoice: FinanceInvoice; categories: Category[]; className?: string }) {
-  const url = invoice.documentUrl;
-  const isImage = /\.(jpe?g|png)$/i.test(invoice.documentName);
-  return (
-    <div className={className}>
-      <p className="truncate px-4 py-2 text-xs text-ink-secondary" title={invoice.documentName}>{invoice.documentName}{!url && " · pré-visualização simulada (protótipo)"}</p>
-      <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
-        {url && isImage && <img src={url} alt={`Documento ${invoice.documentName}`} className="mx-auto max-w-full rounded-lg shadow-card" />}
-        {url && !isImage && <iframe src={url} title={`Documento ${invoice.documentName}`} className="h-full min-h-[70vh] w-full rounded-lg bg-white shadow-card" />}
-        {!url && <SimulatedDocument invoice={invoice} categories={categories} />}
-      </div>
-    </div>
-  );
-}
-
-function SimulatedDocument({ invoice, categories }: { invoice: FinanceInvoice; categories: Category[] }) {
-  const cat = categories.find((c) => c.id === invoice.categoryId)?.name;
-  return (
-    <article className="mx-auto max-w-[560px] rounded-lg bg-white p-8 font-mono text-[12px] leading-relaxed text-neutral-800 shadow-card">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-[15px] font-bold">{invoice.supplier.name || "—"}</p>
-          <p>NIF {invoice.supplier.nif ?? "—"}</p>
-        </div>
-        <div className="grid h-16 w-16 shrink-0 grid-cols-4 gap-0.5 rounded bg-white p-1 ring-1 ring-neutral-300" aria-label="QR da AT (ilustrativo)">
-          {Array.from({ length: 16 }, (_, i) => <span key={i} className={(i * 7) % 3 === 0 ? "bg-neutral-800" : "bg-white"} />)}
-        </div>
-      </div>
-      <p className="mt-6 text-[13px] font-bold">{invoice.documentType === "credit_note" ? "NOTA DE CRÉDITO" : "FATURA"} {invoice.number}</p>
-      <p>Data {dmy(invoice.issueDate)} · Vencimento {dmy(invoice.dueDate)}</p>
-      <table className="mt-4 w-full">
-        <tbody>
-          {(invoice.lines.length > 0 ? invoice.lines : [{ id: "x", description: cat ?? "Fornecimento", totalCents: invoice.totalCents }]).map((l) => (
-            <tr key={l.id} className="border-b border-dashed border-neutral-300">
-              <td className="py-1">{l.description || "—"}</td>
-              <td className="py-1 text-right">{eur(l.totalCents)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="mt-4 space-y-0.5 text-right">
-        <p>IVA {eur(invoice.vatCents)}</p>
-        <p className="text-[14px] font-bold">TOTAL {eur(invoice.totalCents)}</p>
-      </div>
-    </article>
   );
 }
 
