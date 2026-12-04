@@ -6,12 +6,12 @@ import { isItemActive, splitBottom } from "../../domain/services/nav-state.servi
 import type { UseSidebarResult } from "./use-sidebar.ts";
 
 const ICON_BTN = "relative flex h-10 w-10 items-center justify-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ED5C32]";
-const iconClass = (active: boolean) => `${ICON_BTN} ${active ? "bg-[#24324F] text-white shadow-[inset_3px_0_0_#C9643A]" : "text-slate-300 hover:bg-white/5 hover:text-white"}`;
+const iconClass = (active: boolean) => `${ICON_BTN} sb-link ${active ? "is-active" : ""}`;
 
 /** Rótulo ao passar o rato ou focar com o teclado (o nome acessível vem do `aria-label`). */
 function Tip({ text }: { text: string }) {
   return (
-    <span aria-hidden="true" className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-xs font-medium text-white shadow-lg group-hover:block group-focus-within:block">
+    <span aria-hidden="true" className="pointer-events-none absolute left-full top-1/2 z-50 ml-3 hidden -translate-y-1/2 whitespace-nowrap sb-tip rounded-md px-2 py-1 text-xs font-medium shadow-lg group-hover:block group-focus-within:block">
       {text}
     </span>
   );
@@ -90,23 +90,23 @@ function GroupIcon({ group, active, badges }: { group: NavGroup; active: boolean
       </button>
       {!open && <Tip text={group.label} />}
       {open && (
-        <div ref={panel} role="menu" aria-label={group.label} className="fixed left-[76px] z-50 w-56 rounded-xl border border-white/10 bg-[#1B2438] p-2 shadow-2xl" style={pos}>
-          <p className="px-3 pb-1.5 pt-1 text-xs font-semibold uppercase tracking-wide text-slate-400">{group.label}</p>
+        <div ref={panel} role="menu" aria-label={group.label} className="fixed left-[76px] z-50 w-56 rounded-xl border sb-menu p-2 shadow-2xl" style={pos}>
+          <p className="px-3 pb-1.5 pt-1 sb-muted text-xs font-semibold uppercase tracking-wide">{group.label}</p>
           {group.items.map((i, idx) => {
             const b = i.badgeKey ? (badges[i.badgeKey] ?? 0) : 0;
             // Subgrupo (ex.: «Inventário»): título antes do primeiro item e itens indentados.
             const subTitle = i.subgroup && group.items[idx - 1]?.subgroup !== i.subgroup ? i.subgroup : null;
             return (
               <div key={i.path}>
-              {subTitle && <p className="px-3 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500">{subTitle}</p>}
+              {subTitle && <p className="px-3 pb-0.5 pt-1.5 sb-muted text-[11px] font-semibold uppercase tracking-wide opacity-80">{subTitle}</p>}
               <NavLink
                 role="menuitem"
                 to={i.path}
                 end={i.end}
                 onClick={() => setOpen(false)}
                 className={({ isActive }) =>
-                  `flex items-center justify-between gap-2 rounded-lg ${i.subgroup ? "pl-6 pr-3" : "px-3"} py-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ED5C32] ${
-                    isActive || i.match?.some((p) => isItemActive(p, pathname)) ? "bg-[#24324F] font-semibold text-white" : "text-slate-300 hover:bg-white/5 hover:text-white"
+                  `sb-link flex items-center justify-between gap-2 rounded-lg ${i.subgroup ? "pl-6 pr-3" : "px-3"} py-2 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ED5C32] ${
+                    isActive || i.match?.some((p) => isItemActive(p, pathname)) ? "is-active font-semibold" : ""
                   }`
                 }
               >
@@ -144,7 +144,7 @@ export function CollapsedSidebarBody({
       <div className="flex flex-col items-center gap-3 pb-3 pt-4">
         <div className="h-2 w-2 rounded-full bg-gradient-to-br from-[#ED5C32] to-[#EF8935]" aria-hidden="true" />
         <div className="group relative">
-          <button type="button" aria-label="Expandir barra lateral" aria-expanded={false} onClick={onExpand} className={`${ICON_BTN} text-slate-300 hover:bg-white/5 hover:text-white`}>
+          <button type="button" aria-label="Expandir barra lateral" aria-expanded={false} onClick={onExpand} className={`${ICON_BTN} sb-link`}>
             <AppIcon name="expand" />
           </button>
           <Tip text="Expandir" />
@@ -160,7 +160,7 @@ export function CollapsedSidebarBody({
         )}
       </nav>
       {splitBottom(tree).bottom.length > 0 && (
-        <nav aria-label="Configurações" className="flex flex-col items-center gap-1 border-t border-white/10 py-2">
+        <nav aria-label="Configurações" className="flex flex-col items-center gap-1 border-t sb-divider py-2">
           {splitBottom(tree).bottom.map((e) =>
             e.kind === "item" ? (
               <ItemIcon key={e.path} item={e} badge={e.badgeKey ? (badges[e.badgeKey] ?? 0) : 0} />
@@ -170,9 +170,9 @@ export function CollapsedSidebarBody({
           )}
         </nav>
       )}
-      <div className="flex flex-col items-center border-t border-white/10 py-3">
+      <div className="flex flex-col items-center border-t sb-divider py-3">
         <div className="group relative">
-          <button type="button" aria-label="Sair" onClick={onSignOut} className={`${ICON_BTN} text-slate-300 hover:bg-white/5 hover:text-white`}>
+          <button type="button" aria-label="Sair" onClick={onSignOut} className={`${ICON_BTN} sb-link`}>
             <AppIcon name="logout" />
           </button>
           <Tip text="Sair" />

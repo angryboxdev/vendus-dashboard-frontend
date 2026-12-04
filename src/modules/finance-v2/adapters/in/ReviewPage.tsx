@@ -1,0 +1,136 @@
+import { useEffect, useState, type ReactNode } from "react";
+import logo from "./assets/mezza-logo.png";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { AlertBanner, Button, IconChevronLeft, Skeleton } from "../../../../components/ui/index.ts";
+import { READ_SOURCE_LABEL } from "./format.ts";
+import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
+import { useFinanceV2Module } from "../../finance-v2.module.tsx";
+import { DocumentViewer } from "./DocumentViewer.tsx";
+import { DetailSection, DuplicateWarning, EssentialFields, IssuesSummary, Section, StockToggle } from "./review-parts.tsx";
+import { INVOICES_PATH, reviewPath } from "./routes.ts";
+import { useReviewDraft } from "./use-review-draft.ts";
+import { useLineCheck } from "./use-line-check.ts";
+import { LineCheckBar } from "./LineCheckBar.tsx";
+import { SplitPane } from "./SplitPane.tsx";
+import { GLASS_BACKDROP, GLASS_BAR, GLASS_PANEL } from "./glass.ts";
+
+const PATHS = { invoices: INVOICES_PATH, review: reviewPath };
+
+/**
+ * Opção A — revisão em ecrã inteiro (Q20): o documento original à esquerda, o formulário à direita
+ * e «Confirmar e seguinte» em baixo. Só o essencial à vista; o «Detalhe» abre sozinho se houver
+ * problema lá dentro (Q21).
+ */
+export function ReviewPage() {
+  const { id = "" } = useParams();
+  const navigate = useNavigate();
+  const r = useReviewDraft(id);
+  const mod = useFinanceV2Module();
+  const check = useLineCheck(r.draft?.lines ?? []);
+  const [doc, setDoc] = useState<{ id: string; value: InvoiceDocument | null } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void mod.openDocument.execute(id).then((d) => alive && setDoc({ id, value: d }));
+    return () => {
+      alive = false;
+    };
+  }, [id, mod]);
+
+  if (r.loading || (r.stored && !r.draft)) {
+    return <FullScreen><div className="m-auto w-full max-w-xl space-y-3 p-6">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}</div></FullScreen>;
+  }
+  if (!r.stored || !r.draft) {
+    return (
+      <FullScreen>
+        <div className="m-auto max-w-sm p-6 text-center">
+          <p className="text-sm font-medium text-navy-900">Esta fatura já não existe.</p>
+          <Link to={PATHS.invoices} className="mt-3 inline-block text-sm font-semibold text-brand-600 hover:underline">Voltar às faturas</Link>
+        </div>
+      </FullScreen>
+    );
+  }
+  const draft = r.draft;
+
+  const confirm = async () => {
+    const next = await r.confirm();
+    if (next === false) return;
+    navigate(next ? PATHS.review(next) : PATHS.invoices);
+  };
+  const saveAndExit = async () => {
+    await r.save();
+    navigate(PATHS.invoices);
+  };
+
+  return (
+    <FullScreen>
+      <header className={`flex flex-wrap items-center gap-3 border-b px-4 py-3 sm:px-6 ${GLASS_BAR}`}>
+        <img src={logo} alt="Mezza" className="fv2-logo h-7 w-auto" />
+        <span className="h-5 w-px bg-line" aria-hidden />
+        <Link to={PATHS.invoices} className="inline-flex items-center gap-1 text-sm font-medium text-ink-secondary hover:text-navy-900">
+          <IconChevronLeft size={16} /> Faturas
+        </Link>
+        <span className="h-5 w-px bg-line" aria-hidden />
+        <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-navy-900">
+          {r.isConfirmed ? "Fatura confirmada" : "Rever fatura"}
+          {draft.supplier.name && <span className="font-normal text-ink-secondary"> · {draft.supplier.name}</span>}
+        </h1>
+        <span className="rounded-md bg-surface-soft px-2 py-0.5 text-xs text-ink-secondary">{READ_SOURCE_LABEL[draft.readSource]}</span>
+        {!r.isConfirmed && r.position.total > 0 && <span className="text-sm tabular-nums text-ink-secondary">{r.position.index} de {r.position.total}</span>}
+      </header>
+
+      <SplitPane
+        initialRight={660}
+        left={
+        <DocumentViewer
+          key={`doc-${id}`}
+          document={doc?.id === id ? doc.value : null}
+          className="flex-1"
+          focusLine={check.focused ? { key: check.requestKey, line: { description: check.focused.description, totalCents: check.focused.totalCents, unitCents: check.focused.unitCents } } : null}
+          hoverLine={check.hovered ? { id: check.hovered.id, line: { description: check.hovered.description, totalCents: check.hovered.totalCents, unitCents: check.hovered.unitCents } } : null}
+          overlay={<LineCheckBar check={check} />}
+        />
+        }
+        right={
+        // key: os campos com texto local (valores) recomeçam ao passar à fatura seguinte.
+        <div key={draft.id} className={`h-full min-h-0 overflow-y-auto border-l border-white/60 ${GLASS_PANEL}`}>
+          <div className="mx-auto max-w-xl space-y-5 p-4 sm:p-6">
+            <DuplicateWarning draft={draft} />
+            {r.error && <AlertBanner tone="danger" title="Ainda não dá para confirmar">{r.error}</AlertBanner>}
+            <Section title="Essencial">
+              <EssentialFields draft={draft} issues={r.issues} categories={r.categories} suppliers={r.suppliers} update={r.update} />
+            </Section>
+            {r.showStock && (
+              <Section title="Stock">
+                <StockToggle draft={draft} update={r.update} />
+              </Section>
+            )}
+            <DetailSection
+              invoice={draft}
+              categories={r.categories}
+              onLines={(lines) => r.update({ lines })}
+              onFix={(fixed) => r.update({ lines: fixed.lines, totalCents: fixed.totalCents })}
+              onLocate={check.focus}
+              onHover={check.hover}
+              activeLineId={check.focused?.id ?? null}
+              checkedIds={check.checked}
+            />
+            {r.isConfirmed && <p className="text-xs text-ink-muted">Confirmada. As alterações ficam registadas no histórico da fatura.</p>}
+          </div>
+        </div>
+        }
+      />
+
+      <footer className={`flex flex-wrap items-center gap-3 border-t px-4 py-3 sm:px-6 ${GLASS_BAR}`}>
+        <IssuesSummary issues={r.issues} />
+        {!r.isConfirmed && <Button variant="secondary" onClick={() => void saveAndExit()} disabled={r.busy}>Guardar e sair</Button>}
+        <Button variant="primary" onClick={() => void confirm()} disabled={r.blocking.length > 0} loading={r.busy}>
+          {r.isConfirmed ? "Guardar alterações" : r.position.nextId ? "Confirmar e seguinte" : "Confirmar"}
+        </Button>
+      </footer>
+    </FullScreen>
+  );
+}
+
+function FullScreen({ children }: { children: ReactNode }) {
+  return <div className={`fixed inset-0 z-30 flex flex-col ${GLASS_BACKDROP}`}>{children}</div>;
+}

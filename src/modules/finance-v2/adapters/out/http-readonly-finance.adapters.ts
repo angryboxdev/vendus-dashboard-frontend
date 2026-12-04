@@ -1,0 +1,454 @@
+import { apiGet } from "../../../../lib/api.ts";
+import type { Category, FinanceInvoice, InvoiceLine, OriginChannel, Supplier } from "../../domain/entities/invoice.ts";
+import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
+import type { ReceivedDocument, ReceivedDocumentStatus } from "../../domain/entities/received-document.ts";
+import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
+import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
+import type { CategoryCatalogPort } from "../../domain/ports/out/category-catalog.port.ts";
+import type { CategoryCatalog, CategoryGroup, Subcategory } from "../../domain/entities/category-catalog.ts";
+import { invoiceCategories } from "../../domain/services/category-rules.ts";
+import { FAKE_DRE_LINES } from "./fake-data.ts";
+import { mergeManualPayment, usageOf } from "./in-memory-finance.adapters.ts";
+import type { CommitmentDraft, Obligation } from "../../domain/entities/obligation.ts";
+import type { PayablesPort } from "../../domain/ports/out/payables.port.ts";
+import type { BatchPlan } from "../../domain/services/batch-payment.ts";
+import type { InvoiceApiPort, InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
+import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
+
+/**
+ * Dados REAIS (API do backend), SÓ DE LEITURA — para ver o protótipo com as faturas verdadeiras de um
+ * mês. O backend local usa a base de dados de produção: por isso nada é escrito. Confirmar, guardar e
+ * registar pagamento ficam numa camada local (no browser) e perdem-se ao recarregar; carregar
+ * ficheiros está desligado.
+ *
+ * Contrato usado (GET, já existentes): /api/invoices, /api/invoices/lines,
+ * /api/bank-statements/invoices/open-balances, /api/bank-statements/invoices/:id/movements,
+ * /api/financial-base/{cost-center-groups,cost-center-categories,suppliers}, /api/invoices/email-intake.
+ */
+
+// ── DTOs do backend (só os campos usados) ──
+interface InvoiceDto {
+  id: string;
+  supplierId: string | null;
+  supplierName: string;
+  supplierNifSnapshot: string | null;
+  invoiceNumber: string;
+  invoiceDate: string;
+  dueDate: string | null;
+  paidAt: string | null;
+  totalVat: number;
+  totalWithVat: number;
+  documentType: "invoice" | "credit_note";
+  status: string;
+  attachmentUrl: string | null;
+  source: "manual" | "pdf_import" | "image_import";
+  aiConfidence: number | null;
+  isPossibleDuplicate?: boolean;
+  costCenterCategoryId: string | null;
+  reconciliationStatus: "none" | "pending_reconciliation" | "partially_reconciled" | "reconciled";
+  paymentMethod: string | null;
+  stockReviewOverride: "auto" | "force_review" | "force_skip" | string;
+  createdAt: string;
+  updatedAt: string;
+  obligation?: unknown;
+  intakeSource?: "email" | null;
+}
+interface LineDto {
+  id: string;
+  invoiceId: string;
+  description: string;
+  quantity: number;
+  unitCostWithoutVat: number;
+  vatRate: number;
+  totalWithVat: number;
+  costCenterCategoryId: string | null;
+}
+interface MovementDto {
+  movementId: string;
+  bookingDate: string;
+  description: string;
+  allocatedAmountCents: number;
+}
+interface GroupDto { id: string; name: string; isActive: boolean }
+interface CategoryDto { id: string; groupId: string; name: string; isActive: boolean; stockReviewPolicy?: string }
+interface SupplierDto { id: string; name: string; nif: string | null }
+interface EmailIntakeDto {
+  address: { email: string } | null;
+  recent: Array<{ id: string; filename: string; sender: string | null; receivedAt: string; status: string; retrying: boolean; invoiceId: string | null; message: string | null }>;
+}
+
+const TO_REVIEW = new Set(["draft_ai", "pending_review"]);
+const ymd = (s: string | null) => (s ? s.slice(0, 10) : null);
+
+function channelOf(i: InvoiceDto): OriginChannel {
+  if (i.intakeSource === "email") return "email";
+  if (i.source === "image_import") return "photo";
+  if (i.source === "manual") return "manual";
+  return "upload";
+}
+
+function manualMethod(paymentMethod: string | null): PaymentMethod {
+  return paymentMethod && /cash|numer|dinheiro|caixa/i.test(paymentMethod) ? "off_bank" : "company_account";
+}
+
+/** O que o backend já tem, no formato do protótipo. Campos sem equivalente ficam vazios/neutros. */
+export function toFinanceInvoice(i: InvoiceDto, lines: LineDto[], openCents: number | undefined, senders: Map<string, string>): FinanceInvoice {
+  const total = i.totalWithVat;
+  const matched = i.documentType === "credit_note" ? (i.reconciliationStatus === "reconciled" ? total : 0) : openCents === undefined ? 0 : Math.max(0, total - openCents);
+  const bankCovers = matched !== 0;
+  const paidNoBank = i.status === "paid" && !bankCovers;
+  const created = i.createdAt;
+  const emailFrom = senders.get(i.id) ?? null;
+  return {
+    id: i.id,
+    documentType: i.documentType,
+    reviewStatus: TO_REVIEW.has(i.status) ? "to_review" : "confirmed",
+    supplier: { id: i.supplierId, name: i.supplierName, nif: i.supplierNifSnapshot },
+    number: i.invoiceNumber,
+    issueDate: ymd(i.invoiceDate)!,
+    dueDate: ymd(i.dueDate),
+    totalCents: total,
+    vatCents: i.totalVat,
+    categoryId: i.costCenterCategoryId,
+    categoryFromHistory: false,
+    lines: lines.map<InvoiceLine>((l) => ({
+      id: l.id,
+      description: l.description,
+      quantity: l.quantity,
+      unitCents: l.unitCostWithoutVat,
+      vatRate: l.vatRate,
+      totalCents: l.totalWithVat,
+      categoryId: l.costCenterCategoryId,
+    })),
+    // O backend ainda não guarda como foi lida (QR/modelo/IA) nem o IVA por taxa do QR.
+    readSource: i.source === "manual" ? "unknown" : i.aiConfidence !== null ? "ai" : "unknown",
+    lowConfidenceFields: [],
+    documentName: i.attachmentUrl ? decodeURIComponent(i.attachmentUrl.split("/").pop() ?? "documento") : `${i.invoiceNumber}.pdf`,
+    documentUrl: i.attachmentUrl,
+    sendToStock: i.stockReviewOverride === "force_review" ? true : i.stockReviewOverride === "force_skip" ? false : null,
+    possibleDuplicateOf: i.isPossibleDuplicate ? "?" : null,
+    bankMatchedCents: matched,
+    manualPayment: paidNoBank ? { method: manualMethod(i.paymentMethod), date: ymd(i.paidAt) ?? ymd(i.updatedAt)! } : null,
+    origin: { channel: channelOf(i), at: created, by: null, emailFrom },
+    bankMovements: [],
+    history: [
+      { at: created, label: emailFrom ? `Recebida por email de ${emailFrom}` : "Registada na app", by: null },
+      ...(i.paidAt ? [{ at: `${ymd(i.paidAt)}T12:00:00.000Z`, label: bankCovers ? "Paga (conciliada com o banco)" : "Marcada como paga", by: null }] : []),
+    ],
+    qrVat: null,
+  };
+}
+
+async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<void>): Promise<void> {
+  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(run));
+}
+
+/** Leituras partilhadas pelos três adapters (cache + camada local das alterações). */
+export class HttpReadOnlyFinanceSource {
+  readonly from: string;
+  readonly to: string;
+  private cache: Promise<{ invoices: FinanceInvoice[]; catalog: Omit<CategoryCatalog, "usage">; suppliers: Supplier[]; intake: EmailIntakeDto | null }> | null = null;
+  /** Catálogo alterado no protótipo (só no browser). */
+  catalogOverlay: Omit<CategoryCatalog, "usage"> | null = null;
+  /** Alterações feitas no protótipo: só no browser, nunca enviadas. */
+  readonly overlay = new Map<string, FinanceInvoice>();
+  private readonly listeners = new Set<() => void>();
+
+  constructor(from: string, to: string) {
+    this.from = from;
+    this.to = to;
+  }
+
+  subscribe(l: () => void): () => void {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  }
+  emit(): void {
+    for (const l of this.listeners) l();
+  }
+
+  load() {
+    this.cache ??= this.fetchAll();
+    return this.cache;
+  }
+
+  private async fetchAll() {
+    const [month, drafts, reviews, allLines, groups, cats, sups, intake] = await Promise.all([
+      apiGet<InvoiceDto[]>(`/api/invoices?from=${this.from}&to=${this.to}`),
+      apiGet<InvoiceDto[]>(`/api/invoices?status=draft_ai`),
+      apiGet<InvoiceDto[]>(`/api/invoices?status=pending_review`),
+      apiGet<LineDto[]>(`/api/invoices/lines`),
+      apiGet<GroupDto[]>(`/api/financial-base/cost-center-groups`),
+      apiGet<CategoryDto[]>(`/api/financial-base/cost-center-categories`),
+      apiGet<SupplierDto[]>(`/api/financial-base/suppliers`),
+      apiGet<EmailIntakeDto>(`/api/invoices/email-intake`).catch(() => null),
+    ]);
+    const byId = new Map<string, InvoiceDto>();
+    for (const i of [...month, ...drafts, ...reviews]) if (i.status !== "cancelled" && !i.obligation) byId.set(i.id, i);
+    const dtos = [...byId.values()];
+
+    const open: Record<string, number> = {};
+    const ids = dtos.filter((i) => i.documentType === "invoice").map((i) => i.id);
+    for (let k = 0; k < ids.length; k += 80) {
+      Object.assign(open, await apiGet<Record<string, number>>(`/api/bank-statements/invoices/open-balances?ids=${ids.slice(k, k + 80).join(",")}`));
+    }
+    const linesBy = new Map<string, LineDto[]>();
+    for (const l of allLines) if (byId.has(l.invoiceId)) linesBy.set(l.invoiceId, [...(linesBy.get(l.invoiceId) ?? []), l]);
+    const senders = new Map<string, string>();
+    for (const a of intake?.recent ?? []) if (a.invoiceId && a.sender) senders.set(a.invoiceId, a.sender);
+
+    const invoices = dtos.map((i) => toFinanceInvoice(i, linesBy.get(i.id) ?? [], open[i.id], senders));
+
+    // Movimentos do banco só das que têm alguma coisa conciliada.
+    const reconciled = invoices.filter((i) => i.bankMatchedCents !== 0);
+    await inBatches(reconciled, 6, async (inv) => {
+      const movs = await apiGet<MovementDto[]>(`/api/bank-statements/invoices/${encodeURIComponent(inv.id)}/movements`).catch(() => []);
+      inv.bankMovements = movs.map((m) => ({ date: m.bookingDate, account: "Banco", description: m.description, amountCents: m.allocatedAmountCents }));
+      for (const m of movs) inv.history.push({ at: `${m.bookingDate}T08:00:00.000Z`, label: "Movimento do banco associado", by: null });
+      inv.history.sort((a, b) => a.at.localeCompare(b.at));
+    });
+
+    // Catálogo real; regras que ainda não existem no backend (IVA, linha da DRE) com valores de partida.
+    const dreLines = [...FAKE_DRE_LINES];
+    const catalog: Omit<CategoryCatalog, "usage"> = {
+      modelName: "Restauração",
+      dreLines,
+      groups: groups.filter((g) => g.isActive).map((g) => ({ id: g.id, name: g.name, dreLine: dreLines.find((l) => l === g.name) ?? "Outros gastos" })),
+      subcategories: cats.map((c) => ({ id: c.id, groupId: c.groupId, name: c.name, vat: { kind: "full" }, stockByDefault: c.stockReviewPolicy === "CREATE_REVIEW", active: c.isActive })),
+    };
+    const suppliers: Supplier[] = sups.map((s) => ({ id: s.id, name: s.name, nif: s.nif }));
+    return { invoices, catalog, suppliers, intake };
+  }
+
+  async catalog(): Promise<Omit<CategoryCatalog, "usage">> {
+    return this.catalogOverlay ?? (await this.load()).catalog;
+  }
+
+  async categories(): Promise<Category[]> {
+    return invoiceCategories({ ...(await this.catalog()), usage: {} });
+  }
+
+  async invoices(): Promise<FinanceInvoice[]> {
+    const { invoices } = await this.load();
+    return invoices.map((i) => this.overlay.get(i.id) ?? i);
+  }
+
+  remember(inv: FinanceInvoice): FinanceInvoice {
+    this.overlay.set(inv.id, inv);
+    this.emit();
+    return inv;
+  }
+}
+
+const LOCAL_NOTE = "(só no protótipo — não gravado)";
+
+export class HttpReadOnlyInvoiceApiAdapter implements InvoiceApiPort {
+  private readonly src: HttpReadOnlyFinanceSource;
+  constructor(src: HttpReadOnlyFinanceSource) {
+    this.src = src;
+  }
+  list(): Promise<FinanceInvoice[]> {
+    return this.src.invoices();
+  }
+  async get(id: string): Promise<FinanceInvoice | null> {
+    return (await this.src.invoices()).find((i) => i.id === id) ?? null;
+  }
+  async saveDraft(invoice: FinanceInvoice): Promise<FinanceInvoice> {
+    return this.src.remember(invoice);
+  }
+  async confirm(invoice: FinanceInvoice): Promise<FinanceInvoice> {
+    const event = { at: new Date().toISOString(), label: `Confirmada ${LOCAL_NOTE}`, by: null };
+    return this.src.remember({ ...invoice, reviewStatus: "confirmed", history: [...invoice.history, event] });
+  }
+  async registerPayment(command: RegisterPaymentCommand): Promise<FinanceInvoice> {
+    const inv = await this.get(command.invoiceId);
+    if (!inv) throw new Error("Fatura não encontrada");
+    const event = { at: new Date().toISOString(), label: `Pagamento registado ${LOCAL_NOTE}`, by: null };
+    return this.src.remember({ ...inv, manualPayment: { method: command.method, date: command.date }, history: [...inv.history, event] });
+  }
+  async openDocument(invoiceId: string): Promise<InvoiceDocument | null> {
+    const inv = await this.get(invoiceId);
+    if (!inv?.documentUrl) return null;
+    return { url: inv.documentUrl, kind: /\.(jpe?g|png)(\?|$)/i.test(inv.documentUrl) ? "image" : "pdf", fileName: inv.documentName };
+  }
+  async listCategories(): Promise<Category[]> {
+    return this.src.categories();
+  }
+  async listSuppliers(): Promise<Supplier[]> {
+    return (await this.src.load()).suppliers;
+  }
+  subscribe(listener: () => void): () => void {
+    return this.src.subscribe(listener);
+  }
+}
+
+const INTAKE_STATUS: Record<string, ReceivedDocumentStatus> = {
+  received: "received",
+  processing: "reading",
+  imported: "ready",
+  duplicate: "duplicate",
+  read_error: "read_error",
+  rejected: "not_invoice",
+};
+
+/** Fila de leitura real = os PDFs recebidos por email (só leitura). Carregar ficheiros está desligado. */
+export class HttpReadOnlyIntakeAdapter implements DocumentIntakePort {
+  private readonly src: HttpReadOnlyFinanceSource;
+  constructor(src: HttpReadOnlyFinanceSource) {
+    this.src = src;
+  }
+  async submit(files: IncomingFile[]): Promise<ReceivedDocument[]> {
+    void files;
+    throw new Error("Com dados reais o protótipo é só de leitura: carregar faturas está desligado.");
+  }
+  async list(): Promise<ReceivedDocument[]> {
+    const { intake } = await this.src.load();
+    return (intake?.recent ?? []).map((a) => ({
+      id: a.id,
+      fileName: a.filename,
+      channel: "email",
+      status: INTAKE_STATUS[a.status] ?? "received",
+      attempts: 1,
+      invoiceId: a.invoiceId,
+      errorMessage: a.message,
+      autoConfirmed: false,
+      receivedAt: a.receivedAt,
+    }));
+  }
+  async retry(): Promise<void> {
+    throw new Error("Só leitura.");
+  }
+  async startManualEntry(): Promise<string> {
+    throw new Error("Só leitura.");
+  }
+  subscribe(listener: () => void): () => void {
+    return this.src.subscribe(listener);
+  }
+}
+
+export class HttpReadOnlySettingsAdapter implements FinanceSettingsPort {
+  private readonly src: HttpReadOnlyFinanceSource;
+  /** Alterações só neste browser (nunca enviadas). */
+  private local: Omit<FinanceSettings, "inboundEmailAddress"> = {
+    sendInvoicesToStock: true,
+    autoConfirmWithQr: false,
+    stockModuleActive: true,
+    vatPeriodicity: "quarterly",
+    branch: "restauracao",
+    packages: { deliveryPlatforms: true, salesReconciliation: true, stock: true },
+  };
+  constructor(src: HttpReadOnlyFinanceSource) {
+    this.src = src;
+  }
+  async get(): Promise<FinanceSettings> {
+    const { intake } = await this.src.load();
+    return { ...this.local, inboundEmailAddress: intake?.address?.email ?? null };
+  }
+  async save(settings: FinanceSettings): Promise<FinanceSettings> {
+    const { inboundEmailAddress: _ignored, ...rest } = settings;
+    void _ignored;
+    this.local = rest;
+    this.src.emit();
+    return this.get();
+  }
+}
+
+/** Catálogo real, só de leitura: alterações ficam no browser. */
+export class HttpReadOnlyCategoryCatalogAdapter implements CategoryCatalogPort {
+  private readonly src: HttpReadOnlyFinanceSource;
+  private seq = 0;
+  constructor(src: HttpReadOnlyFinanceSource) {
+    this.src = src;
+  }
+  async get(): Promise<CategoryCatalog> {
+    return { ...(await this.src.catalog()), usage: usageOf(await this.src.invoices()) };
+  }
+  private async put(next: Omit<CategoryCatalog, "usage">) {
+    this.src.catalogOverlay = next;
+    this.src.emit();
+  }
+  async saveGroup(group: CategoryGroup): Promise<void> {
+    const c = await this.src.catalog();
+    const exists = c.groups.some((g) => g.id === group.id);
+    await this.put({ ...c, groups: exists ? c.groups.map((g) => (g.id === group.id ? group : g)) : [...c.groups, group] });
+  }
+  async saveSubcategory(sub: Subcategory): Promise<void> {
+    const c = await this.src.catalog();
+    const exists = c.subcategories.some((x) => x.id === sub.id);
+    await this.put({ ...c, subcategories: exists ? c.subcategories.map((x) => (x.id === sub.id ? sub : x)) : [...c.subcategories, sub] });
+  }
+  async deleteSubcategory(id: string): Promise<void> {
+    const c = await this.src.catalog();
+    await this.put({ ...c, subcategories: c.subcategories.filter((x) => x.id !== id) });
+  }
+  newId(prefix: "grp" | "sub"): string {
+    this.seq += 1;
+    return `local-${prefix}-${this.seq}`;
+  }
+}
+
+/**
+ * «A pagar» em dados reais, só de leitura: ainda sem ocorrências/compromissos reais (a ligar quando
+ * a página for ligada ao backend); pagamentos e vencimentos ficam na camada local do browser.
+ */
+export class HttpReadOnlyPayablesAdapter implements PayablesPort {
+  private readonly src: HttpReadOnlyFinanceSource;
+  private local: Obligation[] = [];
+  private seq = 0;
+  constructor(src: HttpReadOnlyFinanceSource) {
+    this.src = src;
+  }
+  async listObligations(): Promise<Obligation[]> {
+    return this.local;
+  }
+  async statementsCoverUntil(): Promise<string | null> {
+    return null;
+  }
+  async createCommitment(d: CommitmentDraft): Promise<string> {
+    this.seq += 1;
+    const id = `local-cmt-${this.seq}`;
+    const name = d.supplierId ? ((await this.src.load()).suppliers.find((s) => s.id === d.supplierId)?.name ?? d.payeeName) : d.payeeName;
+    this.local = [...this.local, { id, origin: { kind: "commitment", documentName: d.documentName }, supplierId: d.supplierId, payeeName: name, categoryId: d.categoryId, dueDate: d.dueDate, amountCents: d.amountCents, estimated: false, invoiceId: null, bankMatchedCents: 0, manualPayment: null, cancelled: false, suggestedInvoiceIds: [], createdOn: new Date().toISOString().slice(0, 10) }];
+    this.src.emit();
+    return id;
+  }
+  async cancelObligation(id: string): Promise<void> {
+    this.local = this.local.map((o) => (o.id === id ? { ...o, cancelled: true } : o));
+    this.src.emit();
+  }
+  async applyBatchPayment(plan: BatchPlan, payment: { method: PaymentMethod; date: string; mode: "single" | "each" }): Promise<void> {
+    const invoices = await this.src.invoices();
+    const byId = new Map(invoices.map((i) => [i.id, i]));
+    for (const line of plan.lines) {
+      if (line.kind !== "invoice") {
+        this.local = this.local.map((o) => (o.id === line.sourceId ? { ...o, manualPayment: mergeManualPayment(o.manualPayment, line.moneyCents, line.settlesAll, payment) } : o));
+        continue;
+      }
+      const inv = byId.get(line.sourceId);
+      if (!inv) continue;
+      this.src.overlay.set(inv.id, {
+        ...inv,
+        creditAppliedCents: (inv.creditAppliedCents ?? 0) + line.compensatedCents,
+        manualPayment: line.moneyCents > 0 ? mergeManualPayment(inv.manualPayment, line.moneyCents, line.settlesAll, payment) : inv.manualPayment,
+        history: [...inv.history, { at: new Date().toISOString(), label: `Pagamento registado ${LOCAL_NOTE}`, by: null }],
+      });
+    }
+    for (const c of plan.credits) {
+      const nc = byId.get(c.sourceId);
+      if (nc) this.src.overlay.set(nc.id, { ...nc, creditAppliedCents: (nc.creditAppliedCents ?? 0) + c.appliedCents });
+    }
+    this.src.emit();
+  }
+  async linkInvoice(obligationId: string, invoiceId: string): Promise<void> {
+    this.local = this.local.map((o) => (o.id === obligationId ? { ...o, invoiceId, suggestedInvoiceIds: [] } : o));
+    this.src.emit();
+  }
+  async dismissSuggestion(obligationId: string, invoiceId: string): Promise<void> {
+    this.local = this.local.map((o) => (o.id === obligationId ? { ...o, suggestedInvoiceIds: o.suggestedInvoiceIds.filter((i) => i !== invoiceId) } : o));
+    this.src.emit();
+  }
+  async setInvoiceDueDate(invoiceId: string, dueDate: string): Promise<void> {
+    const inv = (await this.src.invoices()).find((i) => i.id === invoiceId);
+    if (inv) this.src.remember({ ...inv, dueDate });
+  }
+}

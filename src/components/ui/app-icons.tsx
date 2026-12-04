@@ -1,5 +1,16 @@
 import type { LucideIcon, LucideProps } from "lucide-react";
 import {
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  MoveHorizontal,
+  RotateCw,
+  ExternalLink,
+  Printer,
+  PanelLeft,
+  Camera,
+  RefreshCw,
+  ScanLine,
   Lock,
   Settings,
   Archive,
@@ -118,6 +129,19 @@ export const APP_ICONS = {
   edit: wrap(Pencil),
   moreVertical: wrap(EllipsisVertical),
   delivery: wrap(Truck),
+  /** Financeiro V2 (protótipo): fotografar fatura, tentar de novo a leitura, leitura de documentos. */
+  camera: wrap(Camera),
+  retry: wrap(RefreshCw),
+  scan: wrap(ScanLine),
+  /** Visualizador de documentos (Financeiro V2). */
+  zoomIn: wrap(ZoomIn),
+  zoomOut: wrap(ZoomOut),
+  fitPage: wrap(Maximize2),
+  fitWidth: wrap(MoveHorizontal),
+  rotate: wrap(RotateCw),
+  external: wrap(ExternalLink),
+  print: wrap(Printer),
+  thumbnails: wrap(PanelLeft),
 } as const;
 
 export type AppIconKey = keyof typeof APP_ICONS;

@@ -1,0 +1,188 @@
+# Módulo: finance-v2
+
+> Status: ativo (protótipo — dados fictícios, sem backend)
+> Última atualização: 2026-12-04 («A pagar»; Configurações: Categorias, Contabilidade, Ramo e módulos; aparência)
+
+## Propósito
+Protótipo do novo Financeiro, página a página (decisões do grilling de 2026-12-01; backend
+`CONTEXT.md`, ADR-0046 e ADR-0047). Começa por **Faturas** (registo de documentos + revisão) e
+**Configurações › Faturas**. Tudo corre contra um «servidor» em memória: serve para validar o fluxo e
+o aspeto antes de ligar o backend real. NÃO substitui ainda o módulo `invoices` nem tem entrada no
+menu (rota `/prototipo/*`, só Admin).
+
+## Conceitos do domínio
+- **Documento recebido** (`received-document.ts`) — ficheiro que entrou (upload/email) antes de ser
+  fatura: recebido → a ler → pronto a rever | duplicado | não é fatura | erro de leitura. Até 3
+  tentativas automáticas; máx. 50 ficheiros por envio; PDF/JPG/PNG até 20 MB.
+- **Estado de pagamento** (`payment-state.ts`, ADR-0047) — o único estado visível, derivado: Por
+  pagar / Em atraso / Paga parcialmente / Paga · a confirmar no banco / Paga / Paga fora do banco /
+  **Paga por compensação** (notas de crédito cobrem tudo; adenda à ADR-0047). Pagamento à mão pode
+  ser parcial (`amountCents`; ausente = pagou o que faltava) e de lote (`transferId`). Igual para
+  faturas, ocorrências e compromissos.
+- **Obrigação** (`obligation.ts`) — ocorrência de recorrência (renda, luz, salários, impostos; pode
+  ser estimada) ou **compromisso pontual** lançado à mão. Com fatura associada deixa de contar (conta
+  a fatura). Sugestões de fatura: várias possíveis, o utilizador decide («Associar» / «Não é esta»).
+- **A pagar** (`services/payables.ts`) — linhas de faturas confirmadas, obrigações e notas de crédito
+  por aplicar (= total − reembolsado pelo banco − já aplicado). Sem período: tudo o que está em aberto.
+  Grupos por urgência (em atraso, sem vencimento, esta semana ≤ 7 dias, próximos 30, mais tarde) ou por
+  fornecedor; totais confirmado vs **previsto** (estimativas nunca somam ao confirmado); saldo do
+  fornecedor = em aberto − notas de crédito (negativo = crédito a seu favor).
+- **Pagamento em lote** (`services/batch-payment.ts`) — valor por linha (> 0 e ≤ em falta), notas de
+  crédito só do mesmo fornecedor e só com faturas (distribuídas pela ordem da lista → paga-se o
+  líquido), uma transferência para tudo só do mesmo fornecedor.
+- **Fatura** (`invoice.ts`) — sempre com documento; fornecedor `id: null` = novo (criado só ao confirmar).
+- **Revisão** (`services/review.ts`) — problemas que bloqueiam ou avisam, quando abrir o «Detalhe»,
+  um NIF = um fornecedor, confirmação automática (Q12c), posição na fila.
+- **Período** (`period.ts`) — mês/trimestre/ano comum ao financeiro (guardado na sessão).
+- **Catálogo de categorias** (`category-catalog.ts`, `services/category-rules.ts`) — Categoria (com a
+  linha da DRE) → Subcategoria (IVA dedutível total/parcial %/não dedutível, sugestão de Stock,
+  ativa). Nome obrigatório e único (categoria: no catálogo; subcategoria: dentro da categoria);
+  parcial = inteiro 1–99. Subcategoria **em uso desativa-se, sem uso apaga-se**; a fatura só vê as
+  ativas (`invoiceCategories`). Ponto de partida = modelo do ramo (ADR-0046). As regras de IVA do
+  modelo fictício são exemplos — a validar com o contabilista.
+- **Configurações** (`services/settings-rules.ts`) — `applySettingsPatch`: os pacotes só existem no
+  ramo restauração (outro ramo desliga-os); Stock ativo = pacote Stock; sem Stock, o envio de faturas
+  ao Stock desliga-se. Periodicidade do IVA mensal/trimestral.
+
+## Ports
+### Entrada (use cases)
+- `SubmitDocuments` — valida e envia ficheiros para a fila de leitura.
+- `ListReceivedDocuments`, `RetryReading`, `StartManualEntry` — observar a fila, tentar de novo,
+  «Lançar à mão» (rascunho vazio com o ficheiro).
+- `RegisterPayment` (recusa sem valor em dívida — ADR-0047), `OpenDocument` (ficheiro a mostrar).
+- `ListInvoices`, `GetInvoice`, `SaveInvoiceDraft`, `ConfirmInvoice` (recusa com razões se houver
+  bloqueios; «novo» com NIF existente passa a ser o existente), `ListReferenceData`.
+- `GetFinanceSettings`, `UpdateFinanceSettings` (aplica as regras do ramo antes de gravar).
+- `GetCategoryCatalog`, `SaveCategoryGroup`, `SaveSubcategory` (recusam com `CatalogValidationError`
+  e as razões), `RemoveSubcategory` (apaga ou desativa conforme o uso).
+- `ListPayables` (linhas + obrigações + até onde há extratos), `RegisterBatchPayment` (recusa com
+  `PayablesValidationError`), `CreateCommitment`, `CancelObligation` (só sem pagamentos),
+  `LinkInvoiceToObligation`, `DismissSuggestion`, `SetInvoiceDueDate`.
+### Saída (dependências do domínio)
+- `DocumentIntakePort` — submit/list/retry/startManualEntry/subscribe (a fila vive no servidor).
+- `InvoiceApiPort` — faturas, categorias, fornecedores, subscribe.
+- `FinanceSettingsPort` — `get`/`save`: envio ao Stock, confirmação automática, email de entrada,
+  periodicidade do IVA, ramo e pacotes.
+- `CategoryCatalogPort` — catálogo (com contagem de uso), gravar categoria/subcategoria, apagar, novo id.
+- `PayablesPort` — obrigações, `statementsCoverUntil`, criar/cancelar compromisso, aplicar o plano de
+  pagamento em lote, associar fatura, recusar sugestão, definir vencimento.
+
+## Adapters
+### Entrada (UI)
+- `InvoicesPage` — «Por rever» (caixa de entrada + «Precisam de atenção») e «Todas» (período,
+  filtro de pagamento, pesquisa, totais); arrastar ficheiros, «Adicionar faturas», «Tirar fotografia».
+  Separador no URL (`?tab=todas|por-rever`). Clicar numa fatura de «Todas» abre a ficha.
+- `ReviewPage` — revisão em ecrã inteiro das faturas por rever; «Confirmar e seguinte».
+- `InvoiceSheetPage` (`/faturas/:id`) — **ficha da fatura**: `DocumentViewer` grande à esquerda e
+  resumo só de leitura à direita (total, estado de pagamento, vencimento, IVA por taxa, movimentos do
+  banco, linhas, origem, histórico); «Editar» troca o resumo pelo formulário no mesmo ecrã,
+  «Registar pagamento» (meio + data), ← → para a vizinha da lista de onde se veio.
+- `DocumentViewer` — pdf.js (carregado à parte), usado na revisão e na ficha: abre com a **página
+  inteira** (A4 completo); **roda do rato = zoom** no ponto do cursor e arrastar move a folha; páginas
+  por setas, miniaturas ou PageUp/PageDown; largura, rodar, descarregar, abrir, imprimir; imagens igual.
+- **Linha → documento (2026-12-03):** clicar numa linha (Detalhe na revisão/edição, lista na ficha)
+  procura-a no texto do PDF (`line-locator.ts`; **passar o rato só realça**, sem zoom: agrupa o texto em linhas visuais e pontua por palavras
+  da descrição + valor, tolerante a abreviaturas e grafias próximas — `similarWord`), faz zoom até a
+  linha inteira caber e realça-a a laranja (cor da marca; mais leve ao passar o rato). `LineCheckBar`:
+  conferir linha a linha («Linha 3 de 40», ‹ ›, ↑/↓, «Conferir» marca e passa à seguinte, contador,
+  Esc) — ajuda de verificação, não gravada. Digitalizações sem texto: aviso «não encontrei».
+- `SplitPane` — divisor arrastável: painel direito com largura fixa (660 px; 360–960, duplo clique
+  repõe, guardado no browser); o documento fica com o resto.
+- **Aparência (2026-12-04):** três temas em `finance-v2-themes.css` (`[data-fv2-theme]`: claro =
+  principal, escuro, cores da marca), escolhidos por ícone na barra lateral (Configurações →
+  Aparência, `lib/appearance.ts`); `?tema=` abre um tema. A barra lateral acompanha.
+- **Aparência premium (2026-12-03, pedido do utilizador):** estilo vidro tipo iOS (`glass.ts`: fundo
+  suave, painéis/cartões translúcidos com desfoque) — exceção às regras do Design System Mezza, só neste
+  módulo. Barra do PDF em pílula de vidro flutuante com ícones agrupados. Linhas da ficha em colunas
+  alinhadas (descrição | IVA | valor) com lápis para editar a linha ali mesmo.
+- Peças comuns: `review-parts.tsx` e `useReviewDraft` (rascunho local, `reset`, problemas, fila).
+- `FinanceV2Layout` — moldura do protótipo: provider, período comum, `ReadingBar`, seletor de opção.
+- `InvoicesPage` — «Por rever» (caixa de entrada + «Precisam de atenção») e «Todas» (período,
+  filtro de pagamento, pesquisa, totais); arrastar ficheiros, «Adicionar faturas», «Tirar fotografia».
+  Separador no URL (`?tab=todas|por-rever`).
+- `ReviewPage` — ecrã inteiro: documento | formulário essencial | Stock | Detalhe; «Confirmar e seguinte».
+- `ReadingBar` — progresso do lote em qualquer página; no fim vira notificação.
+- `SettingsLayout` (`/prototipo/configuracoes/*`) — secções à esquerda: **Categorias**
+  (`SettingsCategoriesPage`: cartões por categoria com a linha da DRE, subcategorias com as regras,
+  diálogos de edição, Apagar/Desativar/Reativar), **Faturas** (`SettingsInvoicesPage`),
+  **Contabilidade** (`SettingsAccountingPage`: periodicidade do IVA), **Ramo e módulos**
+  (`SettingsBranchPage`: ramo com confirmação ao passar a «Outro ramo», pacotes Sim/Não). Peças
+  comuns em `settings-parts.tsx`.
+- `PayablesPage` (`/prototipo/financeiro/a-pagar`) — **A pagar**: 4 totais (em atraso, esta semana,
+  próximos 30 dias, previsto), filtros (pesquisa, fornecedor, tipo, categoria), «Em dívida» | «A
+  confirmar no banco» (pago à mão, com alerta quando o extrato até essa data chegou sem o movimento e
+  «Falta a fatura»), «Por vencimento» | «Por fornecedor», faixa «Devo a …» ao filtrar um fornecedor,
+  seleção → «Registar pagamento» em lote, «Exportar» (CSV), «Novo compromisso». Colunas fixas iguais
+  em todos os grupos. `PayDialog` (valores, notas de crédito, meio, data, transferências, pré-visualização
+  do líquido), `CommitmentDialog`, `ObligationDrawer` (factos, sugestões, associar, cancelar, pagar).
+  Separador «A pagar» na faixa do protótipo com o número de linhas em atraso.
+- Hooks: `useFinanceData` (lê pelos use cases e subscreve), `useSubmitFiles`, `usePeriod`, `usePayables`.
+### Saída
+- `InMemoryFinanceStore` + `InMemoryDocumentIntakeAdapter` / `InMemoryInvoiceApiAdapter` /
+  `InMemoryFinanceSettingsAdapter` / `InMemoryCategoryCatalogAdapter` / `InMemoryPayablesAdapter` — «servidor» simulado (2 leituras em simultâneo, novas tentativas,
+  confirmação automática, um NIF = um fornecedor). Dados em `fake-data.ts`, todos fictícios.
+
+## Decisões de design (ADR resumido)
+- **Fakes primeiro (Q1c):** o composition root liga o store em memória; ligar o backend é trocar só
+  os adapters aqui, página a página. A instância é uma por sessão da app para a fila sobreviver à
+  navegação.
+- **A leitura é do servidor (Q4):** a UI nunca lê ficheiros; só envia e observa (`subscribe`). A barra
+  é uma janela sobre a fila — fechá-la não cancela nada.
+- **Revisão em ecrã inteiro (Q20/Q21):** só o essencial à vista; o «Detalhe» abre sozinho quando as
+  linhas não batem com o total ou têm categorias diferentes.
+- **Ficheiro obrigatório (Q22):** «Lançar à mão» parte sempre de um documento recebido.
+- **Interruptor de Stock (Q23):** só aparece com «Enviar faturas ao Stock» ligado e o Stock ativo.
+- **Ficha separada da revisão (2026-12-02):** uma fatura confirmada abre numa vista só de leitura
+  (o que interessa de relance: pagamento, banco, origem, histórico); editar é uma ação explícita. As
+  opções B (caixa de entrada) e C (guiada) foram experimentadas e retiradas a pedido.
+- **pdf.js (aprovado 2026-12-02):** controlos iguais em todos os browsers; carregado por `import()`
+  dinâmico para não pesar no arranque. Os dados fictícios geram um PDF A4 com jsPDF
+  (`simulated-invoice-pdf.ts`) para o visualizador mostrar sempre um PDF real.
+- **Linhas ≠ total: ajudar a corrigir (2026-12-02):** o QR da AT não traz linhas, só o total e o IVA
+  por taxa (`qrVat`, fidedignos); as linhas vêm do modelo do fornecedor ou da IA. `diagnoseLinesMismatch`
+  diz onde e porquê — por taxa (com QR), linhas lidas sem IVA, arredondamento, linha em falta ou a mais —
+  e `applyMismatchFix` propõe a correção num clique. O bloqueio mantém-se.
+- **Revisão fiscal das correções (2026-12-03, a validar com o contabilista):** nunca se propõe mudar o
+  total (o que conta é o do documento; corrige-se à mão no campo «Total» e fica no histórico). A linha
+  acrescentada (`addedToReconcile`) não herda categoria: exige descrição e categoria antes de confirmar
+  (a subcategoria decide a dedutibilidade do IVA) e fica fora do Stock. Linhas acrescentadas e totais
+  corrigidos ficam no histórico da fatura; o documento original nunca muda.
+- **Origem fica para sempre** na fatura (`origin`: carregada / fotografia / email / à mão, quando, por
+  quem, remetente) — auditoria.
+- **Vencimento como alerta (2026-12-01):** em todas as listas, relativo e com cor («venceu há 2 dias»
+  vermelho, «vence em 3 dias» âmbar até 7 dias, senão a data). «Por rever» e a fila da revisão ficam
+  ordenados por urgência (`sortByUrgency`): uma fatura por rever ainda não entrou em «A pagar». A
+  página «A pagar» continua a ser o sítio principal dos vencimentos.
+- **«A pagar» (grilling de 2026-12-04):** sem período; previsto sempre à parte e com «≈»; ocorrência
+  e fatura sugerida contam a dobrar até o utilizador decidir (nunca se associa sozinho); compensação
+  por nota de crédito é um estado final sem banco. **Exportar em CSV** (UTF-8 com BOM, «;», vírgula
+  decimal — o Excel abre direto). Decidido pelo utilizador em 2026-12-04: fica em CSV (uso pouco
+  frequente; .xlsx exigiria uma dependência nova).
+- **Testes de ficheiro no protótipo:** nomes com «erro», «recibo» ou «dup» simulam erro de leitura,
+  «não é fatura» e duplicado; um PDF/imagem real aparece na revisão (object URL).
+
+## Dados reais (só leitura)
+Seletor «Dados fictícios | Dados reais · novembro» na faixa do protótipo (fica na sessão; recarrega).
+`buildRealFinanceV2Module` liga os adapters `HttpReadOnly*` à API existente (só GET): faturas do mês +
+todas as por rever, linhas, valor em dívida (`open-balances`), movimentos do banco por fatura,
+categorias, fornecedores e faturas por email (remetente e fila). **Nada é escrito**: confirmar, guardar
+e registar pagamento ficam numa camada local do browser; carregar ficheiros está desligado. Sem
+equivalente no backend (por isso neutros): como foi lida (QR/modelo/IA), IVA por taxa do QR, autor das
+ações e histórico completo — a acrescentar quando a página for ligada a sério.
+Configurações em dados reais: o catálogo vem das categorias reais (`cost-center-*`); IVA dedutível e
+linha da DRE ainda não existem no backend (partem de «dedutível» e da linha com o mesmo nome, senão
+«Outros gastos»); ramo, pacotes e periodicidade do IVA são locais. Tudo o que se muda fica no browser.
+«A pagar» em dados reais: faturas e notas de crédito reais; **ainda não há ocorrências de
+recorrências nem compromissos no backend** (o que se cria fica no browser).
+
+## Como testar
+- Domínio/use cases + UI: `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=teste-ficticio npx vitest run src/modules/finance-v2`
+- Abrir: `/prototipo/financeiro/faturas`, `/prototipo/financeiro/a-pagar` e `/prototipo/configuracoes` (Admin).
+
+## Pontos de atenção / dívidas conhecidas
+- Sem backend: o contrato HTTP (fila de documentos recebidos, estado de pagamento derivado) ainda
+  não existe — será desenhado ao ligar cada página.
+- A barra de leitura vive na moldura do protótipo; no produto final sobe para a moldura da app.
+- Período: falta o intervalo livre. Fornecedor: seletor simples (sem pesquisa) no protótipo.
+- «Todas» não pagina (dados fictícios poucos).
+- «A pagar»: falta o filtro por loja (as faturas do protótipo não têm loja).

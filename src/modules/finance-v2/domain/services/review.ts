@@ -1,0 +1,132 @@
+import type { FinanceInvoice, InvoiceField, Supplier } from "../entities/invoice.ts";
+
+/**
+ * Regras da revisão em ecrã inteiro (Q20/Q21): que campos pedem atenção, quando abrir o «Detalhe»
+ * sozinho, o que impede confirmar e quando a confirmação pode ser automática (Q12c).
+ */
+
+export type ReviewIssueKind = "missing" | "low_confidence" | "mismatch" | "duplicate" | "identity";
+
+export interface ReviewIssue {
+  field: InvoiceField | "lines";
+  kind: ReviewIssueKind;
+  message: string;
+  /** Impede «Confirmar». */
+  blocking: boolean;
+}
+
+const FIELD_LABEL: Record<InvoiceField, string> = {
+  supplier: "Fornecedor",
+  number: "Número",
+  issueDate: "Data",
+  dueDate: "Vencimento",
+  total: "Total",
+  vat: "IVA",
+  category: "Categoria",
+};
+
+const eur = (cents: number) =>
+  (cents / 100).toLocaleString("pt-PT", { style: "currency", currency: "EUR" });
+
+export function linesTotalCents(invoice: FinanceInvoice): number {
+  return invoice.lines.reduce((sum, l) => sum + l.totalCents, 0);
+}
+
+function categoryCovered(invoice: FinanceInvoice): boolean {
+  const readLines = invoice.lines.filter((l) => !l.addedToReconcile);
+  if (invoice.categoryId) return true;
+  return readLines.length > 0 && readLines.every((l) => l.categoryId !== null);
+}
+
+export function reviewIssues(invoice: FinanceInvoice): ReviewIssue[] {
+  const issues: ReviewIssue[] = [];
+  const missing = (field: InvoiceField) =>
+    issues.push({ field, kind: "missing", message: `${FIELD_LABEL[field]} em falta`, blocking: true });
+
+  if (!invoice.supplier.name.trim()) missing("supplier");
+  if (!invoice.number.trim()) missing("number");
+  if (!invoice.issueDate) missing("issueDate");
+  if (invoice.totalCents === 0) missing("total");
+  if (!categoryCovered(invoice)) missing("category");
+
+  if (invoice.supplier.name.trim() && !invoice.supplier.nif) {
+    issues.push({ field: "supplier", kind: "identity", message: "Fornecedor sem NIF — fica assinalado como identidade incompleta", blocking: false });
+  }
+
+  if (invoice.lines.length > 0) {
+    const sum = linesTotalCents(invoice);
+    if (sum !== invoice.totalCents) {
+      issues.push({ field: "lines", kind: "mismatch", message: `As linhas somam ${eur(sum)}, o total é ${eur(invoice.totalCents)}`, blocking: true });
+    }
+  }
+
+  for (const l of invoice.lines.filter((x) => x.addedToReconcile)) {
+    if (!l.description.trim() || !l.categoryId) {
+      issues.push({
+        field: "lines",
+        kind: "missing",
+        message: `Diga o que é a linha acrescentada de ${eur(l.totalCents)} (descrição e categoria) — a categoria decide se o IVA é dedutível`,
+        blocking: true,
+      });
+    }
+  }
+
+  if (invoice.possibleDuplicateOf) {
+    issues.push({ field: "number", kind: "duplicate", message: "Possível duplicada: mesmo fornecedor, data e total com outro número", blocking: false });
+  }
+
+  for (const field of invoice.lowConfidenceFields) {
+    if (issues.some((i) => i.field === field && i.kind === "missing")) continue;
+    issues.push({ field, kind: "low_confidence", message: `Confirme ${FIELD_LABEL[field].toLowerCase()}: a leitura teve dúvidas`, blocking: false });
+  }
+  return issues;
+}
+
+export function canConfirm(invoice: FinanceInvoice): boolean {
+  return !reviewIssues(invoice).some((i) => i.blocking);
+}
+
+/** O «Detalhe» (linhas, divisão, descontos) abre sozinho quando há um problema lá dentro. */
+export function shouldOpenDetail(invoice: FinanceInvoice): boolean {
+  if (invoice.lines.length === 0) return false;
+  if (linesTotalCents(invoice) !== invoice.totalCents) return true;
+  const cats = new Set(invoice.lines.map((l) => l.categoryId).filter((c): c is string => c !== null));
+  if (cats.size > 1) return true;
+  return !invoice.categoryId && invoice.lines.some((l) => l.categoryId === null);
+}
+
+/** Um NIF = um fornecedor: ao escrever um NIF de um fornecedor que já existe, propõe-se esse. */
+export function supplierWithSameNif(nif: string | null, suppliers: readonly Supplier[], exceptId?: string | null): Supplier | null {
+  const n = normalizeNif(nif);
+  if (!n) return null;
+  return suppliers.find((s) => s.id !== exceptId && normalizeNif(s.nif) === n) ?? null;
+}
+
+export function normalizeNif(nif: string | null | undefined): string | null {
+  if (!nif) return null;
+  const n = nif.replace(/[\s.-]/g, "").toUpperCase();
+  return n.length > 0 ? n : null;
+}
+
+/**
+ * Confirmação automática (Q12c, desligada por omissão): só com dados fiscais garantidos — QR da AT,
+ * fornecedor já conhecido, sem suspeita de duplicado, categoria do histórico e nada a bloquear.
+ */
+export function canAutoConfirm(invoice: FinanceInvoice, autoConfirmEnabled: boolean): boolean {
+  return (
+    autoConfirmEnabled &&
+    invoice.readSource === "qr_at" &&
+    invoice.supplier.id !== null &&
+    invoice.possibleDuplicateOf === null &&
+    invoice.categoryFromHistory &&
+    canConfirm(invoice)
+  );
+}
+
+/** Posição na fila «Por rever» e o seguinte depois de confirmar este. */
+export function queuePosition(queueIds: readonly string[], currentId: string): { index: number; total: number; nextId: string | null } {
+  const index = queueIds.indexOf(currentId);
+  const rest = queueIds.filter((id) => id !== currentId);
+  const nextId = index >= 0 ? (queueIds[index + 1] ?? rest[0] ?? null) : (rest[0] ?? null);
+  return { index: index >= 0 ? index + 1 : 0, total: queueIds.length, nextId };
+}

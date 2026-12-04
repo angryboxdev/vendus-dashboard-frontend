@@ -1,0 +1,325 @@
+import { paymentStateOf } from "../../domain/services/invoice-sheet.ts";
+import { useMemo, useRef, useState, type DragEvent } from "react";
+import { GLASS_CARD } from "./glass.ts";
+import { GlassSegmented } from "./GlassSegmented.tsx";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import {
+  AlertBanner,
+  AppIcon,
+  Button,
+  EmptyState,
+  PageShell,
+  SearchInput,
+  Skeleton,
+  TABLE,
+  TD,
+  TH,
+  THEAD,
+  TR,
+  Tabs,
+} from "../../../../components/ui/index.ts";
+import type { FinanceInvoice } from "../../domain/entities/invoice.ts";
+import { inPeriod, periodLabel, shiftPeriod } from "../../domain/entities/period.ts";
+import { outstandingCents } from "../../domain/entities/payment-state.ts";
+import { needsAttention, RECEIVED_STATUS_LABEL, ACCEPTED_TYPES, type ReceivedDocument } from "../../domain/entities/received-document.ts";
+import { reviewIssues } from "../../domain/services/review.ts";
+import { useFinanceV2Module } from "../../finance-v2.module.tsx";
+import { READ_SOURCE_LABEL, dmy, eur, todayYmd } from "./format.ts";
+import { PaymentStateBadge } from "./PaymentStateBadge.tsx";
+import { DueLabel } from "./DueLabel.tsx";
+import { dueLabel, dueUrgency, sortByUrgency } from "../../domain/entities/due-date.ts";
+import { PeriodSelector } from "./PeriodSelector.tsx";
+import { usePeriod } from "./period-context.tsx";
+import { REVIEW_PATH, sheetPath } from "./routes.ts";
+import { useFinanceData } from "./use-finance-data.ts";
+import { useSubmitFiles } from "./use-submit-files.ts";
+
+type Tab = "review" | "all";
+type PaymentFilter = "all" | "open" | "paid";
+
+/**
+ * Faturas = registo de documentos (Q13): «Por rever» (caixa de entrada da leitura) e «Todas».
+ * O «A pagar» e o banco vivem noutras páginas.
+ */
+export function InvoicesPage() {
+  const mod = useFinanceV2Module();
+  const navigate = useNavigate();
+  const { invoices, documents, categories, loading } = useFinanceData();
+  const { period, setPeriod } = usePeriod();
+  const { submit, feedback, clearFeedback } = useSubmitFiles();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [search, setSearch] = useState("");
+  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("all");
+
+  const toReview = useMemo(() => sortByUrgency(invoices.filter((i) => i.reviewStatus === "to_review"), todayYmd()), [invoices]);
+  const attention = useMemo(() => documents.filter(needsAttention), [documents]);
+  // Abre em «Por rever» quando há algo para rever (decidido depois de carregar).
+  // O separador fica no URL (?tab=todas | por-rever) para se poder ligar diretamente a ele.
+  const [params, setParams] = useSearchParams();
+  const tabParam = params.get("tab");
+  const tab: Tab = tabParam === "todas" ? "all" : tabParam === "por-rever" ? "review" : toReview.length > 0 || attention.length > 0 ? "review" : "all";
+  const setTab = (t: Tab) => setParams((p) => { p.set("tab", t === "all" ? "todas" : "por-rever"); return p; }, { replace: true });
+  const today = todayYmd();
+  const categoryName = (id: string | null, lines: FinanceInvoice["lines"] = []) => {
+    if (id) return categories.find((c) => c.id === id)?.name ?? "—";
+    const fromLines = new Set(lines.map((l) => l.categoryId).filter(Boolean));
+    if (fromLines.size > 1) return "Várias categorias";
+    if (fromLines.size === 1) return categories.find((c) => c.id === [...fromLines][0])?.name ?? "—";
+    return "—";
+  };
+
+  const listed = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return invoices
+      .filter((i) => i.reviewStatus === "confirmed" && inPeriod(period, i.issueDate))
+      .filter((i) => !q || i.supplier.name.toLowerCase().includes(q) || i.number.toLowerCase().includes(q) || (i.supplier.nif ?? "").includes(q))
+      .map((i) => ({ invoice: i, state: paymentStateOf(i, today) }))
+      .filter(({ state }) => paymentFilter === "all" || (paymentFilter === "open" ? outstandingCents(state) > 0 : outstandingCents(state) === 0))
+      .sort((a, b) => b.invoice.issueDate.localeCompare(a.invoice.issueDate));
+  }, [invoices, period, search, paymentFilter, today]);
+  const totalListed = listed.reduce((s, r) => s + r.invoice.totalCents, 0);
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    if (mod.dataMode === "real") return;
+    void submit(e.dataTransfer.files);
+  };
+
+  return (
+    <div
+      className="relative"
+      onDragEnter={(e) => { if (mod.dataMode === "fake" && e.dataTransfer.types.includes("Files")) setDragging(true); }}
+      onDragOver={(e) => e.preventDefault()}
+      onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
+      onDrop={onDrop}
+    >
+      <input ref={fileInput} type="file" multiple accept={ACCEPTED_TYPES.join(",")} className="hidden" onChange={(e) => { void submit(e.target.files); e.target.value = ""; }} />
+      <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void submit(e.target.files); e.target.value = ""; }} />
+      <PageShell
+        title="Faturas"
+        description="Os documentos dos seus fornecedores. Arraste ficheiros para qualquer ponto desta página."
+        actions={
+          mod.dataMode === "real" ? (
+            <span className="text-xs text-ink-muted">Só leitura com dados reais</span>
+          ) : (
+            <>
+              <Button variant="secondary" icon={<AppIcon name="camera" size={16} />} onClick={() => cameraInput.current?.click()}>Tirar fotografia</Button>
+              <Button variant="primary" icon={<AppIcon name="upload" size={16} />} onClick={() => fileInput.current?.click()}>Adicionar faturas</Button>
+            </>
+          )
+        }
+        tabs={
+          <Tabs<Tab>
+            label="Faturas"
+            value={tab}
+            onChange={setTab}
+            items={[
+              { key: "review", label: "Por rever", count: toReview.length },
+              { key: "all", label: "Todas" },
+            ]}
+          />
+        }
+      >
+
+        {feedback && (feedback.rejected.length > 0 || feedback.truncated) && (
+          <AlertBanner tone="warning" title={`${feedback.sent} ${feedback.sent === 1 ? "ficheiro enviado" : "ficheiros enviados"} para leitura`} action={<Button size="sm" variant="tertiary" onClick={clearFeedback}>Fechar</Button>}>
+            {feedback.truncated && <p>Só são lidos 50 ficheiros de cada vez — envie os restantes a seguir.</p>}
+            {feedback.rejected.map((r) => (
+              <p key={r.fileName}>«{r.fileName}»: {r.reason === "type" ? "só PDF, JPG ou PNG" : "maior que 20 MB"}.</p>
+            ))}
+          </AlertBanner>
+        )}
+
+        {tab === "review" && (
+          <ReviewInbox
+            loading={loading}
+            invoices={toReview}
+            attention={attention}
+            categoryName={categoryName}
+            onOpen={(id) => navigate(`${REVIEW_PATH}/${id}`)}
+            onRetry={(id) => void mod.retryReading.execute(id)}
+            onManual={async (id) => navigate(`${REVIEW_PATH}/${await mod.startManualEntry.execute(id)}`)}
+            onAdd={() => fileInput.current?.click()}
+          />
+        )}
+
+        {tab === "all" && (
+          <section className={GLASS_CARD}>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle p-4">
+              <PeriodSelector />
+              <div className="flex flex-wrap items-center gap-2">
+                <GlassSegmented<PaymentFilter>
+                  label="Pagamento"
+                  size="sm"
+                  value={paymentFilter}
+                  onChange={setPaymentFilter}
+                  items={[
+                    { key: "all", label: "Todas" },
+                    { key: "open", label: "Por pagar" },
+                    { key: "paid", label: "Pagas" },
+                  ]}
+                />
+                <SearchInput label="Pesquisar fornecedor, número ou NIF" className="w-64" value={search} onChange={(e) => setSearch(e.target.value)} />
+              </div>
+            </div>
+            {loading ? (
+              <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
+            ) : listed.length === 0 ? (
+              <EmptyState
+                title={`Sem faturas em ${periodLabel(period)}`}
+                description="Mude o período ou adicione faturas."
+                action={<Button size="sm" variant="secondary" onClick={() => setPeriod(shiftPeriod(period, -1))}>Ver {periodLabel(shiftPeriod(period, -1))}</Button>}
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className={TABLE}>
+                  <thead className={THEAD}>
+                    <tr>
+                      <th className={TH}>Fornecedor</th>
+                      <th className={TH}>Número</th>
+                      <th className={TH}>Data</th>
+                      <th className={TH}>Vencimento</th>
+                      <th className={TH}>Categoria</th>
+                      <th className={`${TH} text-right`}>Total</th>
+                      <th className={TH}>Pagamento</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {listed.map(({ invoice: i, state }) => (
+                      <tr key={i.id} className={`${TR} cursor-pointer`} onClick={() => navigate(sheetPath(i.id), { state: { ids: listed.map((x) => x.invoice.id) } })}>
+                        <td className={TD}>
+                          <span className="font-medium text-navy-900">{i.supplier.name}</span>
+                          {i.documentType === "credit_note" && <span className="ml-2 rounded-md bg-surface-soft px-1.5 py-0.5 text-xs text-ink-secondary">Nota de crédito</span>}
+                        </td>
+                        <td className={`${TD} tabular-nums`}>{i.number}</td>
+                        <td className={`${TD} tabular-nums`}>{dmy(i.issueDate)}</td>
+                        <td className={`${TD} tabular-nums`}>
+                          {outstandingCents(state) > 0 && dueLabel(dueUrgency(i.dueDate, today)) ? (
+                            <span className="flex flex-col"><span>{dmy(i.dueDate)}</span><span className="text-xs"><DueLabel dueDate={i.dueDate} today={today} /></span></span>
+                          ) : dmy(i.dueDate)}
+                        </td>
+                        <td className={TD}>{categoryName(i.categoryId, i.lines)}</td>
+                        <td className={`${TD} text-right tabular-nums`}>{eur(i.totalCents)}</td>
+                        <td className={TD}><PaymentStateBadge state={state} /></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-line">
+                      <td className={`${TD} text-sm text-ink-secondary`} colSpan={5}>{listed.length} {listed.length === 1 ? "fatura" : "faturas"}</td>
+                      <td className={`${TD} text-right font-semibold tabular-nums text-navy-900`}>{eur(totalListed)}</td>
+                      <td className={TD} />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
+        {/* Espaço para a barra de leitura não tapar a última linha. */}
+        <div className="h-24" aria-hidden />
+      </PageShell>
+
+      {dragging && (
+        <div className="pointer-events-none fixed inset-0 z-30 flex items-center justify-center bg-navy-900/10 p-6">
+          <div className="rounded-2xl border-2 border-dashed border-brand-500 bg-surface-card px-10 py-8 text-center shadow-pop">
+            <AppIcon name="upload" size={28} className="mx-auto text-brand-600" />
+            <p className="mt-2 text-base font-semibold text-navy-900">Largue para ler as faturas</p>
+            <p className="text-sm text-ink-secondary">PDF, JPG ou PNG · até 50 de uma vez</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReviewInbox({
+  loading,
+  invoices,
+  attention,
+  categoryName,
+  onOpen,
+  onRetry,
+  onManual,
+  onAdd,
+}: {
+  loading: boolean;
+  invoices: FinanceInvoice[];
+  attention: ReceivedDocument[];
+  categoryName: (id: string | null, lines?: FinanceInvoice["lines"]) => string;
+  onOpen: (id: string) => void;
+  onRetry: (docId: string) => void;
+  onManual: (docId: string) => void;
+  onAdd: () => void;
+}) {
+  if (loading) return <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 w-full" />)}</div>;
+
+  return (
+    <div className="space-y-4">
+      {attention.length > 0 && (
+        <section className={GLASS_CARD}>
+          <h2 className="border-b border-line-subtle px-4 py-3 text-sm font-semibold text-navy-900">Precisam de atenção</h2>
+          <ul>
+            {attention.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-center gap-3 border-b border-line-subtle px-4 py-3 last:border-0">
+                {/* No telemóvel o texto ocupa a linha toda e os botões passam para baixo. */}
+                <div className="min-w-0 flex-[1_1_16rem]">
+                  <p className="truncate text-sm font-medium text-ink">{d.fileName}</p>
+                  <p className="text-xs text-amber-700">{RECEIVED_STATUS_LABEL[d.status]} — {d.errorMessage}</p>
+                </div>
+                {d.status === "read_error" && <Button size="sm" variant="secondary" icon={<AppIcon name="retry" size={14} />} onClick={() => onRetry(d.id)}>Tentar de novo</Button>}
+                <Button size="sm" variant="tertiary" onClick={() => onManual(d.id)}>Lançar à mão</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {invoices.length === 0 ? (
+        <section className={GLASS_CARD}>
+          <EmptyState
+            title="Nada por rever"
+            description="Quando adicionar faturas ou elas chegarem por email, aparecem aqui depois de lidas."
+            action={<Button variant="primary" icon={<AppIcon name="upload" size={16} />} onClick={onAdd}>Adicionar faturas</Button>}
+          />
+        </section>
+      ) : (
+        <section className={GLASS_CARD}>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-4 py-3">
+            <p className="text-sm text-ink-secondary">{invoices.length} {invoices.length === 1 ? "fatura lida, à espera" : "faturas lidas, à espera"} de confirmação</p>
+            <Button variant="primary" size="sm" onClick={() => onOpen(invoices[0]!.id)}>Rever {invoices.length === 1 ? "" : `as ${invoices.length}`}</Button>
+          </div>
+          <ul>
+            {invoices.map((i) => {
+              const issues = reviewIssues(i);
+              const blocking = issues.filter((x) => x.blocking).length;
+              const warnings = issues.length - blocking;
+              return (
+                <li key={i.id}>
+                  <button type="button" onClick={() => onOpen(i.id)} className="flex w-full flex-wrap items-center gap-4 border-b border-line-subtle px-4 py-3 text-left transition-colors last:border-0 hover:bg-surface-soft/60 focus-visible:bg-surface-soft focus-visible:outline-none">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-navy-900">{i.supplier.name || "Fornecedor por identificar"}{i.supplier.id === null && i.supplier.name ? <span className="ml-2 text-xs font-normal text-ink-muted">novo</span> : null}</p>
+                      <p className="text-xs text-ink-secondary">{i.number || "sem número"} · {dmy(i.issueDate)} · {categoryName(i.categoryId, i.lines)} · <DueLabel dueDate={i.dueDate} today={todayYmd()} /></p>
+                    </div>
+                    <span className="hidden rounded-md bg-surface-soft px-2 py-0.5 text-xs text-ink-secondary sm:inline">{READ_SOURCE_LABEL[i.readSource]}</span>
+                    {blocking > 0 ? (
+                      <span className="text-xs font-medium text-red-700">{blocking} a corrigir</span>
+                    ) : warnings > 0 ? (
+                      <span className="text-xs font-medium text-amber-700">{warnings} {warnings === 1 ? "aviso" : "avisos"}</span>
+                    ) : (
+                      <span className="text-xs font-medium text-emerald-700">Pronta</span>
+                    )}
+                    <span className="w-24 text-right text-sm font-semibold tabular-nums text-navy-900">{eur(i.totalCents)}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+    </div>
+  );
+}

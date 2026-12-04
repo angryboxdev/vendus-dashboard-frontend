@@ -1,0 +1,27 @@
+import type { Category, FinanceInvoice, Supplier } from "../../entities/invoice.ts";
+import type { RegisterPaymentCommand } from "../../services/invoice-sheet.ts";
+
+export interface InvoiceDocument {
+  url: string;
+  kind: "pdf" | "image";
+  fileName: string;
+}
+
+export interface InvoiceApiPort {
+  list(): Promise<FinanceInvoice[]>;
+  get(id: string): Promise<FinanceInvoice | null>;
+  /** Guarda o rascunho sem confirmar. */
+  saveDraft(invoice: FinanceInvoice): Promise<FinanceInvoice>;
+  /**
+   * Confirma. Fornecedor novo (`supplier.id === null`) só é criado aqui e só se tudo passar; um NIF já
+   * existente reutiliza esse fornecedor (regra do servidor, espelhada no protótipo).
+   */
+  confirm(invoice: FinanceInvoice): Promise<FinanceInvoice>;
+  /** Regista o pagamento manual (meio + data). O servidor recusa se não houver valor em dívida. */
+  registerPayment(command: RegisterPaymentCommand): Promise<FinanceInvoice>;
+  /** O ficheiro original para mostrar (PDF ou imagem); null se não houver. */
+  openDocument(invoiceId: string): Promise<InvoiceDocument | null>;
+  listCategories(): Promise<Category[]>;
+  listSuppliers(): Promise<Supplier[]>;
+  subscribe(listener: () => void): () => void;
+}

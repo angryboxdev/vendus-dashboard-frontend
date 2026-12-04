@@ -1,0 +1,189 @@
+import { createContext, useContext, useState, type ReactNode } from "react";
+import { InMemoryCategoryCatalogAdapter, InMemoryPayablesAdapter, InMemoryDocumentIntakeAdapter, InMemoryFinanceSettingsAdapter, InMemoryFinanceStore, InMemoryInvoiceApiAdapter } from "./adapters/out/in-memory-finance.adapters.ts";
+import { DEMO_EMAIL_FILES } from "./adapters/out/fake-data.ts";
+import { HttpReadOnlyCategoryCatalogAdapter, HttpReadOnlyPayablesAdapter, HttpReadOnlyFinanceSource, HttpReadOnlyIntakeAdapter, HttpReadOnlyInvoiceApiAdapter, HttpReadOnlySettingsAdapter } from "./adapters/out/http-readonly-finance.adapters.ts";
+import type { DocumentIntakePort } from "./domain/ports/out/document-intake.port.ts";
+import type { InvoiceApiPort } from "./domain/ports/out/invoice-api.port.ts";
+import type { FinanceSettingsPort } from "./domain/ports/out/finance-settings.port.ts";
+import type { CategoryCatalogPort } from "./domain/ports/out/category-catalog.port.ts";
+import type { PayablesPort } from "./domain/ports/out/payables.port.ts";
+import {
+  CancelObligationUseCase,
+  CreateCommitmentUseCase,
+  DismissSuggestionUseCase,
+  LinkInvoiceToObligationUseCase,
+  ListPayablesUseCase,
+  RegisterBatchPaymentUseCase,
+  SetInvoiceDueDateUseCase,
+} from "./application/use-cases/payables.use-cases.ts";
+import { GetCategoryCatalogUseCase, RemoveSubcategoryUseCase, SaveCategoryGroupUseCase, SaveSubcategoryUseCase } from "./application/use-cases/category-catalog.use-cases.ts";
+import { ListReceivedDocumentsUseCase, RetryReadingUseCase, StartManualEntryUseCase, SubmitDocumentsUseCase } from "./application/use-cases/intake.use-cases.ts";
+import { ConfirmInvoiceUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
+import { GetFinanceSettingsUseCase, UpdateFinanceSettingsUseCase } from "./application/use-cases/settings.use-cases.ts";
+import type {
+  ConfirmInvoicePort,
+  CancelObligationPort,
+  CreateCommitmentPort,
+  DismissSuggestionPort,
+  GetCategoryCatalogPort,
+  LinkInvoiceToObligationPort,
+  ListPayablesPort,
+  RegisterBatchPaymentPort,
+  SetInvoiceDueDatePort,
+  GetFinanceSettingsPort,
+  RemoveSubcategoryPort,
+  SaveCategoryGroupPort,
+  SaveSubcategoryPort,
+  GetInvoicePort,
+  ListInvoicesPort,
+  ListReceivedDocumentsPort,
+  ListReferenceDataPort,
+  OpenDocumentPort,
+  RegisterPaymentPort,
+  RetryReadingPort,
+  SaveInvoiceDraftPort,
+  StartManualEntryPort,
+  SubmitDocumentsPort,
+  UpdateFinanceSettingsPort,
+} from "./domain/ports/in/finance.ports.ts";
+import type { IncomingFile } from "./domain/ports/out/document-intake.port.ts";
+
+/** `fake`: «servidor» em memória. `real`: API do backend, só de leitura (alterações ficam no browser). */
+export type DataMode = "fake" | "real";
+
+export interface FinanceV2Module {
+  dataMode: DataMode;
+  submitDocuments: SubmitDocumentsPort;
+  listReceivedDocuments: ListReceivedDocumentsPort;
+  retryReading: RetryReadingPort;
+  startManualEntry: StartManualEntryPort;
+  listInvoices: ListInvoicesPort;
+  getInvoice: GetInvoicePort;
+  saveInvoiceDraft: SaveInvoiceDraftPort;
+  confirmInvoice: ConfirmInvoicePort;
+  listReferenceData: ListReferenceDataPort;
+  registerPayment: RegisterPaymentPort;
+  openDocument: OpenDocumentPort;
+  getSettings: GetFinanceSettingsPort;
+  updateSettings: UpdateFinanceSettingsPort;
+  getCategoryCatalog: GetCategoryCatalogPort;
+  saveCategoryGroup: SaveCategoryGroupPort;
+  saveSubcategory: SaveSubcategoryPort;
+  removeSubcategory: RemoveSubcategoryPort;
+  listPayables: ListPayablesPort;
+  registerBatchPayment: RegisterBatchPaymentPort;
+  createCommitment: CreateCommitmentPort;
+  cancelObligation: CancelObligationPort;
+  linkInvoiceToObligation: LinkInvoiceToObligationPort;
+  dismissSuggestion: DismissSuggestionPort;
+  setInvoiceDueDate: SetInvoiceDueDatePort;
+  /** Avisa quando os dados mudaram (fila, faturas, configurações). */
+  subscribe: (listener: () => void) => () => void;
+}
+
+/** Ficheiro do browser → object URL para pré-visualizar na revisão (só no adapter de memória). */
+function previewUrl(file: IncomingFile): string | null {
+  return file.handle instanceof Blob ? URL.createObjectURL(file.handle) : null;
+}
+
+/**
+ * Composition root do PROTÓTIPO: tudo ligado ao «servidor» em memória com dados fictícios
+ * (Q1: fakes primeiro). Para ligar o backend real, troca-se só o store/adapters aqui, página a página.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function buildFinanceV2Module(store = new InMemoryFinanceStore({}, previewUrl)): FinanceV2Module {
+  return compose("fake", new InMemoryDocumentIntakeAdapter(store), new InMemoryInvoiceApiAdapter(store), new InMemoryFinanceSettingsAdapter(store), new InMemoryCategoryCatalogAdapter(store), new InMemoryPayablesAdapter(store), (l) => store.subscribe(l));
+}
+
+/** Dados reais do mês de referência (novembro de 2026), só de leitura. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function buildRealFinanceV2Module(from = "2026-11-01", to = "2026-11-30"): FinanceV2Module {
+  const src = new HttpReadOnlyFinanceSource(from, to);
+  return compose("real", new HttpReadOnlyIntakeAdapter(src), new HttpReadOnlyInvoiceApiAdapter(src), new HttpReadOnlySettingsAdapter(src), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpReadOnlyPayablesAdapter(src), (l) => src.subscribe(l));
+}
+
+/** Hoje, na data local (a mesma que o ecrã usa). */
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApiPort, settings: FinanceSettingsPort, catalog: CategoryCatalogPort, payables: PayablesPort, subscribe: (l: () => void) => () => void): FinanceV2Module {
+  return {
+    dataMode,
+    submitDocuments: new SubmitDocumentsUseCase(intake),
+    listReceivedDocuments: new ListReceivedDocumentsUseCase(intake),
+    retryReading: new RetryReadingUseCase(intake),
+    startManualEntry: new StartManualEntryUseCase(intake),
+    listInvoices: new ListInvoicesUseCase(api),
+    getInvoice: new GetInvoiceUseCase(api),
+    saveInvoiceDraft: new SaveInvoiceDraftUseCase(api),
+    confirmInvoice: new ConfirmInvoiceUseCase(api),
+    listReferenceData: new ListReferenceDataUseCase(api),
+    registerPayment: new RegisterPaymentUseCase(api, () => new Date().toISOString().slice(0, 10)),
+    openDocument: new OpenDocumentUseCase(api),
+    getSettings: new GetFinanceSettingsUseCase(settings),
+    updateSettings: new UpdateFinanceSettingsUseCase(settings),
+    getCategoryCatalog: new GetCategoryCatalogUseCase(catalog),
+    saveCategoryGroup: new SaveCategoryGroupUseCase(catalog),
+    saveSubcategory: new SaveSubcategoryUseCase(catalog),
+    removeSubcategory: new RemoveSubcategoryUseCase(catalog),
+    listPayables: new ListPayablesUseCase(api, payables, today),
+    registerBatchPayment: new RegisterBatchPaymentUseCase(api, payables, today),
+    createCommitment: new CreateCommitmentUseCase(payables),
+    cancelObligation: new CancelObligationUseCase(payables, today),
+    linkInvoiceToObligation: new LinkInvoiceToObligationUseCase(payables),
+    dismissSuggestion: new DismissSuggestionUseCase(payables),
+    setInvoiceDueDate: new SetInvoiceDueDateUseCase(payables),
+    subscribe,
+  };
+}
+
+/** Uma instância por sessão da app: a fila sobrevive à navegação entre páginas. */
+const MODE_KEY = "finance-v2.dataMode";
+// eslint-disable-next-line react-refresh/only-export-components
+export function storedDataMode(): DataMode {
+  try {
+    return sessionStorage.getItem(MODE_KEY) === "real" ? "real" : "fake";
+  } catch {
+    return "fake";
+  }
+}
+/** Muda o modo de dados e recarrega (o módulo é montado uma vez por sessão). */
+// eslint-disable-next-line react-refresh/only-export-components
+export function switchDataMode(mode: DataMode): void {
+  try {
+    sessionStorage.setItem(MODE_KEY, mode);
+    // Dados reais: o mês de referência é novembro.
+    if (mode === "real") sessionStorage.setItem("finance-v2.period", JSON.stringify({ kind: "month", year: 2026, index: 11 }));
+  } catch {
+    /* sem armazenamento */
+  }
+  window.location.reload();
+}
+
+let sessionModule: FinanceV2Module | null = null;
+function sessionFinanceModule(): FinanceV2Module {
+  if (!sessionModule && storedDataMode() === "real") sessionModule = buildRealFinanceV2Module();
+  if (!sessionModule) {
+    const store = new InMemoryFinanceStore({}, previewUrl);
+    sessionModule = buildFinanceV2Module(store);
+    // Demonstração: uma fatura «chega por email» 15 s depois de abrir o protótipo.
+    setTimeout(() => DEMO_EMAIL_FILES.forEach((f) => store.simulateEmailArrival(f)), 15_000);
+  }
+  return sessionModule;
+}
+
+const FinanceV2Context = createContext<FinanceV2Module | null>(null);
+
+export function FinanceV2Provider({ children, module: injected }: { children: ReactNode; module?: FinanceV2Module }) {
+  const [value] = useState<FinanceV2Module>(() => injected ?? sessionFinanceModule());
+  return <FinanceV2Context.Provider value={value}>{children}</FinanceV2Context.Provider>;
+}
+
+// eslint-disable-next-line react-refresh/only-export-components
+export function useFinanceV2Module(): FinanceV2Module {
+  const ctx = useContext(FinanceV2Context);
+  if (!ctx) throw new Error("useFinanceV2Module must be used inside FinanceV2Provider");
+  return ctx;
+}
