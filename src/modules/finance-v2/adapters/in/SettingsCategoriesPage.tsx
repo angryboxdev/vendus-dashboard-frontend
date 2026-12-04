@@ -12,6 +12,9 @@ import { useFinanceData } from "./use-finance-data.ts";
 type Editing = { kind: "group"; draft: CategoryGroupDraft } | { kind: "sub"; draft: SubcategoryDraft } | null;
 
 const chip = "rounded-full px-2 py-0.5 text-xs font-medium";
+/** Célula da grelha; `col` = coluna seguinte, com a linha vertical clarinha à esquerda. */
+const cell = "px-4 py-2.5";
+const col = "sm:border-l sm:border-line-subtle";
 
 /**
  * Configurações › Categorias (Q25): Categoria → Subcategoria e as regras de cada uma (IVA dedutível,
@@ -25,6 +28,8 @@ export function SettingsCategoriesPage() {
   const [notice, setNotice] = useState<string | null>(null);
   if (!catalog) return null;
   const stockOn = !!settings?.stockModuleActive;
+  // Colunas fixas, iguais em todos os cartões (alinhamento vertical entre categorias).
+  const grid = `grid grid-cols-1 sm:items-stretch ${stockOn ? "sm:grid-cols-[minmax(0,1fr)_200px_160px_120px_160px]" : "sm:grid-cols-[minmax(0,1fr)_200px_120px_160px]"}`;
 
   const newGroup = () => setEditing({ kind: "group", draft: { id: null, name: "", dreLine: catalog.dreLines[0] ?? "" } });
   const newSub = (groupId: string) => setEditing({ kind: "sub", draft: { id: null, groupId, name: "", vat: { kind: "full" }, stockByDefault: false, active: true } });
@@ -76,36 +81,51 @@ export function SettingsCategoriesPage() {
             {subs.length === 0 ? (
               <p className="px-4 py-3 text-sm text-ink-muted sm:px-5">Sem subcategorias.</p>
             ) : (
-              <ul className="divide-y divide-line-subtle">
+              <div role="table" aria-label={`Subcategorias de ${g.name}`}>
+                <div role="row" className={`${grid} border-b border-line-subtle text-[11px] font-medium uppercase tracking-wide text-ink-muted`}>
+                  <span role="columnheader" className={`${cell} sm:pl-5`}>Subcategoria</span>
+                  <span role="columnheader" className={`${cell} ${col}`}>IVA</span>
+                  {stockOn && <span role="columnheader" className={`${cell} ${col}`}>Stock</span>}
+                  <span role="columnheader" className={`${cell} ${col}`}>Uso</span>
+                  <span role="columnheader" className={`${cell} ${col} sm:pr-5`}><span className="sr-only">Ações</span></span>
+                </div>
                 {subs.map((s) => {
                   const used = catalog.usage[s.id] ?? 0;
                   return (
-                    <li key={s.id} className={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-5 ${s.active ? "" : "opacity-60"}`}>
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="text-sm text-navy-900">{s.name}</span>
+                    <div role="row" key={s.id} className={`${grid} border-b border-line-subtle last:border-b-0 ${s.active ? "" : "opacity-60"}`}>
+                      <span role="cell" className={`${cell} flex items-center gap-2 sm:pl-5`}>
+                        <span className="truncate text-sm text-navy-900">{s.name}</span>
+                        {!s.active && <span className={`${chip} shrink-0 bg-navy-900/5 text-ink-secondary`}>Desativada</span>}
+                      </span>
+                      <span role="cell" className={`${cell} ${col} flex items-center`}>
                         <span className={`${chip} ${s.vat.kind === "full" ? "bg-emerald-50 text-emerald-700" : s.vat.kind === "none" ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-700"}`}>{vatLabel(s.vat)}</span>
-                        {stockOn && s.stockByDefault && <span className={`${chip} bg-brand-50 text-brand-600`}>Entra no stock</span>}
-                        {!s.active && <span className={`${chip} bg-navy-900/5 text-ink-secondary`}>Desativada</span>}
-                        {used > 0 && <span className="text-xs text-ink-muted">{used === 1 ? "em 1 fatura" : `em ${used} faturas`}</span>}
-                      </div>
-                      <div className="flex items-center gap-2">
+                      </span>
+                      {stockOn && (
+                        <span role="cell" className={`${cell} ${col} flex items-center`}>
+                          {s.stockByDefault ? <span className={`${chip} bg-brand-50 text-brand-600`}>Entra no stock</span> : <span className="text-sm text-ink-muted">—</span>}
+                        </span>
+                      )}
+                      <span role="cell" className={`${cell} ${col} flex items-center text-xs text-ink-muted`}>
+                        {used === 0 ? "Sem faturas" : used === 1 ? "1 fatura" : `${used} faturas`}
+                      </span>
+                      <span role="cell" className={`${cell} ${col} flex items-center justify-end gap-2 sm:pr-5`}>
                         <IconButton size="sm" label={`Editar ${s.name}`} onClick={() => setEditing({ kind: "sub", draft: { ...s } })}>
                           <Pencil className="h-4 w-4" aria-hidden />
                         </IconButton>
                         {s.active ? (
-                          <Button size="sm" variant="tertiary" onClick={() => void remove(s)}>
+                          <Button size="sm" variant="tertiary" className="w-20 justify-center" onClick={() => void remove(s)}>
                             {removalOutcome(s.id, catalog) === "delete" ? "Apagar" : "Desativar"}
                           </Button>
                         ) : (
-                          <Button size="sm" variant="tertiary" onClick={() => reactivate(s)}>
+                          <Button size="sm" variant="tertiary" className="w-20 justify-center" onClick={() => reactivate(s)}>
                             Reativar
                           </Button>
                         )}
-                      </div>
-                    </li>
+                      </span>
+                    </div>
                   );
                 })}
-              </ul>
+              </div>
             )}
           </section>
         );

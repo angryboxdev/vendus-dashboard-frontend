@@ -40,7 +40,7 @@ describe("Configurações › Categorias", () => {
   it("subcategoria em uso diz «Desativar» e, ao carregar, explica porque não se apaga", async () => {
     const store = renderAt(SETTINGS_CATEGORIES_PATH);
     const cmv = await screen.findByRole("region", { name: "Custo das vendas" });
-    const row = within(cmv).getByText("Mercadorias").closest("li")!;
+    const row = within(cmv).getByText("Mercadorias").closest("[role=\"row\"]") as HTMLElement;
     await userEvent.click(within(row).getByRole("button", { name: "Desativar" }));
     expect(await screen.findByRole("status")).toHaveTextContent("«Mercadorias» foi desativada");
     expect(store.catalog.subcategories.find((s) => s.id === "cat-mercadorias")?.active).toBe(false);
