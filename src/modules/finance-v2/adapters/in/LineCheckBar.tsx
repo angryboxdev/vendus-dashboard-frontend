@@ -32,7 +32,7 @@ export function LineCheckBar({ check }: { check: ReturnType<typeof useLineCheck>
   const isChecked = checked.has(focused.id);
   const btn = "inline-flex h-8 w-8 items-center justify-center rounded-lg text-white/80 hover:bg-white/10 hover:text-white disabled:opacity-30";
   return (
-    <div className="flex max-w-full items-center gap-1 rounded-2xl bg-navy-900 py-1.5 pl-3 pr-1.5 text-white shadow-pop" role="toolbar" aria-label="Conferir linha a linha">
+    <div className="flex max-w-full items-center gap-1 fv2-floatbar rounded-2xl py-1.5 pl-3 pr-1.5 shadow-pop" role="toolbar" aria-label="Conferir linha a linha">
       <span className="shrink-0 text-xs tabular-nums text-white/70">Linha {index + 1} de {total}</span>
       <span className="mx-1 min-w-0 truncate text-sm font-medium" title={focused.description}>{focused.description || "(sem descrição)"}</span>
       <span className="shrink-0 text-sm tabular-nums">{eur(focused.totalCents)}</span>

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type DragEvent } from "react";
+import { GLASS_CARD } from "./glass.ts";
 import { GlassSegmented } from "./GlassSegmented.tsx";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -9,7 +10,6 @@ import {
   PageShell,
   SearchInput,
   Skeleton,
-  SURFACE,
   TABLE,
   TD,
   TH,
@@ -146,7 +146,7 @@ export function InvoicesPage() {
         )}
 
         {tab === "all" && (
-          <section className={SURFACE}>
+          <section className={GLASS_CARD}>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle p-4">
               <PeriodSelector />
               <div className="flex flex-wrap items-center gap-2">
@@ -259,7 +259,7 @@ function ReviewInbox({
   return (
     <div className="space-y-4">
       {attention.length > 0 && (
-        <section className={SURFACE}>
+        <section className={GLASS_CARD}>
           <h2 className="border-b border-line-subtle px-4 py-3 text-sm font-semibold text-navy-900">Precisam de atenção</h2>
           <ul>
             {attention.map((d) => (
@@ -278,7 +278,7 @@ function ReviewInbox({
       )}
 
       {invoices.length === 0 ? (
-        <section className={SURFACE}>
+        <section className={GLASS_CARD}>
           <EmptyState
             title="Nada por rever"
             description="Quando adicionar faturas ou elas chegarem por email, aparecem aqui depois de lidas."
@@ -286,7 +286,7 @@ function ReviewInbox({
           />
         </section>
       ) : (
-        <section className={SURFACE}>
+        <section className={GLASS_CARD}>
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-4 py-3">
             <p className="text-sm text-ink-secondary">{invoices.length} {invoices.length === 1 ? "fatura lida, à espera" : "faturas lidas, à espera"} de confirmação</p>
             <Button variant="primary" size="sm" onClick={() => onOpen(invoices[0]!.id)}>Rever {invoices.length === 1 ? "" : `as ${invoices.length}`}</Button>

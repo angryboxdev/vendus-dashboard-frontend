@@ -325,7 +325,7 @@ export function DocumentViewer({
           </p>
         )}
         {notFound && (
-          <p role="status" className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-navy-900 px-3 py-1.5 text-xs text-white shadow-pop">
+          <p role="status" className="absolute left-1/2 top-16 z-10 -translate-x-1/2 fv2-floatbar rounded-full px-3 py-1.5 text-xs shadow-pop">
             Não encontrei esta linha no texto do documento (pode ser uma digitalização).
           </p>
         )}
@@ -372,7 +372,7 @@ export function DocumentViewer({
                   key={i}
                   ref={(el) => { pageRefs.current[i] = el; }}
                   data-page={i + 1}
-                  className="relative overflow-hidden rounded-md bg-white shadow-pop ring-1 ring-navy-900/5"
+                  className="fv2-paper relative overflow-hidden rounded-md shadow-pop ring-1 ring-black/5"
                   // Tamanho imediato (o canvas redesenha depois): o zoom no cursor não salta.
                   style={{ width: Math.floor(base.w * scale), minHeight: Math.floor(base.h * scale) }}
                 >
@@ -380,7 +380,7 @@ export function DocumentViewer({
                   {hoverMark && hoverMark !== mark && hoverMark.page === i + 1 && rotation === 0 && (
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute rounded-sm bg-brand-500/20 ring-1 ring-brand-500/70 transition-opacity"
+                      className="fv2-mark-hover pointer-events-none absolute rounded-sm transition-opacity"
                       style={{
                         left: hoverMark.x0 * scale - 4,
                         top: (base.h - hoverMark.y1) * scale - 3,
@@ -392,7 +392,7 @@ export function DocumentViewer({
                   {mark && mark.page === i + 1 && rotation === 0 && (
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute rounded-sm bg-brand-500/25 ring-2 ring-brand-500 motion-safe:animate-motion-fade"
+                      className="fv2-mark pointer-events-none absolute rounded-sm motion-safe:animate-motion-fade"
                       style={{
                         left: mark.x0 * scale - 4,
                         top: (base.h - mark.y1) * scale - 3,
@@ -440,7 +440,7 @@ function PdfPage({ pdf, number, scale, rotation }: { pdf: PDFDocumentProxy; numb
 }
 
 const TOOL =
-  "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors hover:bg-navy-900/5 hover:text-navy-900 disabled:opacity-30 aria-pressed:bg-navy-900 aria-pressed:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40";
+  "fv2-tool inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors hover:bg-navy-900/5 hover:text-navy-900 disabled:opacity-30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40";
 
 function ToolButton({ label, onClick, disabled, pressed, children }: { label: string; onClick: () => void; disabled?: boolean; pressed?: boolean; children: ReactNode }) {
   return (

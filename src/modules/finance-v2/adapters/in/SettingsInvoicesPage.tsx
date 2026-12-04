@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { Button, PageShell, SlideSwitch, SURFACE } from "../../../../components/ui/index.ts";
+import { GLASS_CARD } from "./glass.ts";
+import { Button, PageShell, SlideSwitch } from "../../../../components/ui/index.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { useFinanceData } from "./use-finance-data.ts";
 
@@ -24,7 +25,7 @@ export function SettingsInvoicesPage() {
 
   return (
     <PageShell title="Configurações · Faturas" description="Como as faturas entram e o que acontece depois de confirmadas.">
-      <section className={`${SURFACE} divide-y divide-line-subtle`}>
+      <section className={`${GLASS_CARD} divide-y divide-line-subtle`}>
         <SettingRow
           title="Enviar faturas ao Stock"
           description={settings.stockModuleActive ? "Mostra «Isto entra no stock?» na revisão. Desligado, nenhuma fatura vai para «Compras por rever»." : "O módulo de Stock não está ativo nesta empresa."}

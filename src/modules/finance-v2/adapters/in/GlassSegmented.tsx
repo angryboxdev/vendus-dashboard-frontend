@@ -46,7 +46,7 @@ export function GlassSegmented<K extends string>({
       ref={box}
       role="radiogroup"
       aria-label={label}
-      className="relative inline-flex rounded-full border border-white/80 bg-navy-900/[0.06] p-1 shadow-[inset_0_1px_3px_rgba(15,23,42,0.08)] backdrop-blur-xl backdrop-saturate-150"
+      className="fv2-seg relative inline-flex rounded-full p-1"
       onKeyDown={(e) => {
         const i = items.findIndex((it) => it.key === value);
         if (e.key === "ArrowRight") onChange(items[Math.min(items.length - 1, i + 1)]!.key);
@@ -56,7 +56,7 @@ export function GlassSegmented<K extends string>({
       <span
         ref={pill}
         aria-hidden
-        className="pointer-events-none absolute bottom-1 left-0 top-1 rounded-full bg-white/95 shadow-[0_2px_8px_rgba(15,23,42,0.12),0_0_0_0.5px_rgba(15,23,42,0.06)] transition-[transform,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
+        className="fv2-seg-pill pointer-events-none absolute bottom-1 left-0 top-1 rounded-full transition-[transform,width] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
       />
       {items.map((it) => {
         const active = it.key === value;
@@ -69,7 +69,7 @@ export function GlassSegmented<K extends string>({
             tabIndex={active ? 0 : -1}
             data-key={it.key}
             onClick={() => onChange(it.key)}
-            className={`relative z-10 rounded-full font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${pad} ${active ? "text-navy-900" : "text-ink-secondary hover:text-navy-900"}`}
+            className={`relative z-10 rounded-full font-medium transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 ${pad} ${active ? "font-semibold" : "text-ink-secondary hover:text-navy-900"}`}
           >
             {it.label}
           </button>

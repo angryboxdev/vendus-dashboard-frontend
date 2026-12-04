@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import logo from "./assets/mezza-logo.png";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AlertBanner, Button, IconChevronLeft, Skeleton } from "../../../../components/ui/index.ts";
 import { READ_SOURCE_LABEL } from "./format.ts";
@@ -63,6 +64,8 @@ export function ReviewPage() {
   return (
     <FullScreen>
       <header className={`flex flex-wrap items-center gap-3 border-b px-4 py-3 sm:px-6 ${GLASS_BAR}`}>
+        <img src={logo} alt="Mezza" className="fv2-logo h-7 w-auto" />
+        <span className="h-5 w-px bg-line" aria-hidden />
         <Link to={PATHS.invoices} className="inline-flex items-center gap-1 text-sm font-medium text-ink-secondary hover:text-navy-900">
           <IconChevronLeft size={16} /> Faturas
         </Link>

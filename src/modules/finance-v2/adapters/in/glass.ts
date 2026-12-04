@@ -1,19 +1,23 @@
 /**
- * Estilo «vidro» (iOS) do protótipo do Financeiro — pedido explícito do utilizador em 2026-12-03
- * (exceção às regras do Design System Mezza, que excluíam glassmorphism). Só neste módulo.
+ * Estilo «vidro» do protótipo do Financeiro — classes semânticas cujo aspeto depende do tema
+ * (`finance-v2-themes.css`: moderna, ousada, criativa). Pedido explícito do utilizador; exceção às
+ * regras do Design System Mezza, só neste módulo.
  */
 
-/** Fundo dos ecrãs em vidro: suave, para o desfoque ter o que mostrar. */
-export const GLASS_BACKDROP = "bg-gradient-to-br from-surface-app via-brand-50/50 to-navy-900/[0.07]";
-
+/** Fundo dos ecrãs (o desfoque precisa de algo por trás). */
+export const GLASS_BACKDROP = "fv2-backdrop";
 /** Painel lateral translúcido. */
-export const GLASS_PANEL = "bg-white/35 backdrop-blur-2xl backdrop-saturate-150";
-
+export const GLASS_PANEL = "fv2-panel";
 /** Cartão de vidro. */
-export const GLASS_CARD = "rounded-3xl border border-white/70 bg-white/60 shadow-card backdrop-blur-xl backdrop-saturate-150";
-
+export const GLASS_CARD = "fv2-card";
 /** Barras de topo/rodapé. */
-export const GLASS_BAR = "border-white/60 bg-white/65 backdrop-blur-xl backdrop-saturate-150";
+export const GLASS_BAR = "fv2-bar";
+/** Pílula flutuante (barra do PDF, barra de guardar). */
+export const GLASS_PILL = "fv2-pill";
 
-/** Pílula flutuante (barra do PDF). */
-export const GLASS_PILL = "rounded-2xl border border-white/70 bg-white/75 shadow-pop backdrop-blur-xl backdrop-saturate-150";
+export type FinanceTheme = "moderna" | "ousada" | "criativa";
+export const THEMES: Array<{ key: FinanceTheme; label: string; hint: string }> = [
+  { key: "moderna", label: "Moderna", hint: "Vidro claro e nítido" },
+  { key: "ousada", label: "Ousada", hint: "Escuro com brilhos laranja" },
+  { key: "criativa", label: "Criativa", hint: "Aurora com as cores da marca" },
+];

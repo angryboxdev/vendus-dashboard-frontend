@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import logo from "./assets/mezza-logo.png";
 import { GlassSegmented } from "./GlassSegmented.tsx";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { AlertBanner, AppIcon, Button, Dialog, FIELD, IconChevronLeft, IconChevronRight, LABEL, Skeleton, StatusBadge } from "../../../../components/ui/index.ts";
@@ -100,6 +101,8 @@ function InvoiceSheet({ id }: { id: string }) {
   return (
     <Shell>
       <header className={`flex flex-wrap items-center gap-3 border-b px-4 py-2.5 sm:px-6 ${GLASS_BAR}`}>
+        <img src={logo} alt="Mezza" className="fv2-logo h-7 w-auto" />
+        <span className="h-5 w-px bg-line" aria-hidden />
         <Link to={`${INVOICES_PATH}?tab=todas`} className="inline-flex items-center gap-1 text-sm font-medium text-ink-secondary hover:text-navy-900">
           <IconChevronLeft size={16} /> Faturas
         </Link>
