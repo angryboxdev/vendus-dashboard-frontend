@@ -1,11 +1,12 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { chunkBySubgroup, isItemActive, splitBottom } from "../../domain/services/nav-state.service.ts";
 import { useSidebar } from "./use-sidebar.ts";
 import type { NavGroup, NavItem, SidebarNavEntry } from "../../domain/entities/nav-item.ts";
 import type { UseSidebarResult } from "./use-sidebar.ts";
 import { AppIcon } from "../../../../components/ui/app-icons.tsx";
 import { CollapsedSidebarBody } from "./CollapsedSidebar.tsx";
+import { AppearancePicker } from "./AppearancePicker.tsx";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -93,8 +94,11 @@ function NavGroupSection({
   onToggle,
   onNavClick,
   badges,
+  extra,
 }: {
   badges: UseSidebarResult["badges"];
+  /** Conteúdo depois dos itens (ex.: Aparência no fim de Configurações). */
+  extra?: ReactNode;
   group: NavGroup;
   expanded: boolean;
   active: boolean;
@@ -127,6 +131,7 @@ function NavGroupSection({
               <NavSubgroup key={chunk.label} label={chunk.label} items={chunk.items} onNavClick={onNavClick} badges={badges} />
             ),
           )}
+          {extra}
         </div>
       )}
     </div>
@@ -246,6 +251,7 @@ function SidebarBody({
                 onToggle={() => toggleGroup(entry.id)}
                 onNavClick={onNavClick}
                 badges={badges}
+                extra={<AppearancePicker />}
               />
             ) : (
               <NavItemLink key={entry.path} item={entry} onClick={onNavClick} badge={entry.badgeKey ? badges[entry.badgeKey] : 0} />
@@ -264,9 +270,10 @@ function SidebarBody({
         >
           Sair
         </button>
-        <p className="mt-3 flex items-end justify-end gap-1.5 px-3 text-[11px] text-slate-400 opacity-80" aria-label="Desenvolvido por Mezza ERP">
-          <span className="leading-none">by</span>
-          <img src="/mezza-erp.png" alt="Mezza ERP" className="h-[18px] w-auto" />
+        {/* Logótipo Mezza (escuro no ficheiro) clareado para a barra escura; o ponto laranja mantém-se. */}
+        <p className="mt-3 flex items-end justify-end gap-1.5 px-3 text-[11px] text-slate-400" aria-label="Desenvolvido por Mezza">
+          <span className="pb-0.5 leading-none opacity-80">by</span>
+          <img src="/mezza-logo.png" alt="Mezza" className="h-7 w-auto [filter:invert(1)_hue-rotate(180deg)_brightness(1.15)]" />
         </p>
       </div>
     </>

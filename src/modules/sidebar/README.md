@@ -1,7 +1,7 @@
 # Módulo: sidebar
 
 > Status: ativo
-> Última atualização: 2026-10-18 (ícones Lucide e barra recolhível)
+> Última atualização: 2026-12-04 (Aparência em Configurações, logótipo Mezza no rodapé)
 
 ## Propósito
 
@@ -59,7 +59,8 @@ ecrã; esse estado local é gerido no hook `useSidebar`.
 - **Ícones** (2026-10-18): grupos e itens têm `icon` opcional — uma chave (`NavIcon`) no domínio, sem React; a vista resolve-a em `AppIcon` (Lucide, `components/ui/app-icons.tsx`), 18 px ao lado do texto.
 - **Barra recolhível** (2026-10-18, só desktop): botão «Recolher/Expandir» (`aria-label`, `aria-expanded`); recolhida = 72 px só com ícones (`CollapsedSidebar.tsx`): item ativo realçado, tooltip ao passar o rato e ao focar, grupos abrem menu flutuante com os sub-itens (Esc/clique fora fecham e devolvem o foco), contador de pedidos no ícone, Sair como ícone. O conteúdo ocupa a largura libertada (`main` é `flex-1`). Preferência guardada no navegador (`sidebar.collapsed`, no hook `useSidebar`; sem estado global novo). Mobile mantém a gaveta. Aprovada pelo utilizador depois de uma versão de teste.
 
-- **Tema escuro (teste, 2026-10-06)** — fundo azul-noite `#141B2D` (constante `SIDEBAR_BG`), texto claro, item ativo com barra laranja da marca; rodapé "by" + logótipo Mezza ERP (`public/mezza-erp.png`, 320 px) alinhado à direita, discreto (opacidade 80%). Só a barra lateral muda — as páginas mantêm o tema claro e o laranja.
+- **Tema escuro (teste, 2026-10-06)** — fundo azul-noite `#141B2D` (constante `SIDEBAR_BG`), texto claro, item ativo com barra laranja da marca; rodapé "by" + logótipo Mezza (`public/mezza-logo.png`, desde 2026-12-04; o ficheiro é escuro e na barra é clareado por filtro CSS, o ponto laranja mantém-se) alinhado à direita. Só a barra lateral muda — as páginas mantêm o tema claro e o laranja.
+- **Aparência (2026-12-04, pedido do utilizador)** — no fim do grupo Configurações, por baixo de «Integrações» (`AppearancePicker`, passado como `extra` ao `NavGroupSection`): três ícones — sol (claro, tema principal), lua (escuro), brilhos (cores da marca); os nomes internos dos temas nunca aparecem, só a dica. Estado em `lib/appearance.ts` (localStorage `app.appearance`, partilhado com quem o aplica). Por agora só o protótipo do Financeiro (`finance-v2`) muda de aspeto; a barra recolhida ainda não mostra o seletor.
 
 **Ref pattern no composition root:** o `SidebarProvider` cria o `ReactAuthAdapter`
 uma única vez (via `useMemo`) mas passa closures que leem `authRef.current`. Isto
