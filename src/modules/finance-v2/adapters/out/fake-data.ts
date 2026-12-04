@@ -1,21 +1,57 @@
+import type { CategoryCatalog, Subcategory, VatDeductibility } from "../../domain/entities/category-catalog.ts";
+import { invoiceCategories } from "../../domain/services/category-rules.ts";
 import type { Category, FinanceInvoice, InvoiceEvent, InvoiceLine, InvoiceOrigin, QrVatRow, Supplier } from "../../domain/entities/invoice.ts";
 
 /**
  * Dados FICTÍCIOS do protótipo (nomes, NIF e valores inventados). Nada aqui vem da base de dados.
  */
 
-export const FAKE_CATEGORIES: Category[] = [
-  { id: "cat-mercadorias", name: "Mercadorias", group: "Custo das vendas", stockByDefault: true },
-  { id: "cat-bebidas", name: "Bebidas", group: "Custo das vendas", stockByDefault: true },
-  { id: "cat-embalagens", name: "Embalagens", group: "Custo das vendas", stockByDefault: true },
-  { id: "cat-energia", name: "Eletricidade e gás", group: "Despesas de funcionamento", stockByDefault: false },
-  { id: "cat-agua", name: "Água", group: "Despesas de funcionamento", stockByDefault: false },
-  { id: "cat-telecom", name: "Comunicações", group: "Despesas de funcionamento", stockByDefault: false },
-  { id: "cat-renda", name: "Renda", group: "Instalações", stockByDefault: false },
-  { id: "cat-manutencao", name: "Manutenção e reparações", group: "Instalações", stockByDefault: false },
-  { id: "cat-contabilidade", name: "Contabilidade", group: "Serviços externos", stockByDefault: false },
-  { id: "cat-software", name: "Software e subscrições", group: "Serviços externos", stockByDefault: false },
+/**
+ * Modelo de categorias do ramo RESTAURAÇÃO (fictício, para o protótipo). As regras de IVA são
+ * exemplos para mostrar o ecrã — a validar com o contabilista antes de qualquer uso real.
+ */
+export const FAKE_DRE_LINES = [
+  "Custo das vendas",
+  "Gastos com pessoal",
+  "Fornecimentos e serviços externos",
+  "Instalações",
+  "Outros gastos",
+  "Fora da operação",
 ];
+
+export function fakeCatalog(): CategoryCatalog {
+  const full = { kind: "full" } as const;
+  const sub = (id: string, groupId: string, name: string, stockByDefault = false, vat: VatDeductibility = full): Subcategory => ({ id, groupId, name, vat, stockByDefault, active: true });
+  return {
+    modelName: "Restauração",
+    dreLines: [...FAKE_DRE_LINES],
+    groups: [
+      { id: "grp-cmv", name: "Custo das vendas", dreLine: "Custo das vendas" },
+      { id: "grp-func", name: "Despesas de funcionamento", dreLine: "Fornecimentos e serviços externos" },
+      { id: "grp-inst", name: "Instalações", dreLine: "Instalações" },
+      { id: "grp-serv", name: "Serviços externos", dreLine: "Fornecimentos e serviços externos" },
+      { id: "grp-outros", name: "Outros gastos", dreLine: "Outros gastos" },
+    ],
+    subcategories: [
+      sub("cat-mercadorias", "grp-cmv", "Mercadorias", true),
+      sub("cat-bebidas", "grp-cmv", "Bebidas", true),
+      sub("cat-embalagens", "grp-cmv", "Embalagens", true),
+      sub("cat-energia", "grp-func", "Eletricidade e gás"),
+      sub("cat-agua", "grp-func", "Água"),
+      sub("cat-telecom", "grp-func", "Comunicações"),
+      sub("cat-renda", "grp-inst", "Renda"),
+      sub("cat-manutencao", "grp-inst", "Manutenção e reparações"),
+      sub("cat-contabilidade", "grp-serv", "Contabilidade"),
+      sub("cat-software", "grp-serv", "Software e subscrições"),
+      sub("cat-combustivel", "grp-outros", "Combustíveis", false, { kind: "partial", percent: 50 }),
+      sub("cat-refeicoes", "grp-outros", "Refeições e representação", false, { kind: "none" }),
+    ],
+    usage: {},
+  };
+}
+
+/** Subcategorias como a fatura as vê (derivado do catálogo). */
+export const FAKE_CATEGORIES: Category[] = invoiceCategories(fakeCatalog());
 
 export const FAKE_SUPPLIERS: Supplier[] = [
   { id: "sup-atlantico", name: "Distribuidora Atlântico, Lda", nif: "509000011" },

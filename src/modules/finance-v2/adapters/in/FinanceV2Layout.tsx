@@ -6,7 +6,7 @@ import logo from "./assets/mezza-logo.png";
 import "./finance-v2-themes.css";
 import { PeriodProvider } from "./period-context.tsx";
 import { ReadingBar } from "./ReadingBar.tsx";
-import { INVOICES_PATH, SETTINGS_PATH } from "./routes.ts";
+import { INVOICES_PATH, SETTINGS_BASE } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 
 /**
@@ -58,7 +58,7 @@ function PrototypeFrame() {
         </div>
         <nav className="flex gap-1 rounded-full bg-navy-900/5 p-1" aria-label="Páginas do protótipo">
           <NavLink to={INVOICES_PATH} end className={tab}>Faturas</NavLink>
-          <NavLink to={SETTINGS_PATH} className={tab}>Configurações</NavLink>
+          <NavLink to={SETTINGS_BASE} className={tab}>Configurações</NavLink>
         </nav>
       </div>
       <div className="flex-1">

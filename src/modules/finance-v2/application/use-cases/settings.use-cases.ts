@@ -1,5 +1,6 @@
 import type { GetFinanceSettingsPort, UpdateFinanceSettingsPort } from "../../domain/ports/in/finance.ports.ts";
-import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
+import type { FinanceSettings, FinanceSettingsPatch, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
+import { applySettingsPatch } from "../../domain/services/settings-rules.ts";
 
 export class GetFinanceSettingsUseCase implements GetFinanceSettingsPort {
   private readonly settings: FinanceSettingsPort;
@@ -16,7 +17,7 @@ export class UpdateFinanceSettingsUseCase implements UpdateFinanceSettingsPort {
   constructor(settings: FinanceSettingsPort) {
     this.settings = settings;
   }
-  execute(patch: Partial<Pick<FinanceSettings, "sendInvoicesToStock" | "autoConfirmWithQr">>): Promise<FinanceSettings> {
-    return this.settings.update(patch);
+  async execute(patch: FinanceSettingsPatch): Promise<FinanceSettings> {
+    return this.settings.save(applySettingsPatch(await this.settings.get(), patch));
   }
 }

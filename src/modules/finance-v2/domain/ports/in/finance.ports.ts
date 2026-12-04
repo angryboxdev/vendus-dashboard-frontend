@@ -1,7 +1,8 @@
 import type { Category, FinanceInvoice, Supplier } from "../../entities/invoice.ts";
 import type { FileRejection, ReceivedDocument } from "../../entities/received-document.ts";
 import type { IncomingFile } from "../out/document-intake.port.ts";
-import type { FinanceSettings } from "../out/finance-settings.port.ts";
+import type { FinanceSettings, FinanceSettingsPatch } from "../out/finance-settings.port.ts";
+import type { CategoryCatalog, CategoryGroupDraft, SubcategoryDraft } from "../../entities/category-catalog.ts";
 import type { InvoiceDocument } from "../out/invoice-api.port.ts";
 import type { RegisterPaymentCommand } from "../../services/invoice-sheet.ts";
 
@@ -63,5 +64,24 @@ export interface GetFinanceSettingsPort {
 }
 
 export interface UpdateFinanceSettingsPort {
-  execute(patch: Partial<Pick<FinanceSettings, "sendInvoicesToStock" | "autoConfirmWithQr">>): Promise<FinanceSettings>;
+  execute(patch: FinanceSettingsPatch): Promise<FinanceSettings>;
+}
+
+export interface GetCategoryCatalogPort {
+  execute(): Promise<CategoryCatalog>;
+}
+
+export interface SaveCategoryGroupPort {
+  /** Recusa (CatalogValidationError) com as razões; devolve o id. */
+  execute(draft: CategoryGroupDraft): Promise<string>;
+}
+
+export interface SaveSubcategoryPort {
+  /** Recusa (CatalogValidationError) com as razões; devolve o id. */
+  execute(draft: SubcategoryDraft): Promise<string>;
+}
+
+export interface RemoveSubcategoryPort {
+  /** Apaga se nenhuma fatura a usar; senão desativa. */
+  execute(id: string): Promise<"deleted" | "deactivated">;
 }

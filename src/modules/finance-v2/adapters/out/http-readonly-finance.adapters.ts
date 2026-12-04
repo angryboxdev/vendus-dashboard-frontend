@@ -4,6 +4,11 @@ import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
 import type { ReceivedDocument, ReceivedDocumentStatus } from "../../domain/entities/received-document.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
 import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
+import type { CategoryCatalogPort } from "../../domain/ports/out/category-catalog.port.ts";
+import type { CategoryCatalog, CategoryGroup, Subcategory } from "../../domain/entities/category-catalog.ts";
+import { invoiceCategories } from "../../domain/services/category-rules.ts";
+import { FAKE_DRE_LINES } from "./fake-data.ts";
+import { usageOf } from "./in-memory-finance.adapters.ts";
 import type { InvoiceApiPort, InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
 
@@ -139,7 +144,9 @@ async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<
 export class HttpReadOnlyFinanceSource {
   readonly from: string;
   readonly to: string;
-  private cache: Promise<{ invoices: FinanceInvoice[]; categories: Category[]; suppliers: Supplier[]; intake: EmailIntakeDto | null }> | null = null;
+  private cache: Promise<{ invoices: FinanceInvoice[]; catalog: Omit<CategoryCatalog, "usage">; suppliers: Supplier[]; intake: EmailIntakeDto | null }> | null = null;
+  /** Catálogo alterado no protótipo (só no browser). */
+  catalogOverlay: Omit<CategoryCatalog, "usage"> | null = null;
   /** Alterações feitas no protótipo: só no browser, nunca enviadas. */
   readonly overlay = new Map<string, FinanceInvoice>();
   private readonly listeners = new Set<() => void>();
@@ -198,12 +205,24 @@ export class HttpReadOnlyFinanceSource {
       inv.history.sort((a, b) => a.at.localeCompare(b.at));
     });
 
-    const groupName = new Map(groups.map((g) => [g.id, g.name]));
-    const categories: Category[] = cats
-      .filter((c) => c.isActive)
-      .map((c) => ({ id: c.id, name: c.name, group: groupName.get(c.groupId) ?? "Outros", stockByDefault: c.stockReviewPolicy === "CREATE_REVIEW" }));
+    // Catálogo real; regras que ainda não existem no backend (IVA, linha da DRE) com valores de partida.
+    const dreLines = [...FAKE_DRE_LINES];
+    const catalog: Omit<CategoryCatalog, "usage"> = {
+      modelName: "Restauração",
+      dreLines,
+      groups: groups.filter((g) => g.isActive).map((g) => ({ id: g.id, name: g.name, dreLine: dreLines.find((l) => l === g.name) ?? "Outros gastos" })),
+      subcategories: cats.map((c) => ({ id: c.id, groupId: c.groupId, name: c.name, vat: { kind: "full" }, stockByDefault: c.stockReviewPolicy === "CREATE_REVIEW", active: c.isActive })),
+    };
     const suppliers: Supplier[] = sups.map((s) => ({ id: s.id, name: s.name, nif: s.nif }));
-    return { invoices, categories, suppliers, intake };
+    return { invoices, catalog, suppliers, intake };
+  }
+
+  async catalog(): Promise<Omit<CategoryCatalog, "usage">> {
+    return this.catalogOverlay ?? (await this.load()).catalog;
+  }
+
+  async categories(): Promise<Category[]> {
+    return invoiceCategories({ ...(await this.catalog()), usage: {} });
   }
 
   async invoices(): Promise<FinanceInvoice[]> {
@@ -250,7 +269,7 @@ export class HttpReadOnlyInvoiceApiAdapter implements InvoiceApiPort {
     return { url: inv.documentUrl, kind: /\.(jpe?g|png)(\?|$)/i.test(inv.documentUrl) ? "image" : "pdf", fileName: inv.documentName };
   }
   async listCategories(): Promise<Category[]> {
-    return (await this.src.load()).categories;
+    return this.src.categories();
   }
   async listSuppliers(): Promise<Supplier[]> {
     return (await this.src.load()).suppliers;
@@ -306,17 +325,61 @@ export class HttpReadOnlyIntakeAdapter implements DocumentIntakePort {
 
 export class HttpReadOnlySettingsAdapter implements FinanceSettingsPort {
   private readonly src: HttpReadOnlyFinanceSource;
-  private local: Pick<FinanceSettings, "sendInvoicesToStock" | "autoConfirmWithQr"> = { sendInvoicesToStock: true, autoConfirmWithQr: false };
+  /** Alterações só neste browser (nunca enviadas). */
+  private local: Omit<FinanceSettings, "inboundEmailAddress"> = {
+    sendInvoicesToStock: true,
+    autoConfirmWithQr: false,
+    stockModuleActive: true,
+    vatPeriodicity: "quarterly",
+    branch: "restauracao",
+    packages: { deliveryPlatforms: true, salesReconciliation: true, stock: true },
+  };
   constructor(src: HttpReadOnlyFinanceSource) {
     this.src = src;
   }
   async get(): Promise<FinanceSettings> {
     const { intake } = await this.src.load();
-    return { ...this.local, stockModuleActive: true, inboundEmailAddress: intake?.address?.email ?? null };
+    return { ...this.local, inboundEmailAddress: intake?.address?.email ?? null };
   }
-  async update(patch: Partial<Pick<FinanceSettings, "sendInvoicesToStock" | "autoConfirmWithQr">>): Promise<FinanceSettings> {
-    this.local = { ...this.local, ...patch };
+  async save(settings: FinanceSettings): Promise<FinanceSettings> {
+    const { inboundEmailAddress: _ignored, ...rest } = settings;
+    void _ignored;
+    this.local = rest;
     this.src.emit();
     return this.get();
+  }
+}
+
+/** Catálogo real, só de leitura: alterações ficam no browser. */
+export class HttpReadOnlyCategoryCatalogAdapter implements CategoryCatalogPort {
+  private readonly src: HttpReadOnlyFinanceSource;
+  private seq = 0;
+  constructor(src: HttpReadOnlyFinanceSource) {
+    this.src = src;
+  }
+  async get(): Promise<CategoryCatalog> {
+    return { ...(await this.src.catalog()), usage: usageOf(await this.src.invoices()) };
+  }
+  private async put(next: Omit<CategoryCatalog, "usage">) {
+    this.src.catalogOverlay = next;
+    this.src.emit();
+  }
+  async saveGroup(group: CategoryGroup): Promise<void> {
+    const c = await this.src.catalog();
+    const exists = c.groups.some((g) => g.id === group.id);
+    await this.put({ ...c, groups: exists ? c.groups.map((g) => (g.id === group.id ? group : g)) : [...c.groups, group] });
+  }
+  async saveSubcategory(sub: Subcategory): Promise<void> {
+    const c = await this.src.catalog();
+    const exists = c.subcategories.some((x) => x.id === sub.id);
+    await this.put({ ...c, subcategories: exists ? c.subcategories.map((x) => (x.id === sub.id ? sub : x)) : [...c.subcategories, sub] });
+  }
+  async deleteSubcategory(id: string): Promise<void> {
+    const c = await this.src.catalog();
+    await this.put({ ...c, subcategories: c.subcategories.filter((x) => x.id !== id) });
+  }
+  newId(prefix: "grp" | "sub"): string {
+    this.seq += 1;
+    return `local-${prefix}-${this.seq}`;
   }
 }

@@ -1,16 +1,22 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { InMemoryDocumentIntakeAdapter, InMemoryFinanceSettingsAdapter, InMemoryFinanceStore, InMemoryInvoiceApiAdapter } from "./adapters/out/in-memory-finance.adapters.ts";
+import { InMemoryCategoryCatalogAdapter, InMemoryDocumentIntakeAdapter, InMemoryFinanceSettingsAdapter, InMemoryFinanceStore, InMemoryInvoiceApiAdapter } from "./adapters/out/in-memory-finance.adapters.ts";
 import { DEMO_EMAIL_FILES } from "./adapters/out/fake-data.ts";
-import { HttpReadOnlyFinanceSource, HttpReadOnlyIntakeAdapter, HttpReadOnlyInvoiceApiAdapter, HttpReadOnlySettingsAdapter } from "./adapters/out/http-readonly-finance.adapters.ts";
+import { HttpReadOnlyCategoryCatalogAdapter, HttpReadOnlyFinanceSource, HttpReadOnlyIntakeAdapter, HttpReadOnlyInvoiceApiAdapter, HttpReadOnlySettingsAdapter } from "./adapters/out/http-readonly-finance.adapters.ts";
 import type { DocumentIntakePort } from "./domain/ports/out/document-intake.port.ts";
 import type { InvoiceApiPort } from "./domain/ports/out/invoice-api.port.ts";
 import type { FinanceSettingsPort } from "./domain/ports/out/finance-settings.port.ts";
+import type { CategoryCatalogPort } from "./domain/ports/out/category-catalog.port.ts";
+import { GetCategoryCatalogUseCase, RemoveSubcategoryUseCase, SaveCategoryGroupUseCase, SaveSubcategoryUseCase } from "./application/use-cases/category-catalog.use-cases.ts";
 import { ListReceivedDocumentsUseCase, RetryReadingUseCase, StartManualEntryUseCase, SubmitDocumentsUseCase } from "./application/use-cases/intake.use-cases.ts";
 import { ConfirmInvoiceUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
 import { GetFinanceSettingsUseCase, UpdateFinanceSettingsUseCase } from "./application/use-cases/settings.use-cases.ts";
 import type {
   ConfirmInvoicePort,
+  GetCategoryCatalogPort,
   GetFinanceSettingsPort,
+  RemoveSubcategoryPort,
+  SaveCategoryGroupPort,
+  SaveSubcategoryPort,
   GetInvoicePort,
   ListInvoicesPort,
   ListReceivedDocumentsPort,
@@ -43,6 +49,10 @@ export interface FinanceV2Module {
   openDocument: OpenDocumentPort;
   getSettings: GetFinanceSettingsPort;
   updateSettings: UpdateFinanceSettingsPort;
+  getCategoryCatalog: GetCategoryCatalogPort;
+  saveCategoryGroup: SaveCategoryGroupPort;
+  saveSubcategory: SaveSubcategoryPort;
+  removeSubcategory: RemoveSubcategoryPort;
   /** Avisa quando os dados mudaram (fila, faturas, configurações). */
   subscribe: (listener: () => void) => () => void;
 }
@@ -58,17 +68,17 @@ function previewUrl(file: IncomingFile): string | null {
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function buildFinanceV2Module(store = new InMemoryFinanceStore({}, previewUrl)): FinanceV2Module {
-  return compose("fake", new InMemoryDocumentIntakeAdapter(store), new InMemoryInvoiceApiAdapter(store), new InMemoryFinanceSettingsAdapter(store), (l) => store.subscribe(l));
+  return compose("fake", new InMemoryDocumentIntakeAdapter(store), new InMemoryInvoiceApiAdapter(store), new InMemoryFinanceSettingsAdapter(store), new InMemoryCategoryCatalogAdapter(store), (l) => store.subscribe(l));
 }
 
 /** Dados reais do mês de referência (novembro de 2026), só de leitura. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function buildRealFinanceV2Module(from = "2026-11-01", to = "2026-11-30"): FinanceV2Module {
   const src = new HttpReadOnlyFinanceSource(from, to);
-  return compose("real", new HttpReadOnlyIntakeAdapter(src), new HttpReadOnlyInvoiceApiAdapter(src), new HttpReadOnlySettingsAdapter(src), (l) => src.subscribe(l));
+  return compose("real", new HttpReadOnlyIntakeAdapter(src), new HttpReadOnlyInvoiceApiAdapter(src), new HttpReadOnlySettingsAdapter(src), new HttpReadOnlyCategoryCatalogAdapter(src), (l) => src.subscribe(l));
 }
 
-function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApiPort, settings: FinanceSettingsPort, subscribe: (l: () => void) => () => void): FinanceV2Module {
+function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApiPort, settings: FinanceSettingsPort, catalog: CategoryCatalogPort, subscribe: (l: () => void) => () => void): FinanceV2Module {
   return {
     dataMode,
     submitDocuments: new SubmitDocumentsUseCase(intake),
@@ -84,6 +94,10 @@ function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApi
     openDocument: new OpenDocumentUseCase(api),
     getSettings: new GetFinanceSettingsUseCase(settings),
     updateSettings: new UpdateFinanceSettingsUseCase(settings),
+    getCategoryCatalog: new GetCategoryCatalogUseCase(catalog),
+    saveCategoryGroup: new SaveCategoryGroupUseCase(catalog),
+    saveSubcategory: new SaveSubcategoryUseCase(catalog),
+    removeSubcategory: new RemoveSubcategoryUseCase(catalog),
     subscribe,
   };
 }

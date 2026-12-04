@@ -4,7 +4,10 @@ import { canAutoConfirm, normalizeNif } from "../../domain/services/review.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
 import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
 import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
-import { DEMO_USER, FAKE_CATEGORIES, FAKE_SUPPLIERS, SUPPLIER_HISTORY, buildHistory, qrVatFor, seedInvoices } from "./fake-data.ts";
+import type { CategoryCatalogPort } from "../../domain/ports/out/category-catalog.port.ts";
+import type { CategoryCatalog, CategoryGroup, Subcategory } from "../../domain/entities/category-catalog.ts";
+import { invoiceCategories } from "../../domain/services/category-rules.ts";
+import { DEMO_USER, FAKE_SUPPLIERS, fakeCatalog, SUPPLIER_HISTORY, buildHistory, qrVatFor, seedInvoices } from "./fake-data.ts";
 import { simulatedInvoicePdf } from "./simulated-invoice-pdf.ts";
 import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
@@ -37,9 +40,21 @@ function hash(text: string): number {
 export class InMemoryFinanceStore {
   invoices: FinanceInvoice[] = seedInvoices();
   suppliers: Supplier[] = [...FAKE_SUPPLIERS];
-  readonly categories: Category[] = FAKE_CATEGORIES;
+  /** Catálogo de categorias (Configurações › Categorias); a fatura vê só as subcategorias ativas. */
+  catalog: Omit<CategoryCatalog, "usage"> = fakeCatalog();
+  get categories(): Category[] {
+    return invoiceCategories({ ...this.catalog, usage: {} });
+  }
   documents: ReceivedDocument[] = [];
-  settings: FinanceSettings = { sendInvoicesToStock: true, autoConfirmWithQr: false, stockModuleActive: true, inboundEmailAddress: "faturas.exemplo@entrada.exemplo.pt" };
+  settings: FinanceSettings = {
+    sendInvoicesToStock: true,
+    autoConfirmWithQr: false,
+    stockModuleActive: true,
+    inboundEmailAddress: "faturas.exemplo@entrada.exemplo.pt",
+    vatPeriodicity: "quarterly",
+    branch: "restauracao",
+    packages: { deliveryPlatforms: true, salesReconciliation: true, stock: true },
+  };
 
   private readonly files = new Map<string, IncomingFile>();
   private readonly listeners = new Set<() => void>();
@@ -338,9 +353,51 @@ export class InMemoryFinanceSettingsAdapter implements FinanceSettingsPort {
   async get(): Promise<FinanceSettings> {
     return this.store.settings;
   }
-  async update(patch: Partial<Pick<FinanceSettings, "sendInvoicesToStock" | "autoConfirmWithQr">>): Promise<FinanceSettings> {
-    this.store.settings = { ...this.store.settings, ...patch };
+  async save(settings: FinanceSettings): Promise<FinanceSettings> {
+    this.store.settings = settings;
     this.store.emit();
     return this.store.settings;
+  }
+}
+
+/** Quantas faturas/linhas usam cada subcategoria (para decidir apagar vs desativar). */
+export function usageOf(invoices: FinanceInvoice[]): Record<string, number> {
+  const usage: Record<string, number> = {};
+  const add = (id: string | null) => {
+    if (id) usage[id] = (usage[id] ?? 0) + 1;
+  };
+  for (const inv of invoices) {
+    add(inv.categoryId);
+    for (const l of inv.lines) if (l.categoryId !== inv.categoryId) add(l.categoryId);
+  }
+  return usage;
+}
+
+export class InMemoryCategoryCatalogAdapter implements CategoryCatalogPort {
+  private readonly store: InMemoryFinanceStore;
+  constructor(store: InMemoryFinanceStore) {
+    this.store = store;
+  }
+  async get(): Promise<CategoryCatalog> {
+    return { ...this.store.catalog, usage: usageOf(this.store.invoices) };
+  }
+  async saveGroup(group: CategoryGroup): Promise<void> {
+    const c = this.store.catalog;
+    const exists = c.groups.some((g) => g.id === group.id);
+    this.store.catalog = { ...c, groups: exists ? c.groups.map((g) => (g.id === group.id ? group : g)) : [...c.groups, group] };
+    this.store.emit();
+  }
+  async saveSubcategory(sub: Subcategory): Promise<void> {
+    const c = this.store.catalog;
+    const exists = c.subcategories.some((x) => x.id === sub.id);
+    this.store.catalog = { ...c, subcategories: exists ? c.subcategories.map((x) => (x.id === sub.id ? sub : x)) : [...c.subcategories, sub] };
+    this.store.emit();
+  }
+  async deleteSubcategory(id: string): Promise<void> {
+    this.store.catalog = { ...this.store.catalog, subcategories: this.store.catalog.subcategories.filter((x) => x.id !== id) };
+    this.store.emit();
+  }
+  newId(prefix: "grp" | "sub"): string {
+    return this.store.nextId(prefix);
   }
 }

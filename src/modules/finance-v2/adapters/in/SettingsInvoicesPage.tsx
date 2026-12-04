@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { GLASS_CARD } from "./glass.ts";
-import { Button, PageShell, SlideSwitch } from "../../../../components/ui/index.ts";
+import { Button } from "../../../../components/ui/index.ts";
+import { OnOff, SettingRow, SettingsSectionTitle } from "./settings-parts.tsx";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { useFinanceData } from "./use-finance-data.ts";
 
 /**
- * Configurações › Faturas (Q25). No produto final fica nas Configurações gerais, ao lado de
- * Categorias, Contabilidade e Ramo e módulos; aqui só a secção que a página Faturas usa.
+ * Configurações › Faturas (Q25): envio ao Stock, confirmação automática com QR da AT, email.
  */
 export function SettingsInvoicesPage() {
   const mod = useFinanceV2Module();
@@ -24,11 +24,12 @@ export function SettingsInvoicesPage() {
   };
 
   return (
-    <PageShell title="Configurações · Faturas" description="Como as faturas entram e o que acontece depois de confirmadas.">
+    <>
+      <SettingsSectionTitle title="Faturas" description="Como as faturas entram e o que acontece depois de confirmadas." />
       <section className={`${GLASS_CARD} divide-y divide-line-subtle`}>
         <SettingRow
           title="Enviar faturas ao Stock"
-          description={settings.stockModuleActive ? "Mostra «Isto entra no stock?» na revisão. Desligado, nenhuma fatura vai para «Compras por rever»." : "O módulo de Stock não está ativo nesta empresa."}
+          description={settings.stockModuleActive ? "Mostra «Isto entra no stock?» na revisão. Desligado, nenhuma fatura vai para «Compras por rever»." : "O Stock não está ativo nesta empresa (Ramo e módulos)."}
         >
           <OnOff value={settings.sendInvoicesToStock} disabled={!settings.stockModuleActive} onChange={(v) => void mod.updateSettings.execute({ sendInvoicesToStock: v })} label="Enviar faturas ao Stock" />
         </SettingRow>
@@ -45,26 +46,6 @@ export function SettingsInvoicesPage() {
           </div>
         </SettingRow>
       </section>
-    </PageShell>
-  );
-}
-
-function SettingRow({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
-      <div className="min-w-0 max-w-xl">
-        <p className="text-sm font-medium text-navy-900">{title}</p>
-        <p className="mt-0.5 text-sm text-ink-secondary">{description}</p>
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function OnOff({ value, onChange, disabled, label }: { value: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
-  return (
-    <div className={disabled ? "pointer-events-none opacity-50" : ""} aria-disabled={disabled}>
-      <SlideSwitch<"off" | "on"> label={label} itemWidthClass="w-16" value={value ? "on" : "off"} onChange={(v) => onChange(v === "on")} options={[{ key: "off", label: "Não" }, { key: "on", label: "Sim" }]} />
-    </div>
+    </>
   );
 }

@@ -36,6 +36,10 @@ import { FinanceV2Layout } from "./modules/finance-v2/adapters/in/FinanceV2Layou
 import { InvoicesPage as FinanceV2InvoicesPage } from "./modules/finance-v2/adapters/in/InvoicesPage";
 import { ReviewPage as FinanceV2ReviewPage } from "./modules/finance-v2/adapters/in/ReviewPage";
 import { SettingsInvoicesPage as FinanceV2SettingsInvoicesPage } from "./modules/finance-v2/adapters/in/SettingsInvoicesPage";
+import { SettingsLayout as FinanceV2SettingsLayout } from "./modules/finance-v2/adapters/in/SettingsLayout";
+import { SettingsCategoriesPage as FinanceV2SettingsCategoriesPage } from "./modules/finance-v2/adapters/in/SettingsCategoriesPage";
+import { SettingsAccountingPage as FinanceV2SettingsAccountingPage } from "./modules/finance-v2/adapters/in/SettingsAccountingPage";
+import { SettingsBranchPage as FinanceV2SettingsBranchPage } from "./modules/finance-v2/adapters/in/SettingsBranchPage";
 import { InvoiceSheetPage as FinanceV2InvoiceSheetPage } from "./modules/finance-v2/adapters/in/InvoiceSheetPage";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { CrmLayout } from "./pages/crm/CrmLayout";
@@ -440,7 +444,13 @@ export default function App() {
                   <Route path="/prototipo/financeiro/faturas" element={<FinanceV2InvoicesPage />} />
                   <Route path="/prototipo/financeiro/faturas/rever/:id" element={<FinanceV2ReviewPage />} />
                   <Route path="/prototipo/financeiro/faturas/:id" element={<FinanceV2InvoiceSheetPage />} />
-                  <Route path="/prototipo/configuracoes/faturas" element={<FinanceV2SettingsInvoicesPage />} />
+                  <Route element={<FinanceV2SettingsLayout />}>
+                    <Route path="/prototipo/configuracoes" element={<Navigate to="/prototipo/configuracoes/categorias" replace />} />
+                    <Route path="/prototipo/configuracoes/categorias" element={<FinanceV2SettingsCategoriesPage />} />
+                    <Route path="/prototipo/configuracoes/faturas" element={<FinanceV2SettingsInvoicesPage />} />
+                    <Route path="/prototipo/configuracoes/contabilidade" element={<FinanceV2SettingsAccountingPage />} />
+                    <Route path="/prototipo/configuracoes/ramo" element={<FinanceV2SettingsBranchPage />} />
+                  </Route>
                 </Route>
                 <Route
                   path="/analise-vendas"

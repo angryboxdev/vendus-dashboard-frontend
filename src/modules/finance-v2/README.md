@@ -1,7 +1,7 @@
 # Módulo: finance-v2
 
 > Status: ativo (protótipo — dados fictícios, sem backend)
-> Última atualização: 2026-12-01
+> Última atualização: 2026-12-04 (Configurações: Categorias, Contabilidade, Ramo e módulos; aparência)
 
 ## Propósito
 Protótipo do novo Financeiro, página a página (decisões do grilling de 2026-12-01; backend
@@ -20,6 +20,15 @@ menu (rota `/prototipo/*`, só Admin).
 - **Revisão** (`services/review.ts`) — problemas que bloqueiam ou avisam, quando abrir o «Detalhe»,
   um NIF = um fornecedor, confirmação automática (Q12c), posição na fila.
 - **Período** (`period.ts`) — mês/trimestre/ano comum ao financeiro (guardado na sessão).
+- **Catálogo de categorias** (`category-catalog.ts`, `services/category-rules.ts`) — Categoria (com a
+  linha da DRE) → Subcategoria (IVA dedutível total/parcial %/não dedutível, sugestão de Stock,
+  ativa). Nome obrigatório e único (categoria: no catálogo; subcategoria: dentro da categoria);
+  parcial = inteiro 1–99. Subcategoria **em uso desativa-se, sem uso apaga-se**; a fatura só vê as
+  ativas (`invoiceCategories`). Ponto de partida = modelo do ramo (ADR-0046). As regras de IVA do
+  modelo fictício são exemplos — a validar com o contabilista.
+- **Configurações** (`services/settings-rules.ts`) — `applySettingsPatch`: os pacotes só existem no
+  ramo restauração (outro ramo desliga-os); Stock ativo = pacote Stock; sem Stock, o envio de faturas
+  ao Stock desliga-se. Periodicidade do IVA mensal/trimestral.
 
 ## Ports
 ### Entrada (use cases)
@@ -29,11 +38,15 @@ menu (rota `/prototipo/*`, só Admin).
 - `RegisterPayment` (recusa sem valor em dívida — ADR-0047), `OpenDocument` (ficheiro a mostrar).
 - `ListInvoices`, `GetInvoice`, `SaveInvoiceDraft`, `ConfirmInvoice` (recusa com razões se houver
   bloqueios; «novo» com NIF existente passa a ser o existente), `ListReferenceData`.
-- `GetFinanceSettings`, `UpdateFinanceSettings`.
+- `GetFinanceSettings`, `UpdateFinanceSettings` (aplica as regras do ramo antes de gravar).
+- `GetCategoryCatalog`, `SaveCategoryGroup`, `SaveSubcategory` (recusam com `CatalogValidationError`
+  e as razões), `RemoveSubcategory` (apaga ou desativa conforme o uso).
 ### Saída (dependências do domínio)
 - `DocumentIntakePort` — submit/list/retry/startManualEntry/subscribe (a fila vive no servidor).
 - `InvoiceApiPort` — faturas, categorias, fornecedores, subscribe.
-- `FinanceSettingsPort` — envio ao Stock, confirmação automática, email de entrada.
+- `FinanceSettingsPort` — `get`/`save`: envio ao Stock, confirmação automática, email de entrada,
+  periodicidade do IVA, ramo e pacotes.
+- `CategoryCatalogPort` — catálogo (com contagem de uso), gravar categoria/subcategoria, apagar, novo id.
 
 ## Adapters
 ### Entrada (UI)
@@ -56,6 +69,9 @@ menu (rota `/prototipo/*`, só Admin).
   Esc) — ajuda de verificação, não gravada. Digitalizações sem texto: aviso «não encontrei».
 - `SplitPane` — divisor arrastável: painel direito com largura fixa (660 px; 360–960, duplo clique
   repõe, guardado no browser); o documento fica com o resto.
+- **Aparência (2026-12-04):** três temas em `finance-v2-themes.css` (`[data-fv2-theme]`: claro =
+  principal, escuro, cores da marca), escolhidos por ícone na barra lateral (Configurações →
+  Aparência, `lib/appearance.ts`); `?tema=` abre um tema. A barra lateral acompanha.
 - **Aparência premium (2026-12-03, pedido do utilizador):** estilo vidro tipo iOS (`glass.ts`: fundo
   suave, painéis/cartões translúcidos com desfoque) — exceção às regras do Design System Mezza, só neste
   módulo. Barra do PDF em pílula de vidro flutuante com ícones agrupados. Linhas da ficha em colunas
@@ -67,11 +83,16 @@ menu (rota `/prototipo/*`, só Admin).
   Separador no URL (`?tab=todas|por-rever`).
 - `ReviewPage` — ecrã inteiro: documento | formulário essencial | Stock | Detalhe; «Confirmar e seguinte».
 - `ReadingBar` — progresso do lote em qualquer página; no fim vira notificação.
-- `SettingsInvoicesPage` — Configurações › Faturas.
+- `SettingsLayout` (`/prototipo/configuracoes/*`) — secções à esquerda: **Categorias**
+  (`SettingsCategoriesPage`: cartões por categoria com a linha da DRE, subcategorias com as regras,
+  diálogos de edição, Apagar/Desativar/Reativar), **Faturas** (`SettingsInvoicesPage`),
+  **Contabilidade** (`SettingsAccountingPage`: periodicidade do IVA), **Ramo e módulos**
+  (`SettingsBranchPage`: ramo com confirmação ao passar a «Outro ramo», pacotes Sim/Não). Peças
+  comuns em `settings-parts.tsx`.
 - Hooks: `useFinanceData` (lê pelos use cases e subscreve), `useSubmitFiles`, `usePeriod`.
 ### Saída
 - `InMemoryFinanceStore` + `InMemoryDocumentIntakeAdapter` / `InMemoryInvoiceApiAdapter` /
-  `InMemoryFinanceSettingsAdapter` — «servidor» simulado (2 leituras em simultâneo, novas tentativas,
+  `InMemoryFinanceSettingsAdapter` / `InMemoryCategoryCatalogAdapter` — «servidor» simulado (2 leituras em simultâneo, novas tentativas,
   confirmação automática, um NIF = um fornecedor). Dados em `fake-data.ts`, todos fictícios.
 
 ## Decisões de design (ADR resumido)
@@ -116,10 +137,13 @@ categorias, fornecedores e faturas por email (remetente e fila). **Nada é escri
 e registar pagamento ficam numa camada local do browser; carregar ficheiros está desligado. Sem
 equivalente no backend (por isso neutros): como foi lida (QR/modelo/IA), IVA por taxa do QR, autor das
 ações e histórico completo — a acrescentar quando a página for ligada a sério.
+Configurações em dados reais: o catálogo vem das categorias reais (`cost-center-*`); IVA dedutível e
+linha da DRE ainda não existem no backend (partem de «dedutível» e da linha com o mesmo nome, senão
+«Outros gastos»); ramo, pacotes e periodicidade do IVA são locais. Tudo o que se muda fica no browser.
 
 ## Como testar
 - Domínio/use cases + UI: `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=teste-ficticio npx vitest run src/modules/finance-v2`
-- Abrir: `/prototipo/financeiro/faturas` (Admin).
+- Abrir: `/prototipo/financeiro/faturas` e `/prototipo/configuracoes` (Admin).
 
 ## Pontos de atenção / dívidas conhecidas
 - Sem backend: o contrato HTTP (fila de documentos recebidos, estado de pagamento derivado) ainda
