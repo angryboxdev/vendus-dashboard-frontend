@@ -7,18 +7,16 @@ import type { UseSidebarResult } from "./use-sidebar.ts";
 import { AppIcon } from "../../../../components/ui/app-icons.tsx";
 import { CollapsedSidebarBody } from "./CollapsedSidebar.tsx";
 import { AppearancePicker } from "./AppearancePicker.tsx";
+import { useAppearance } from "../../../../lib/appearance.ts";
+import "./sidebar-skins.css";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
 
-/** Barra lateral escura (teste de 2026-10-06, inspirado no mockup de Utilizadores) — destaques no laranja da marca. */
-const SIDEBAR_BG = "bg-[#141B2D]";
+/** Fundo e cores vêm de `sidebar-skins.css`, conforme a aparência escolhida (escuro = a barra de sempre). */
+const SIDEBAR_BG = "sb-root";
 
 function navLinkClass({ isActive }: { isActive: boolean }) {
-  return `block rounded-lg px-3 py-2 text-sm transition-colors ${
-    isActive
-      ? "bg-[#24324F] font-semibold text-white shadow-[inset_3px_0_0_#C9643A]"
-      : "font-medium text-slate-300 hover:bg-white/5 hover:text-white"
-  }`;
+  return `sb-link block rounded-lg px-3 py-2 text-sm transition-colors ${isActive ? "is-active font-semibold" : "font-medium"}`;
 }
 
 // ── icons ─────────────────────────────────────────────────────────────────────
@@ -26,9 +24,7 @@ function navLinkClass({ isActive }: { isActive: boolean }) {
 function ChevronIcon({ open, active }: { open: boolean; active: boolean }) {
   return (
     <svg
-      className={`h-4 w-4 transition-all duration-200 ${open ? "rotate-180" : ""} ${
-        active ? "text-[#ED5C32]" : "text-slate-500"
-      }`}
+      className={`h-4 w-4 transition-all duration-200 ${open ? "rotate-180" : ""} sb-chevron ${active ? "is-active" : ""}`}
       viewBox="0 0 20 20"
       fill="currentColor"
       aria-hidden="true"
@@ -45,7 +41,7 @@ function ChevronIcon({ open, active }: { open: boolean; active: boolean }) {
 function HamburgerIcon() {
   return (
     <svg
-      className="h-5 w-5 text-slate-200"
+      className="sb-title h-5 w-5"
       viewBox="0 0 20 20"
       fill="currentColor"
       aria-hidden="true"
@@ -110,11 +106,7 @@ function NavGroupSection({
       <button
         type="button"
         onClick={onToggle}
-        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors ${
-          active
-            ? "font-semibold text-white"
-            : "font-medium text-slate-300 hover:bg-white/5 hover:text-white"
-        }`}
+        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors sb-group ${active ? "is-active font-semibold" : "font-medium"}`}
       >
         <span className="flex min-w-0 items-center gap-2.5">
           {group.icon && <AppIcon name={group.icon} size={18} className="shrink-0 opacity-90" />}
@@ -123,7 +115,7 @@ function NavGroupSection({
         <ChevronIcon open={expanded} active={active} />
       </button>
       {expanded && (
-        <div className="mb-1 ml-4 mt-0.5 flex flex-col gap-0.5 border-l border-white/10 pl-2">
+        <div className="mb-1 ml-4 mt-0.5 flex flex-col gap-0.5 border-l sb-rail pl-2">
           {chunkBySubgroup(group.items).map((chunk) =>
             chunk.kind === "item" ? (
               <NavItemLink key={chunk.item.path} item={chunk.item} onClick={onNavClick} badge={chunk.item.badgeKey ? badges[chunk.item.badgeKey] : 0} />
@@ -150,13 +142,13 @@ function NavSubgroup({ label, items, onNavClick, badges }: { label: string; item
         type="button"
         aria-expanded={shown}
         onClick={() => setOpen(!shown)}
-        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors ${active ? "font-semibold text-white" : "font-medium text-slate-300 hover:bg-white/5 hover:text-white"}`}
+        className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors sb-group ${active ? "is-active font-semibold" : "font-medium"}`}
       >
         <span>{label}</span>
         <ChevronIcon open={shown} active={active} />
       </button>
       {shown && (
-        <div className="ml-3 flex flex-col gap-0.5 border-l border-white/10 pl-2">
+        <div className="ml-3 flex flex-col gap-0.5 border-l sb-rail pl-2">
           {items.map((item) => (
             <NavItemLink key={item.path} item={item} onClick={onNavClick} badge={item.badgeKey ? badges[item.badgeKey] : 0} />
           ))}
@@ -198,7 +190,7 @@ function SidebarBody({
       <div className="px-4 pb-3 pt-4">
         <div className="flex items-center gap-2.5">
           <div className="h-2 w-2 flex-shrink-0 rounded-full bg-gradient-to-br from-[#ED5C32] to-[#EF8935]" />
-          <h1 className="text-base font-bold tracking-tight text-white">
+          <h1 className="sb-title text-base font-bold tracking-tight">
             Angry Box Hub
           </h1>
           {onCollapse && (
@@ -208,7 +200,7 @@ function SidebarBody({
               aria-label="Recolher barra lateral"
               aria-expanded={true}
               title="Recolher"
-              className="ml-auto rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/5 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ED5C32]"
+              className="ml-auto rounded-lg p-1.5 sb-icon-btn transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#ED5C32]"
             >
               <AppIcon name="collapse" />
             </button>
@@ -240,7 +232,7 @@ function SidebarBody({
 
       {/* Fundo da barra: Configurações (abre no sítio, como os outros módulos) */}
       {splitBottom(tree).bottom.length > 0 && (
-        <nav aria-label="Configurações" className="border-t border-white/10 px-3 py-2">
+        <nav aria-label="Configurações" className="border-t sb-divider px-3 py-2">
           {splitBottom(tree).bottom.map((entry) =>
             entry.kind === "group" ? (
               <NavGroupSection
@@ -261,19 +253,19 @@ function SidebarBody({
       )}
 
       {/* Footer */}
-      <div className="border-t border-white/10 px-3 py-3">
-        <p className="truncate px-3 text-xs text-slate-400">{userEmail}</p>
+      <div className="border-t sb-divider px-3 py-3">
+        <p className="sb-muted truncate px-3 text-xs">{userEmail}</p>
         <button
           type="button"
           onClick={onSignOut}
-          className="mt-1 w-full rounded-lg px-3 py-1.5 text-left text-sm font-medium text-slate-300 transition-colors hover:bg-white/5 hover:text-white"
+          className="sb-link mt-1 w-full rounded-lg px-3 py-1.5 text-left text-sm font-medium transition-colors"
         >
           Sair
         </button>
         {/* Logótipo Mezza (escuro no ficheiro) clareado para a barra escura; o ponto laranja mantém-se. */}
-        <p className="mt-3 flex items-end justify-end gap-1.5 px-3 text-[11px] text-slate-400" aria-label="Desenvolvido por Mezza">
+        <p className="mt-3 flex items-end justify-end gap-1.5 px-3 text-[11px] sb-muted" aria-label="Desenvolvido por Mezza">
           <span className="pb-0.5 leading-none opacity-80">by</span>
-          <img src="/mezza-logo.png" alt="Mezza" className="h-7 w-auto [filter:invert(1)_hue-rotate(180deg)_brightness(1.15)]" />
+          <img src="/mezza-logo.png" alt="Mezza" className="sb-logo h-7 w-auto" />
         </p>
       </div>
     </>
@@ -297,6 +289,7 @@ export function Sidebar() {
     collapsed,
     toggleCollapsed,
   }: UseSidebarResult = useSidebar();
+  const [skin] = useAppearance();
 
   const bodyProps: SidebarBodyProps = {
     tree,
@@ -313,7 +306,7 @@ export function Sidebar() {
     <>
       {/* Desktop sidebar */}
       {/* Recolhida: 72 px só com ícones; o conteúdo ocupa a largura libertada (main é flex-1). */}
-      <aside className={`hidden flex-shrink-0 flex-col ${SIDEBAR_BG} md:flex ${collapsed ? "w-[72px]" : "w-60"}`}>
+      <aside data-sb-skin={skin} className={`hidden flex-shrink-0 flex-col ${SIDEBAR_BG} md:flex ${collapsed ? "w-[72px]" : "w-60"}`}>
         {collapsed ? (
           <CollapsedSidebarBody tree={tree} isGroupActive={isGroupActive} badges={badges} onExpand={toggleCollapsed} onSignOut={signOut} />
         ) : (
@@ -322,18 +315,18 @@ export function Sidebar() {
       </aside>
 
       {/* Mobile top bar */}
-      <div className={`fixed inset-x-0 top-0 z-30 flex h-12 items-center gap-3 ${SIDEBAR_BG} px-4 md:hidden`}>
+      <div data-sb-skin={skin} className={`fixed inset-x-0 top-0 z-30 flex h-12 items-center gap-3 ${SIDEBAR_BG} px-4 md:hidden`}>
         <button
           type="button"
           onClick={openMobile}
-          className="rounded-lg p-1 transition-colors hover:bg-white/10"
+          className="sb-icon-btn rounded-lg p-1 transition-colors"
           aria-label="Abrir menu"
         >
           <HamburgerIcon />
         </button>
         <div className="flex items-center gap-2">
           <div className="h-1.5 w-1.5 rounded-full bg-gradient-to-br from-[#ED5C32] to-[#EF8935]" />
-          <span className="text-sm font-bold tracking-tight text-white">
+          <span className="sb-title text-sm font-bold tracking-tight">
             Angry Box Hub
           </span>
         </div>
@@ -350,6 +343,7 @@ export function Sidebar() {
 
       {/* Mobile drawer */}
       <aside
+        data-sb-skin={skin}
         className={`fixed inset-y-0 left-0 z-50 flex w-60 flex-col ${SIDEBAR_BG} shadow-xl transition-transform duration-200 md:hidden ${
           mobileOpen ? "translate-x-0" : "-translate-x-full"
         }`}
