@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryFinanceStore } from "../../out/in-memory-finance.adapters.ts";
 import { buildFinanceV2Module, FinanceV2Provider } from "../../../finance-v2.module.tsx";
 import { PayablesPage } from "../PayablesPage.tsx";
@@ -20,23 +20,25 @@ function renderPage() {
   );
 }
 
-describe("Calendário de pagamentos (três protótipos)", () => {
-  beforeEach(() => sessionStorage.clear());
+describe("Calendário de pagamentos", () => {
+  // Os dados fictícios são de dezembro de 2026: o «hoje» fica fixo (só a data; os temporizadores são reais).
+  beforeEach(() => {
+    sessionStorage.clear();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-04T10:00:00"));
+  });
+  afterEach(() => vi.useRealTimers());
 
-  it("«Lista | Calendário» em A pagar: faixa de atrasadas, resumo e os três desenhos", async () => {
+  it("«Lista | Calendário» em A pagar: faixa de atrasadas, resumo e a grelha; o dia abre o painel", async () => {
     renderPage();
     await userEvent.click(await screen.findByRole("radio", { name: "Calendário" }));
     expect(screen.getByLabelText("Em atraso")).toBeTruthy();
     expect(screen.getByLabelText("Resumo do período")).toBeTruthy();
-    expect(screen.getByLabelText("Calendário em grelha")).toBeTruthy();
-
-    await userEvent.click(screen.getByRole("radio", { name: "B · Fluxo de caixa" }));
-    expect(screen.getByLabelText("Saldo previsto")).toBeTruthy();
-    expect(screen.getByLabelText("Agenda de pagamentos")).toBeTruthy();
-
-    await userEvent.click(screen.getByRole("radio", { name: "C · Mapa + semana" }));
-    expect(screen.getByLabelText("Mapa do mês")).toBeTruthy();
-    expect(screen.getByLabelText("Semana")).toBeTruthy();
+    const grid = screen.getByLabelText("Calendário em grelha");
+    await userEvent.click(within(grid).getAllByRole("button", { name: "Dia 8" }).at(-1)!);
+    const panel = screen.getByLabelText(/^Dia \d{2}\/12\/2026$/);
+    expect(within(panel).getByText("Imobiliária Central")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Pagar tudo deste dia" })).toBeTruthy();
   });
 
   it("a faixa «Em atraso» abre a lista com seleção para pagar em lote", async () => {

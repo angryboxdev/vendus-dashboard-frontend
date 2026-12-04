@@ -173,8 +173,8 @@ menu (rota `/prototipo/*`, só Admin).
   Confirmar pede um segundo clique («É este» → «Conciliar») e a fatura fica paga.
 - **Data de corte do histórico (`HISTORICAL_CUTOFF` = 2026-12-01, igual ao backend):** pagamento à mão
   pela conta da empresa antes do corte, sem movimento, é «Paga (histórico)» (final, não espera pelo extrato).
-- **Calendário de pagamentos (2026-12-04, três protótipos em análise):** «Lista | Calendário» em
-  «A pagar» e em Faturas (pelo vencimento). Recomendações aceites:
+- **Calendário de pagamentos (2026-12-04):** «Lista | Calendário» em «A pagar» e em Faturas (pelo
+  vencimento). Recomendações aceites:
   - mês e semana;
   - em cada dia, o que vence nesse dia; as pagas ficam recolhidas;
   - faixa «Em atraso» fixa no topo (os atrasados não se espalham pelos dias passados);
@@ -186,12 +186,8 @@ menu (rota `/prototipo/*`, só Admin).
   - alerta abaixo de um limite escolhido;
   - diz quanto do saldo são estimativas.
 
-  A lógica é uma só (`domain/services/payment-calendar.ts`), com três desenhos, para escolher depois:
-  - **A · Grelha**: o mês em células com a cor da carga e o saldo do dia;
-  - **B · Fluxo de caixa**: o gráfico do saldo e a agenda dos dias com pagamentos;
-  - **C · Mapa + semana**: um mapa de calor do mês e a semana em colunas.
-
-  Links diretos: `?vista=calendario&prototipo=a|b|c`. Dados reais: o saldo vem do último extrato de cada conta (`GET /api/bank-statements`).
+  Lógica em `domain/services/payment-calendar.ts`. Foram experimentados três desenhos (grelha, fluxo de caixa, mapa + semana); o utilizador não viu grande diferença e ficou a **grelha**.
+  Link direto: `?vista=calendario`. Dados reais: o saldo vem do último extrato de cada conta (`GET /api/bank-statements`).
 - **Testes de ficheiro no protótipo:** nomes com «erro», «recibo» ou «dup» simulam erro de leitura,
   «não é fatura» e duplicado; um PDF/imagem real aparece na revisão (object URL).
 

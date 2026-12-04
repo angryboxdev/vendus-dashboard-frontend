@@ -19,7 +19,3 @@ export function shortEur(cents: number): string {
 export const money = (i: PayableItem) => `${i.estimated ? "≈ " : ""}${eur(i.openCents || i.totalCents)}`;
 
 
-/** Os três protótipos em análise (pedido de 2026-12-04): a mesma lógica, três desenhos. */
-export type CalendarVariant = "grid" | "flow" | "heat";
-/** Link direto para um protótipo: `?prototipo=a|b|c`. */
-export const VARIANT_BY_LETTER: Record<string, CalendarVariant> = { a: "grid", b: "flow", c: "heat" };

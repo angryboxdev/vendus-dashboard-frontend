@@ -15,21 +15,7 @@ export interface Selection {
 }
 
 /** Um pagamento num dia: nome e valor; previsto tracejado com «≈». */
-export function ItemChip({ item, onClick, stacked = false }: { item: PayableItem; onClick?: () => void; stacked?: boolean }) {
-  if (stacked) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        title={`${item.payeeName} · ${item.reference} · ${money(item)}`}
-        className={`w-full min-w-0 rounded-lg border border-line-subtle bg-white/70 px-2 py-1.5 text-left text-xs hover:border-brand-500 ${item.estimated ? "fv2-estimated" : ""}`}
-      >
-        <span className="line-clamp-2 font-medium leading-4 text-navy-900">{item.payeeName}</span>
-        <span className="mt-0.5 block truncate text-[11px] text-ink-secondary">{item.reference}</span>
-        <span className="mt-0.5 block font-semibold tabular-nums text-ink">{money(item)}</span>
-      </button>
-    );
-  }
+export function ItemChip({ item, onClick }: { item: PayableItem; onClick?: () => void }) {
   return (
     <button
       type="button"

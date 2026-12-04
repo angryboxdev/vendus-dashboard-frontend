@@ -5,23 +5,11 @@ import type { PayableItem } from "../../../domain/services/payables.ts";
 import { eur } from "../format.ts";
 import { GLASS_CARD } from "../glass.ts";
 import { GlassSegmented } from "../GlassSegmented.tsx";
-import { CalendarFlowB } from "./CalendarFlowB.tsx";
-import { CalendarGridA } from "./CalendarGridA.tsx";
-import { CalendarHeatC } from "./CalendarHeatC.tsx";
-import type { CalendarVariant } from "./calendar-format.ts";
+import { CalendarGrid } from "./CalendarGrid.tsx";
 import { DayPanel, OverdueBand, PeriodSummary, type Selection } from "./calendar-parts.tsx";
 
-const VARIANT_KEY = "finance-v2.calendarVariant";
 const THRESHOLD_KEY = "finance-v2.calendarThreshold";
 
-function stored<T extends string>(key: string, fallback: T, allowed: readonly T[]): T {
-  try {
-    const v = sessionStorage.getItem(key) as T | null;
-    return v && allowed.includes(v) ? v : fallback;
-  } catch {
-    return fallback;
-  }
-}
 function storedNumber(key: string): number {
   try {
     const n = Number(sessionStorage.getItem(key));
@@ -41,18 +29,16 @@ function remember(key: string, value: string) {
 /**
  * Calendário de pagamentos: outra forma de ver «A pagar» e as faturas («Lista | Calendário»).
  * Faixa «Em atraso» no topo, mês ou semana, painel do dia, seleção e pagamento em lote pelo mesmo
- * diálogo da lista, saldo previsto com limite e carga do dia. Os três protótipos partilham isto tudo.
+ * diálogo da lista, saldo previsto com limite e carga do dia. Desenho escolhido: grelha (protótipo A,
+ * 2026-12-04; o fluxo de caixa e o mapa + semana foram experimentados e retirados).
  */
-export function PaymentCalendarView({ items, today, balance, onOpen, onPay, initialVariant }: {
+export function PaymentCalendarView({ items, today, balance, onOpen, onPay }: {
   items: PayableItem[];
   today: string;
   balance: BankBalance | null;
   onOpen: (i: PayableItem) => void;
   onPay: (items: PayableItem[]) => void;
-  /** Protótipo pedido no link (senão o último escolhido nesta sessão). */
-  initialVariant?: CalendarVariant | undefined;
 }) {
-  const [variant, setVariantState] = useState<CalendarVariant>(() => initialVariant ?? stored<CalendarVariant>(VARIANT_KEY, "grid", ["grid", "flow", "heat"]));
   const [scope, setScope] = useState<CalendarScope>("month");
   const [anchor, setAnchor] = useState(today);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -60,11 +46,7 @@ export function PaymentCalendarView({ items, today, balance, onOpen, onPay, init
   const [threshold, setThreshold] = useState<number>(() => storedNumber(THRESHOLD_KEY));
   const [selected, setSelected] = useState<string[]>([]);
 
-  const setVariant = (v: CalendarVariant) => {
-    setVariantState(v);
-    remember(VARIANT_KEY, v);
-  };
-  const effectiveScope: CalendarScope = variant === "heat" ? "month" : scope;
+  const effectiveScope = scope;
   const cal = useMemo(() => buildPaymentCalendar(items, { scope: effectiveScope, anchor, today, balance, thresholdCents: threshold }), [items, effectiveScope, anchor, today, balance, threshold]);
   const selection: Selection = {
     isSelected: (k) => selected.includes(k),
@@ -90,7 +72,7 @@ export function PaymentCalendarView({ items, today, balance, onOpen, onPay, init
           <button type="button" aria-label="Seguinte" onClick={() => move(1)} className="rounded-lg p-1.5 hover:bg-surface-soft"><IconChevronRight size={16} /></button>
           <Button size="sm" variant="tertiary" onClick={() => { setAnchor(today); setSelectedDay(today); }}>Hoje</Button>
         </div>
-        {variant !== "heat" && <GlassSegmented<CalendarScope> label="Vista do calendário" size="sm" value={scope} onChange={(s) => { setScope(s); setSelectedDay(null); }} items={[{ key: "month", label: "Mês" }, { key: "week", label: "Semana" }]} />}
+        <GlassSegmented<CalendarScope> label="Vista do calendário" size="sm" value={scope} onChange={(s) => { setScope(s); setSelectedDay(null); }} items={[{ key: "month", label: "Mês" }, { key: "week", label: "Semana" }]} />
         <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
           <input type="checkbox" checked={showPaid} onChange={(e) => setShowPaid(e.target.checked)} /> Mostrar pagas
         </label>
@@ -108,27 +90,15 @@ export function PaymentCalendarView({ items, today, balance, onOpen, onPay, init
             {[0, 100_000, 250_000, 500_000, 1_000_000].map((v) => <option key={v} value={v}>{eur(v)}</option>)}
           </select>
         </label>
-        <div className="ml-auto flex items-center gap-2">
-          <span className="text-xs font-medium text-ink-muted">Protótipo</span>
-          <GlassSegmented<CalendarVariant> label="Protótipo do calendário" size="sm" value={variant} onChange={setVariant} items={[{ key: "grid", label: "A · Grelha" }, { key: "flow", label: "B · Fluxo de caixa" }, { key: "heat", label: "C · Mapa + semana" }]} />
-        </div>
       </div>
 
       <PeriodSummary cal={cal} balanceAsOf={balance?.asOf ?? null} thresholdCents={threshold} />
       <OverdueBand cal={cal} selection={selection} onOpen={onOpen} />
 
-      {variant === "flow" ? (
-        <CalendarFlowB cal={cal} thresholdCents={threshold} selectedDay={selectedDay} onSelectDay={setSelectedDay} showPaid={showPaid} selection={selection} onOpen={onOpen} onPayDay={pay} />
-      ) : (
-        <div className={day && variant === "grid" ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]" : "space-y-4"}>
-          {variant === "grid" ? (
-            <CalendarGridA cal={cal} selectedDay={selectedDay} onSelectDay={setSelectedDay} showPaid={showPaid} onOpen={onOpen} />
-          ) : (
-            <CalendarHeatC cal={cal} selectedDay={selectedDay} onSelectDay={setSelectedDay} showPaid={showPaid} onOpen={onOpen} />
-          )}
-          {day && <DayPanel key={day.date} day={day} selection={selection} onOpen={onOpen} onClose={() => setSelectedDay(null)} onPayDay={pay} />}
-        </div>
-      )}
+      <div className={day ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]" : "space-y-4"}>
+        <CalendarGrid cal={cal} selectedDay={selectedDay} onSelectDay={setSelectedDay} showPaid={showPaid} onOpen={onOpen} />
+        {day && <DayPanel key={day.date} day={day} selection={selection} onOpen={onOpen} onClose={() => setSelectedDay(null)} onPayDay={pay} />}
+      </div>
 
       {selectedItems.length > 0 && (
         <div className="sticky bottom-4 z-10 flex justify-center">

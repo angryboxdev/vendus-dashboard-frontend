@@ -30,7 +30,6 @@ import { sheetPath } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 import { usePayables } from "./use-payables.ts";
 import { PaymentCalendarView } from "./calendar/PaymentCalendarView.tsx";
-import { VARIANT_BY_LETTER } from "./calendar/calendar-format.ts";
 
 /** Colunas fixas, iguais em todos os grupos (alinhamento vertical): ☐ | A quem | Documento | Vencimento | Estado | Valor | Ação. */
 const GRID = "grid grid-cols-1 sm:grid-cols-[40px_minmax(0,1.3fr)_minmax(0,1.2fr)_170px_190px_130px_110px] sm:items-stretch";
@@ -53,7 +52,7 @@ export function PayablesPage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("open");
   const [mode, setMode] = useState<View>("due");
-  // Links diretos: `?vista=calendario&prototipo=a|b|c`.
+  // Link direto: `?vista=calendario`.
   const [params] = useSearchParams();
   const [display, setDisplay] = useState<Display>(params.get("vista") === "calendario" ? "calendar" : "list");
   const [filter, setFilter] = useState<PayablesFilter>({ search: "", supplierKey: null, kind: "all", categoryId: null });
@@ -139,7 +138,7 @@ export function PayablesPage() {
       {filter.supplierKey && tab === "open" && <SupplierBand items={items} name={supplierOptions.find(([k]) => k === filter.supplierKey)?.[1] ?? ""} />}
 
       {tab === "open" && display === "calendar" ? (
-        <PaymentCalendarView items={items} today={today} balance={view.balance} onOpen={openRow} onPay={setPaying} initialVariant={VARIANT_BY_LETTER[params.get("prototipo") ?? ""]} />
+        <PaymentCalendarView items={items} today={today} balance={view.balance} onOpen={openRow} onPay={setPaying} />
       ) : tab === "bank" ? (
         <AwaitingBank items={awaiting} statementsCoverUntil={view.statementsCoverUntil} onOpen={openRow} />
       ) : open.length === 0 ? (

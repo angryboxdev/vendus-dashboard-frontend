@@ -5,11 +5,11 @@ import { ItemChip } from "./calendar-parts.tsx";
 import { DOW_SHORT, dayNum, shortEur } from "./calendar-format.ts";
 
 /**
- * Protótipo A · «Grelha»: o calendário clássico. Cada dia é uma célula com a cor da carga, até 3
+ * Calendário em grelha (o desenho escolhido): o calendário clássico. Cada dia é uma célula com a cor da carga, até 3
  * pagamentos (nome e valor), «+n», as pagas recolhidas e, em baixo, o saldo previsto (vermelho
  * abaixo do limite). Na semana, as células crescem e mostram tudo.
  */
-export function CalendarGridA({ cal, selectedDay, onSelectDay, showPaid, onOpen }: { cal: PaymentCalendar; selectedDay: string | null; onSelectDay: (d: string) => void; showPaid: boolean; onOpen: (i: PayableItem) => void }) {
+export function CalendarGrid({ cal, selectedDay, onSelectDay, showPaid, onOpen }: { cal: PaymentCalendar; selectedDay: string | null; onSelectDay: (d: string) => void; showPaid: boolean; onOpen: (i: PayableItem) => void }) {
   const week = cal.scope === "week";
   const max = week ? 12 : 3;
   return (
