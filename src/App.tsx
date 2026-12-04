@@ -54,6 +54,7 @@ import { SuppliersView } from "./modules/financial-base/adapters/in/SuppliersVie
 import { SupplierDetailView } from "./modules/financial-base/adapters/in/SupplierDetailView.tsx";
 import { InvoicesProvider } from "./modules/invoices/invoices.module.tsx";
 import { InvoicesView } from "./modules/invoices/adapters/in/InvoicesView.tsx";
+import { InvoicesScreenGate } from "./modules/finance-v2/adapters/in/LiveInvoicesScreen.tsx";
 import { EmailIntakeSettingsView } from "./modules/invoices/adapters/in/EmailIntakeSettingsView.tsx";
 import { IntegrationsPage } from "./pages/settings/IntegrationsPage.tsx";
 import { AccountingProvider } from "./modules/accounting/accounting.module.tsx";
@@ -381,7 +382,8 @@ export default function App() {
                                     <Route path="cost-centers" element={<CostCentersView />} />
                                     <Route path="suppliers" element={<SuppliersView />} />
                                     <Route path="suppliers/:id" element={<SupplierDetailView />} />
-                                    <Route path="invoices" element={<InvoicesView />} />
+                                    {/* Fase 4: o interruptor da empresa escolhe o novo ecrã ou a página atual (sempre em /anterior). */}
+                                    <Route path="invoices/*" element={<InvoicesScreenGate legacy={<InvoicesView />} />} />
                                     <Route path="accounting" element={<AccountingView />} />
                                     <Route
                                       path="sales-declaration"

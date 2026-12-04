@@ -29,7 +29,7 @@ import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/po
  */
 
 // ── DTOs do backend (só os campos usados) ──
-interface InvoiceDto {
+export interface InvoiceDto {
   id: string;
   supplierId: string | null;
   supplierName: string;
@@ -55,7 +55,7 @@ interface InvoiceDto {
   obligation?: unknown;
   intakeSource?: "email" | null;
 }
-interface LineDto {
+export interface LineDto {
   id: string;
   invoiceId: string;
   description: string;
@@ -149,7 +149,7 @@ async function inBatches<T>(items: T[], size: number, run: (item: T) => Promise<
 export class HttpReadOnlyFinanceSource {
   readonly from: string;
   readonly to: string;
-  private cache: Promise<{ invoices: FinanceInvoice[]; catalog: Omit<CategoryCatalog, "usage">; suppliers: Supplier[]; intake: EmailIntakeDto | null }> | null = null;
+  protected cache: Promise<{ invoices: FinanceInvoice[]; catalog: Omit<CategoryCatalog, "usage">; suppliers: Supplier[]; intake: EmailIntakeDto | null }> | null = null;
   /** Catálogo alterado no protótipo (só no browser). */
   catalogOverlay: Omit<CategoryCatalog, "usage"> | null = null;
   /** Alterações feitas no protótipo: só no browser, nunca enviadas. */
@@ -174,11 +174,31 @@ export class HttpReadOnlyFinanceSource {
     return this.cache;
   }
 
-  private async fetchAll() {
-    const [month, drafts, reviews, allLines, groups, cats, sups, intake] = await Promise.all([
+  /** Volta a ler tudo na próxima leitura (depois de uma escrita no servidor) e avisa a UI. */
+  invalidate(): void {
+    this.cache = null;
+    this.overlay.clear();
+    this.emit();
+  }
+
+  /** As faturas a carregar: as do mês de referência e todas as por rever. O ecrã a sério carrega todas. */
+  protected async fetchInvoiceDtos(): Promise<InvoiceDto[]> {
+    const [month, drafts, reviews] = await Promise.all([
       apiGet<InvoiceDto[]>(`/api/invoices?from=${this.from}&to=${this.to}`),
       apiGet<InvoiceDto[]>(`/api/invoices?status=draft_ai`),
       apiGet<InvoiceDto[]>(`/api/invoices?status=pending_review`),
+    ]);
+    return [...month, ...drafts, ...reviews];
+  }
+
+  /** DTO do backend → fatura do protótipo (o ecrã a sério acrescenta o que a API já devolve). */
+  protected mapInvoice(i: InvoiceDto, lines: LineDto[], openCents: number | undefined, senders: Map<string, string>): FinanceInvoice {
+    return toFinanceInvoice(i, lines, openCents, senders);
+  }
+
+  private async fetchAll() {
+    const [invoiceDtos, allLines, groups, cats, sups, intake] = await Promise.all([
+      this.fetchInvoiceDtos(),
       apiGet<LineDto[]>(`/api/invoices/lines`),
       apiGet<GroupDto[]>(`/api/financial-base/cost-center-groups`),
       apiGet<CategoryDto[]>(`/api/financial-base/cost-center-categories`),
@@ -186,7 +206,7 @@ export class HttpReadOnlyFinanceSource {
       apiGet<EmailIntakeDto>(`/api/invoices/email-intake`).catch(() => null),
     ]);
     const byId = new Map<string, InvoiceDto>();
-    for (const i of [...month, ...drafts, ...reviews]) if (i.status !== "cancelled" && !i.obligation) byId.set(i.id, i);
+    for (const i of invoiceDtos) if (i.status !== "cancelled" && !i.obligation) byId.set(i.id, i);
     const dtos = [...byId.values()];
 
     const open: Record<string, number> = {};
@@ -199,7 +219,7 @@ export class HttpReadOnlyFinanceSource {
     const senders = new Map<string, string>();
     for (const a of intake?.recent ?? []) if (a.invoiceId && a.sender) senders.set(a.invoiceId, a.sender);
 
-    const invoices = dtos.map((i) => toFinanceInvoice(i, linesBy.get(i.id) ?? [], open[i.id], senders));
+    const invoices = dtos.map((i) => this.mapInvoice(i, linesBy.get(i.id) ?? [], open[i.id], senders));
 
     // Movimentos do banco só das que têm alguma coisa conciliada.
     const reconciled = invoices.filter((i) => i.bankMatchedCents !== 0);

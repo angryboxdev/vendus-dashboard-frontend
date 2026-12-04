@@ -7,14 +7,12 @@ import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { DocumentViewer } from "./DocumentViewer.tsx";
 import { DetailSection, DuplicateWarning, EssentialFields, IssuesSummary, Section, StockToggle } from "./review-parts.tsx";
-import { INVOICES_PATH, reviewPath } from "./routes.ts";
 import { useReviewDraft } from "./use-review-draft.ts";
 import { useLineCheck } from "./use-line-check.ts";
 import { LineCheckBar } from "./LineCheckBar.tsx";
 import { SplitPane } from "./SplitPane.tsx";
 import { GLASS_BACKDROP, GLASS_BAR, GLASS_PANEL } from "./glass.ts";
 
-const PATHS = { invoices: INVOICES_PATH, review: reviewPath };
 
 /**
  * Opção A — revisão em ecrã inteiro (Q20): o documento original à esquerda, o formulário à direita
@@ -26,6 +24,7 @@ export function ReviewPage() {
   const navigate = useNavigate();
   const r = useReviewDraft(id);
   const mod = useFinanceV2Module();
+  const PATHS = mod.paths;
   const check = useLineCheck(r.draft?.lines ?? []);
   const [doc, setDoc] = useState<{ id: string; value: InvoiceDocument | null } | null>(null);
   useEffect(() => {

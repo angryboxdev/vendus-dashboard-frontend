@@ -10,7 +10,6 @@ import {
   type ReceivedDocument,
 } from "../../domain/entities/received-document.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
-import { reviewPath } from "./routes.ts";
 
 /**
  * Barra de leitura (Q11): acompanha, em qualquer página, os documentos que estão a ser lidos no
@@ -37,7 +36,7 @@ export function ReadingBar({ documents }: { documents: ReceivedDocument[] }) {
     setBatch(new Set());
     setExpanded(false);
   };
-  const openReview = (invoiceId: string) => navigate(reviewPath(invoiceId));
+  const openReview = (invoiceId: string) => navigate(mod.paths.review(invoiceId));
   const manual = async (docId: string) => openReview(await mod.startManualEntry.execute(docId));
 
   return (

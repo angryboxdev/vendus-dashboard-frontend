@@ -1,0 +1,320 @@
+import { apiDeleteNoContent, apiGet, apiPatch, apiPatchNoContent, apiPost, apiPostFormData, apiPut } from "../../../../lib/api.ts";
+import type { FinanceInvoice, InvoiceEvent, InvoiceLine, OriginChannel, QrVatRow, ReadSource } from "../../domain/entities/invoice.ts";
+import type { ReceivedDocument, ReceivedDocumentStatus } from "../../domain/entities/received-document.ts";
+import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
+import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
+import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
+import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
+import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
+import type { ScreenSwitchPort } from "../../domain/ports/out/screen-switch.port.ts";
+import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
+import { HttpReadOnlyBankSuggestionsAdapter, HttpReadOnlyFinanceSource, HttpReadOnlyInvoiceApiAdapter, toFinanceInvoice, type InvoiceDto, type LineDto } from "./http-readonly-finance.adapters.ts";
+
+/**
+ * Ecrã de Faturas A SÉRIO (fase 4 do plano `.scratch/faturas-v2-principal`): lê tudo da API e grava
+ * pelos MESMOS pedidos que a página atual usa — confirmar (`POST /:id/confirm`), editar uma fatura
+ * confirmada (`PATCH /:id` + modo de linhas + linhas), registar pagamento (`PATCH /:id/paid`), a fila
+ * de documentos (`/api/invoices/inbox`) e conciliar uma sugestão do banco. Nenhum caminho de escrita
+ * novo: o domínio e as regras do servidor são os de sempre (ADR-0047).
+ */
+
+/** O que a API acrescenta à fatura desde as fases 1–2 (estado, leitura, origem, pagamentos à mão). */
+interface LiveInvoiceDto extends InvoiceDto {
+  version?: number;
+  manualPaidCents?: number | null;
+  paymentChannel?: PaymentMethod | null;
+  reading?: { source: ReadSource; qrVat: Array<{ rate: number | null; baseCents: number; vatCents: number }> | null };
+  origin?: { channel: OriginChannel; at: string };
+}
+
+/** DTO → fatura: o mesmo da leitura só de leitura, com o que a API já sabe (leitura, origem, pagamentos à mão). */
+export function toLiveInvoice(i: LiveInvoiceDto, lines: LineDto[], openCents: number | undefined, senders: Map<string, string>): FinanceInvoice {
+  const base = toFinanceInvoice(i, lines, openCents, senders);
+  const qr = i.reading?.qrVat;
+  const qrVat: QrVatRow[] | null = qr && qr.every((r) => r.rate !== null) ? qr.map((r) => ({ rate: r.rate as number, baseCents: r.baseCents, vatCents: r.vatCents })) : null;
+  const ymd = (s: string | null | undefined) => (s ? s.slice(0, 10) : null);
+  const channelMethod = i.paymentChannel ?? base.manualPayment?.method ?? "company_account";
+  let manualPayment = base.manualPayment ? { ...base.manualPayment, method: channelMethod } : null;
+  // Pagamento parcial à mão (fase 1): ainda por pagar, com o valor já registado.
+  if (!manualPayment && i.status !== "paid" && i.manualPaidCents && i.manualPaidCents > 0) {
+    manualPayment = { method: channelMethod, date: ymd(i.paidAt) ?? i.invoiceDate.slice(0, 10), amountCents: i.manualPaidCents };
+  }
+  return {
+    ...base,
+    readSource: i.reading?.source ?? base.readSource,
+    qrVat: qrVat && qrVat.length ? qrVat : null,
+    manualPayment,
+    origin: { ...base.origin, channel: i.origin?.channel ?? base.origin.channel, at: i.origin?.at ?? base.origin.at },
+  };
+}
+
+/** Todas as faturas (não só um mês): o ecrã filtra por período no browser, como a lista atual. */
+export class HttpLiveFinanceSource extends HttpReadOnlyFinanceSource {
+  constructor() {
+    super("0000-01-01", "9999-12-31");
+  }
+  protected override async fetchInvoiceDtos(): Promise<InvoiceDto[]> {
+    return apiGet<InvoiceDto[]>(`/api/invoices`);
+  }
+  protected override mapInvoice(i: InvoiceDto, lines: LineDto[], openCents: number | undefined, senders: Map<string, string>): FinanceInvoice {
+    return toLiveInvoice(i as LiveInvoiceDto, lines, openCents, senders);
+  }
+}
+
+// ── Comandos para o servidor (o mesmo formato da página atual) ──
+
+const toPayloadLine = (l: InvoiceLine) => {
+  const net = Math.round(l.quantity * l.unitCents);
+  return {
+    description: l.description.trim(),
+    quantity: l.quantity,
+    unitCostWithoutVat: l.unitCents,
+    vatRate: l.vatRate,
+    vatAmount: l.totalCents - net,
+    totalWithVat: l.totalCents,
+    costCenterCategoryId: l.categoryId,
+  };
+};
+
+const stockOverride = (inv: FinanceInvoice) =>
+  inv.sendToStock === true ? { stockReviewOverride: "force_review", stockReviewOverrideReason: null } : inv.sendToStock === false ? { stockReviewOverride: "force_skip", stockReviewOverrideReason: "Decidido na revisão (novo ecrã)." } : { stockReviewOverride: "auto", stockReviewOverrideReason: null };
+
+/** Campos comuns a confirmar e a editar. Com linhas, a categoria vai nas linhas (como na página atual). */
+function invoiceFields(inv: FinanceInvoice, groupOf: (categoryId: string | null) => string | null) {
+  const detailed = inv.lines.length > 0;
+  return {
+    supplierName: inv.supplier.name.trim(),
+    supplierNifSnapshot: inv.supplier.nif?.trim() || null,
+    invoiceNumber: inv.number.trim(),
+    invoiceDate: inv.issueDate,
+    dueDate: inv.dueDate,
+    subtotalWithoutVat: inv.totalCents - inv.vatCents,
+    totalVat: inv.vatCents,
+    totalWithVat: inv.totalCents,
+    costCenterGroupId: detailed ? null : groupOf(inv.categoryId),
+    costCenterCategoryId: detailed ? null : inv.categoryId,
+    ...stockOverride(inv),
+  };
+}
+
+export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter implements InvoiceApiPort {
+  private readonly live: HttpLiveFinanceSource;
+  constructor(src: HttpLiveFinanceSource) {
+    super(src);
+    this.live = src;
+  }
+
+  private async groupOf(): Promise<(categoryId: string | null) => string | null> {
+    const catalog = await this.live.catalog();
+    return (id) => (id ? (catalog.subcategories.find((s) => s.id === id)?.groupId ?? null) : null);
+  }
+
+  /** Com o histórico do servidor (auditoria + banco + reconstruído das antigas). */
+  override async get(id: string): Promise<FinanceInvoice | null> {
+    const inv = await super.get(id);
+    if (!inv) return null;
+    const events = await apiGet<Array<{ at: string; label: string; by: string | null }>>(`/api/invoices/${encodeURIComponent(id)}/history`).catch(() => null);
+    return events ? { ...inv, history: events.map<InvoiceEvent>((e) => ({ at: e.at, label: e.label, by: e.by })) } : inv;
+  }
+
+  override async saveDraft(invoice: FinanceInvoice): Promise<FinanceInvoice> {
+    const groupOf = await this.groupOf();
+    await apiPost(`/api/invoices/${encodeURIComponent(invoice.id)}/draft`, {
+      ...invoiceFields(invoice, groupOf),
+      documentType: invoice.documentType,
+      lines: invoice.lines.map(toPayloadLine),
+      ...(invoice.supplier.id ? { supplierId: invoice.supplier.id } : {}),
+    });
+    return this.afterWrite(invoice.id);
+  }
+
+  override async confirm(invoice: FinanceInvoice): Promise<FinanceInvoice> {
+    const groupOf = await this.groupOf();
+    const fields = invoiceFields(invoice, groupOf);
+    if (invoice.reviewStatus === "to_review") {
+      await apiPost(`/api/invoices/${encodeURIComponent(invoice.id)}/confirm`, {
+        ...fields,
+        isDirectDebit: false,
+        directDebitDate: null,
+        documentType: invoice.documentType,
+        saveAsPayable: false,
+        markAsPaid: false,
+        lines: invoice.lines.map(toPayloadLine),
+        ...(invoice.supplier.id ? { supplierId: invoice.supplier.id } : { newSupplier: { name: invoice.supplier.name.trim(), nif: invoice.supplier.nif?.trim() || null } }),
+      });
+      return this.afterWrite(invoice.id);
+    }
+    // Fatura já lançada: o mesmo caminho da edição da página atual.
+    let supplierId = invoice.supplier.id;
+    if (!supplierId) {
+      const created = await apiPost<{ id: string }>(`/api/financial-base/suppliers`, { name: invoice.supplier.name.trim(), nif: invoice.supplier.nif?.trim() || null });
+      supplierId = created.id;
+    }
+    await apiPatch(`/api/invoices/${encodeURIComponent(invoice.id)}`, { ...fields, supplierId });
+    const detailed = invoice.lines.length > 0;
+    await apiPatch(`/api/invoices/${encodeURIComponent(invoice.id)}/line-detail-mode`, { mode: detailed ? "detailed" : "simple" });
+    if (detailed) {
+      // As linhas atuais vêm no detalhe da fatura (como na página atual: apagar e voltar a criar).
+      const current = (await apiGet<{ lines?: Array<{ id: string }> }>(`/api/invoices/${encodeURIComponent(invoice.id)}`)).lines ?? [];
+      for (const l of current) await apiDeleteNoContent(`/api/invoices/${encodeURIComponent(invoice.id)}/lines/${encodeURIComponent(l.id)}`);
+      for (const l of invoice.lines.filter((x) => x.description.trim())) await apiPost(`/api/invoices/${encodeURIComponent(invoice.id)}/lines`, toPayloadLine(l));
+    }
+    return this.afterWrite(invoice.id);
+  }
+
+  /** Meio + data (e valor, num pagamento parcial) — o servidor decide se fica paga ou parcial (fase 1). */
+  override async registerPayment(command: RegisterPaymentCommand & { amountCents?: number }): Promise<FinanceInvoice> {
+    await apiPatch(`/api/invoices/${encodeURIComponent(command.invoiceId)}/paid`, {
+      paidAt: command.date,
+      channel: command.method,
+      ...(command.amountCents !== undefined ? { amountCents: command.amountCents } : {}),
+    });
+    return this.afterWrite(command.invoiceId);
+  }
+
+  private async afterWrite(id: string): Promise<FinanceInvoice> {
+    this.live.invalidate();
+    const fresh = await this.get(id);
+    if (!fresh) throw new Error("A fatura deixou de existir.");
+    return fresh;
+  }
+}
+
+// ── Fila de documentos recebidos (fase 3) ──
+
+interface InboxDto {
+  recent: Array<{ id: string; channel: "upload" | "photo"; filename: string; status: ReceivedDocumentStatus; retrying: boolean; attempts: number; invoiceId: string | null; autoConfirmed: boolean; message: string | null; receivedAt: string }>;
+}
+
+const BATCH = 20;
+
+export class HttpLiveIntakeAdapter implements DocumentIntakePort {
+  private readonly src: HttpLiveFinanceSource;
+  private readonly listeners = new Set<() => void>();
+  private timer: ReturnType<typeof setInterval> | null = null;
+  constructor(src: HttpLiveFinanceSource) {
+    this.src = src;
+  }
+
+  async submit(files: IncomingFile[]): Promise<ReceivedDocument[]> {
+    const accepted: ReceivedDocument[] = [];
+    // O servidor aceita até 20 ficheiros por pedido (memória): lotes maiores vão em vários pedidos.
+    for (let k = 0; k < files.length; k += BATCH) {
+      const form = new FormData();
+      for (const f of files.slice(k, k + BATCH)) if (f.handle instanceof Blob) form.append("files", f.handle, f.name);
+      const r = await apiPostFormData<{ accepted: InboxDto["recent"] }>(`/api/invoices/inbox`, form);
+      accepted.push(...r.accepted.map(toReceived));
+    }
+    this.poll();
+    return accepted;
+  }
+
+  async list(): Promise<ReceivedDocument[]> {
+    const r = await apiGet<InboxDto>(`/api/invoices/inbox`);
+    return r.recent.map(toReceived);
+  }
+
+  async retry(documentId: string): Promise<void> {
+    await apiPost(`/api/invoices/inbox/${encodeURIComponent(documentId)}/retry`, {});
+    this.poll();
+  }
+
+  async startManualEntry(): Promise<string> {
+    throw new Error("Lançar à mão ainda não está disponível no novo ecrã: use a página anterior de Faturas.");
+  }
+
+  /** Enquanto houver documentos a ler, pergunta ao servidor a cada 4 s; quando acabar, recarrega as faturas. */
+  private poll() {
+    if (this.timer) return;
+    this.timer = setInterval(async () => {
+      const docs = await this.list().catch(() => []);
+      this.emit();
+      if (!docs.some((d) => d.status === "received" || d.status === "reading")) {
+        clearInterval(this.timer!);
+        this.timer = null;
+        this.src.invalidate();
+      }
+    }, 4000);
+  }
+
+  private emit() {
+    for (const l of this.listeners) l();
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    const off = this.src.subscribe(listener);
+    return () => {
+      this.listeners.delete(listener);
+      off();
+    };
+  }
+}
+
+function toReceived(d: InboxDto["recent"][number]): ReceivedDocument {
+  return {
+    id: d.id,
+    fileName: d.filename,
+    channel: "upload",
+    // Uma falha que ainda vai tentar sozinha conta como «a ler» para quem está a ver.
+    status: d.status === "read_error" && d.retrying ? "reading" : d.status,
+    attempts: d.attempts,
+    invoiceId: d.invoiceId,
+    errorMessage: d.message,
+    autoConfirmed: d.autoConfirmed,
+    receivedAt: d.receivedAt,
+  };
+}
+
+// ── Configurações › Faturas (fase 2) ──
+
+export class HttpLiveSettingsAdapter implements FinanceSettingsPort {
+  async get(): Promise<FinanceSettings> {
+    const [s, email] = await Promise.all([
+      apiGet<{ autoConfirmWithQr: boolean }>(`/api/invoices/settings`),
+      apiGet<{ address: { email: string } | null }>(`/api/invoices/email-intake`).catch(() => null),
+    ]);
+    return {
+      // O envio ao Stock continua a decidir-se pela categoria (Stock › política de revisão), como hoje.
+      sendInvoicesToStock: true,
+      autoConfirmWithQr: s.autoConfirmWithQr,
+      stockModuleActive: true,
+      inboundEmailAddress: email?.address?.email ?? null,
+      vatPeriodicity: "quarterly",
+      branch: "restauracao",
+      packages: { deliveryPlatforms: true, salesReconciliation: true, stock: true },
+    };
+  }
+  async save(settings: FinanceSettings): Promise<FinanceSettings> {
+    await apiPut(`/api/invoices/settings`, { autoConfirmWithQr: settings.autoConfirmWithQr });
+    return this.get();
+  }
+}
+
+// ── Sugestões do banco: confirmar concilia a sério ──
+
+export class HttpLiveBankSuggestionsAdapter extends HttpReadOnlyBankSuggestionsAdapter implements BankSuggestionsPort {
+  private readonly live: HttpLiveFinanceSource;
+  constructor(src: HttpLiveFinanceSource) {
+    super(src);
+    this.live = src;
+  }
+  override async confirm(invoiceId: string, s: BankPaymentSuggestion): Promise<void> {
+    const inv = (await this.live.invoices()).find((i) => i.id === invoiceId);
+    await apiPatchNoContent(`/api/bank-statements/movements/${encodeURIComponent(s.movementId)}/reconcile`, {
+      entityLinks: [{ entityType: "invoice", entityId: invoiceId, allocatedAmountCents: s.amountCents, supplierId: inv?.supplier.id ?? null }],
+    });
+    this.live.invalidate();
+  }
+}
+
+// ── Interruptor do novo ecrã (fase 4) ──
+
+export class HttpScreenSwitchAdapter implements ScreenSwitchPort {
+  async isNewScreenEnabled(): Promise<boolean> {
+    return (await apiGet<{ newScreenEnabled?: boolean }>(`/api/invoices/settings`)).newScreenEnabled === true;
+  }
+  async setNewScreenEnabled(enabled: boolean): Promise<boolean> {
+    return (await apiPut<{ newScreenEnabled?: boolean }>(`/api/invoices/settings`, { newScreenEnabled: enabled })).newScreenEnabled === true;
+  }
+}

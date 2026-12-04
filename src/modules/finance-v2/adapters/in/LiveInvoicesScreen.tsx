@@ -1,0 +1,113 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
+import { Button, Skeleton } from "../../../../components/ui/index.ts";
+import { isAppearance, useAppearance } from "../../../../lib/appearance.ts";
+import { buildLiveFinanceV2Module, buildScreenSwitch, FinanceV2Provider } from "../../finance-v2.module.tsx";
+import logo from "./assets/mezza-logo.png";
+import "./finance-v2-themes.css";
+import { InvoiceSheetPage } from "./InvoiceSheetPage.tsx";
+import { InvoicesPage } from "./InvoicesPage.tsx";
+import { PeriodProvider } from "./period-context.tsx";
+import { ReadingBar } from "./ReadingBar.tsx";
+import { ReviewPage } from "./ReviewPage.tsx";
+import { LIVE_PATHS } from "./routes.ts";
+import { useFinanceData } from "./use-finance-data.ts";
+
+/**
+ * Faturas em /financial/invoices (fase 4, piloto): o interruptor da empresa decide se abre o novo ecrã
+ * ou a página atual. A página atual fica SEMPRE em /financial/invoices/anterior. Voltar atrás = desligar
+ * (sem deploy). Na dúvida (falha a ler o interruptor), mostra-se a página atual.
+ */
+export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
+  const [screenSwitch] = useState(() => buildScreenSwitch());
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void screenSwitch.get.execute().then((v) => alive && setEnabled(v));
+    return () => {
+      alive = false;
+    };
+  }, [screenSwitch]);
+
+  const change = async (next: boolean) => setEnabled(await screenSwitch.set.execute(next));
+
+  if (enabled === null) return <div className="p-6"><Skeleton className="h-64 w-full" /></div>;
+
+  if (!enabled) {
+    const legacyWithOffer = (
+      <>
+        <SwitchBanner text="Há um novo ecrã de Faturas (piloto): o mesmo registo, com o estado de pagamento, sugestões do banco e calendário." action="Experimentar" onClick={() => void change(true)} />
+        {legacy}
+      </>
+    );
+    return (
+      <Routes>
+        <Route index element={legacyWithOffer} />
+        <Route path="anterior" element={legacyWithOffer} />
+        <Route path="*" element={<Navigate to={LIVE_PATHS.invoices} replace />} />
+      </Routes>
+    );
+  }
+
+  return (
+    <Routes>
+      <Route
+        path="anterior"
+        element={
+          <>
+            <SwitchBanner text="Está na página anterior de Faturas." action="Voltar ao novo ecrã" to={LIVE_PATHS.invoices} />
+            {legacy}
+          </>
+        }
+      />
+      <Route element={<LiveLayout onDisable={() => void change(false)} />}>
+        <Route index element={<InvoicesPage />} />
+        <Route path="rever/:id" element={<ReviewPage />} />
+        <Route path=":id" element={<InvoiceSheetPage />} />
+      </Route>
+    </Routes>
+  );
+}
+
+function SwitchBanner({ text, action, onClick, to }: { text: string; action: string; onClick?: () => void; to?: string }) {
+  const navigate = useNavigate();
+  return (
+    <div className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-brand-100 bg-brand-50 px-4 py-2.5 text-sm text-navy-900 sm:mx-6">
+      <span className="min-w-0 flex-1">{text}</span>
+      <Button size="sm" variant="secondary" onClick={onClick ?? (() => to && navigate(to))}>{action}</Button>
+    </div>
+  );
+}
+
+/** Moldura do ecrã a sério: o módulo «live», o período, a barra de leitura e o tema (sem a barra do protótipo). */
+function LiveLayout({ onDisable }: { onDisable: () => void }) {
+  const mod = useMemo(() => buildLiveFinanceV2Module(), []);
+  return (
+    <FinanceV2Provider module={mod}>
+      <PeriodProvider>
+        <LiveFrame onDisable={onDisable} />
+      </PeriodProvider>
+    </FinanceV2Provider>
+  );
+}
+
+function LiveFrame({ onDisable }: { onDisable: () => void }) {
+  const { documents } = useFinanceData();
+  const [theme] = useAppearance();
+  return (
+    <div data-fv2-theme={isAppearance(theme) ? theme : undefined} className="fv2-backdrop flex min-h-full flex-col">
+      <div className="fv2-bar flex flex-wrap items-center gap-3 border-b px-4 py-2 sm:px-6">
+        <img src={logo} alt="Mezza" className="fv2-logo h-7 w-auto" />
+        <p className="min-w-0 flex-1 text-xs text-ink-secondary">
+          <span className="font-semibold text-navy-900">Novo ecrã de Faturas</span> · piloto. Os dados são os mesmos da página anterior.
+        </p>
+        <Link to={LIVE_PATHS.previous!} className="text-xs font-medium text-ink-secondary hover:text-navy-900 hover:underline">Página anterior</Link>
+        <Button size="sm" variant="tertiary" onClick={onDisable}>Desligar o novo ecrã</Button>
+      </div>
+      <div className="flex-1">
+        <Outlet />
+      </div>
+      <ReadingBar documents={documents} />
+    </div>
+  );
+}
