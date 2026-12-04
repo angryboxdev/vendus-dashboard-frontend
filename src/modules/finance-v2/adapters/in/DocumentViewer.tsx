@@ -59,6 +59,8 @@ export function DocumentViewer({
   const [mark, setMark] = useState<TextRow | null>(null);
   const [notFound, setNotFound] = useState(false);
   const [hoverMark, setHoverMark] = useState<TextRow | null>(null);
+  /** A linha sob o rato não foi encontrada no texto do documento (aviso discreto). */
+  const [hoverMiss, setHoverMiss] = useState(false);
   const rowsCache = useRef<Promise<TextRow[]> | null>(null);
 
   // Carrega o PDF.
@@ -218,10 +220,18 @@ export function DocumentViewer({
   useEffect(() => {
     if (!hoverLine || !pdf) {
       setHoverMark(null);
+      setHoverMiss(false);
       return;
     }
     let alive = true;
-    void textRows().then((rows) => alive && setHoverMark(locateLine(rows, hoverLine.line)));
+    void textRows()
+      .then((rows) => {
+        if (!alive) return;
+        const found = locateLine(rows, hoverLine.line);
+        setHoverMark(found);
+        setHoverMiss(found === null);
+      })
+      .catch(() => alive && setHoverMiss(true));
     return () => {
       alive = false;
     };
@@ -309,6 +319,11 @@ export function DocumentViewer({
             )}
           </div>
         </div>
+        {hoverMiss && !notFound && (
+          <p role="status" className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-[11px] text-ink-secondary shadow-card backdrop-blur">
+            Esta linha não aparece no texto do documento
+          </p>
+        )}
         {notFound && (
           <p role="status" className="absolute left-1/2 top-16 z-10 -translate-x-1/2 rounded-full bg-navy-900 px-3 py-1.5 text-xs text-white shadow-pop">
             Não encontrei esta linha no texto do documento (pode ser uma digitalização).
