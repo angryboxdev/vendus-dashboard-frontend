@@ -1,4 +1,5 @@
-import { IconChevronLeft, IconChevronRight, SegmentedControl } from "../../../../components/ui/index.ts";
+import { IconChevronLeft, IconChevronRight } from "../../../../components/ui/index.ts";
+import { GlassSegmented } from "./GlassSegmented.tsx";
 import { currentPeriod, periodLabel, shiftPeriod, type PeriodKind } from "../../domain/entities/period.ts";
 import { todayYmd } from "./format.ts";
 import { usePeriod } from "./period-context.tsx";
@@ -9,7 +10,7 @@ export function PeriodSelector() {
   const nav = "inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-white text-ink-secondary transition-colors hover:bg-surface-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40";
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <SegmentedControl<PeriodKind>
+      <GlassSegmented<PeriodKind>
         label="Tipo de período"
         size="sm"
         value={period.kind}

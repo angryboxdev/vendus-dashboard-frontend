@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, type DragEvent } from "react";
+import { GlassSegmented } from "./GlassSegmented.tsx";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   AlertBanner,
@@ -7,7 +8,6 @@ import {
   EmptyState,
   PageShell,
   SearchInput,
-  SegmentedControl,
   Skeleton,
   SURFACE,
   TABLE,
@@ -150,7 +150,7 @@ export function InvoicesPage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle p-4">
               <PeriodSelector />
               <div className="flex flex-wrap items-center gap-2">
-                <SegmentedControl<PaymentFilter>
+                <GlassSegmented<PaymentFilter>
                   label="Pagamento"
                   size="sm"
                   value={paymentFilter}

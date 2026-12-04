@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
-import { AlertBanner, Button, FIELD, IconChevronDown, IconPlus, IconTrash, LABEL, SegmentedControl } from "../../../../components/ui/index.ts";
+import { GlassSegmented } from "./GlassSegmented.tsx";
+import { AlertBanner, Button, FIELD, IconChevronDown, IconPlus, IconTrash, LABEL } from "../../../../components/ui/index.ts";
 import type { Category, FinanceInvoice, InvoiceField, InvoiceLine, Supplier } from "../../domain/entities/invoice.ts";
 import { linesTotalCents, shouldOpenDetail, supplierWithSameNif, type ReviewIssue } from "../../domain/services/review.ts";
 import { applyMismatchFix, diagnoseLinesMismatch } from "../../domain/services/lines-mismatch.ts";
@@ -56,7 +57,7 @@ export function StockToggle({ draft, update }: { draft: FinanceInvoice; update: 
     <div className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-ink">Isto entra no stock?</p>
-        <SegmentedControl<"yes" | "no">
+        <GlassSegmented<"yes" | "no">
           label="Entra no stock"
           value={draft.sendToStock ? "yes" : "no"}
           onChange={(v) => update({ sendToStock: v === "yes" })}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { GlassSegmented } from "./GlassSegmented.tsx";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { AlertBanner, AppIcon, Button, Dialog, FIELD, IconChevronLeft, IconChevronRight, LABEL, SegmentedControl, Skeleton, StatusBadge } from "../../../../components/ui/index.ts";
+import { AlertBanner, AppIcon, Button, Dialog, FIELD, IconChevronLeft, IconChevronRight, LABEL, Skeleton, StatusBadge } from "../../../../components/ui/index.ts";
 import type { FinanceInvoice, OriginChannel } from "../../domain/entities/invoice.ts";
 import { inPeriod } from "../../domain/entities/period.ts";
 import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
@@ -363,7 +364,7 @@ function RegisterPaymentDialog({ open, invoice, onClose, onSubmit }: { open: boo
       <div className="space-y-4">
         <div>
           <span className={LABEL}>Como foi pago?</span>
-          <SegmentedControl<PaymentMethod>
+          <GlassSegmented<PaymentMethod>
             label="Meio de pagamento"
             value={method}
             onChange={setMethod}
