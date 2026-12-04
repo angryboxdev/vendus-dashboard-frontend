@@ -139,3 +139,13 @@ export interface ConfirmBankSuggestionPort {
   /** Concilia o movimento com a fatura. Recusa (BankSuggestionNotAllowedError) fora das elegíveis. */
   execute(invoiceId: string, suggestion: BankPaymentSuggestion): Promise<void>;
 }
+
+/** Fase 4: o novo ecrã de Faturas está ligado para esta empresa? */
+export interface GetScreenSwitchPort {
+  execute(): Promise<boolean>;
+}
+
+/** Fase 4: ligar/desligar o novo ecrã (voltar atrás = desligar). */
+export interface SetScreenSwitchPort {
+  execute(enabled: boolean): Promise<boolean>;
+}

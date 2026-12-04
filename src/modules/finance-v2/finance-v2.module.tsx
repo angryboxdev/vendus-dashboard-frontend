@@ -51,12 +51,21 @@ import type {
   UpdateFinanceSettingsPort,
 } from "./domain/ports/in/finance.ports.ts";
 import type { IncomingFile } from "./domain/ports/out/document-intake.port.ts";
+import { LIVE_PATHS, PROTOTYPE_PATHS, type FinancePaths } from "./adapters/in/routes.ts";
+import { HttpLiveBankSuggestionsAdapter, HttpLiveFinanceSource, HttpLiveIntakeAdapter, HttpLiveInvoiceApiAdapter, HttpLiveSettingsAdapter, HttpScreenSwitchAdapter } from "./adapters/out/http-live-finance.adapters.ts";
+import { GetScreenSwitchUseCase, SetScreenSwitchUseCase } from "./application/use-cases/screen-switch.use-cases.ts";
+import type { GetScreenSwitchPort, SetScreenSwitchPort } from "./domain/ports/in/finance.ports.ts";
 
-/** `fake`: «servidor» em memória. `real`: API do backend, só de leitura (alterações ficam no browser). */
-export type DataMode = "fake" | "real";
+/**
+ * `fake`: «servidor» em memória. `real`: API do backend, só de leitura (alterações ficam no browser).
+ * `live`: o ecrã de Faturas a sério (fase 4) — lê e grava na API, em /financial/invoices.
+ */
+export type DataMode = "fake" | "real" | "live";
 
 export interface FinanceV2Module {
   dataMode: DataMode;
+  /** Onde vivem as páginas (protótipo ou ecrã a sério). */
+  paths: FinancePaths;
   submitDocuments: SubmitDocumentsPort;
   listReceivedDocuments: ListReceivedDocumentsPort;
   retryReading: RetryReadingPort;
@@ -108,15 +117,33 @@ export function buildRealFinanceV2Module(from = "2026-11-01", to = "2026-11-30")
   return compose("real", new HttpReadOnlyIntakeAdapter(src), new HttpReadOnlyInvoiceApiAdapter(src), new HttpReadOnlySettingsAdapter(src), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpReadOnlyPayablesAdapter(src), new HttpReadOnlyBankSuggestionsAdapter(src), (l) => src.subscribe(l));
 }
 
+/**
+ * Ecrã de Faturas a sério (fase 4): lê e grava na API. «A pagar» e Categorias continuam só de leitura
+ * aqui (planos à parte); as obrigações sem fatura não entram.
+ */
+// eslint-disable-next-line react-refresh/only-export-components
+export function buildLiveFinanceV2Module(): FinanceV2Module {
+  const src = new HttpLiveFinanceSource();
+  return compose("live", new HttpLiveIntakeAdapter(src), new HttpLiveInvoiceApiAdapter(src), new HttpLiveSettingsAdapter(), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpReadOnlyPayablesAdapter(src), new HttpLiveBankSuggestionsAdapter(src), (l) => src.subscribe(l), LIVE_PATHS);
+}
+
+/** Interruptor do novo ecrã por empresa (piloto): lido antes de montar o ecrã. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function buildScreenSwitch(): { get: GetScreenSwitchPort; set: SetScreenSwitchPort } {
+  const port = new HttpScreenSwitchAdapter();
+  return { get: new GetScreenSwitchUseCase(port), set: new SetScreenSwitchUseCase(port) };
+}
+
 /** Hoje, na data local (a mesma que o ecrã usa). */
 const today = () => {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApiPort, settings: FinanceSettingsPort, catalog: CategoryCatalogPort, payables: PayablesPort, bank: BankSuggestionsPort, subscribe: (l: () => void) => () => void): FinanceV2Module {
+function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApiPort, settings: FinanceSettingsPort, catalog: CategoryCatalogPort, payables: PayablesPort, bank: BankSuggestionsPort, subscribe: (l: () => void) => () => void, paths: FinancePaths = PROTOTYPE_PATHS): FinanceV2Module {
   return {
     dataMode,
+    paths,
     submitDocuments: new SubmitDocumentsUseCase(intake),
     listReceivedDocuments: new ListReceivedDocumentsUseCase(intake),
     retryReading: new RetryReadingUseCase(intake),

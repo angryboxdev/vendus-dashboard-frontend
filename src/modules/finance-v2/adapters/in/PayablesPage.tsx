@@ -26,7 +26,6 @@ import { ObligationDrawer } from "./ObligationDrawer.tsx";
 import { PayDialog } from "./PayDialog.tsx";
 import { payablesCsv, downloadText } from "./payables-export.ts";
 import { PaymentStateBadge } from "./PaymentStateBadge.tsx";
-import { sheetPath } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 import { usePayables } from "./use-payables.ts";
 import { PaymentCalendarView } from "./calendar/PaymentCalendarView.tsx";
@@ -50,6 +49,7 @@ export function PayablesPage() {
   const view = usePayables();
   const { invoices, categories, suppliers } = useFinanceData();
   const navigate = useNavigate();
+  const { paths } = useFinanceV2Module();
   const [tab, setTab] = useState<Tab>("open");
   const [mode, setMode] = useState<View>("due");
   // Link direto: `?vista=calendario`.
@@ -76,7 +76,7 @@ export function PayablesPage() {
   const previsto = totalsOf(open).estimatedCents;
   const selectedItems = open.filter((i) => selected.includes(i.key));
   const toggle = (key: string) => setSelected(selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key]);
-  const openRow = (i: PayableItem) => (i.kind === "invoice" || i.kind === "credit_note" ? navigate(sheetPath(i.sourceId)) : setDrawer(i.sourceId));
+  const openRow = (i: PayableItem) => (i.kind === "invoice" || i.kind === "credit_note" ? navigate(paths.sheet(i.sourceId)) : setDrawer(i.sourceId));
   const drawerObligation = drawer ? view.obligations.find((o) => o.id === drawer) : undefined;
 
   const row = (i: PayableItem) => (

@@ -205,6 +205,26 @@ linha da DRE ainda não existem no backend (partem de «dedutível» e da linha 
 «A pagar» em dados reais: faturas e notas de crédito reais; **ainda não há ocorrências de
 recorrências nem compromissos no backend** (o que se cria fica no browser).
 
+## Ecrã a sério (fase 4, piloto)
+`/financial/invoices` passa por `InvoicesScreenGate` (`LiveInvoicesScreen.tsx`), que lê o interruptor da empresa (`GET /api/invoices/settings` → `newScreenEnabled`):
+- **desligado** (por defeito) → a página atual, sem nada de novo. Ligar é por empresa e fora do ecrã: o script `npm run invoices:new-screen` do backend, com `ORG_ID` (o piloto é só na Angry Box, por decisão do plano);
+- **ligado** → este ecrã (lista, revisão e ficha), com o módulo `live` (`buildLiveFinanceV2Module`);
+- `/financial/invoices/anterior` → sempre a página atual.
+
+Voltar atrás = «Desligar o novo ecrã», sem deploy. Na dúvida (falha a ler o interruptor), abre a página atual.
+
+Os adapters `HttpLive*` (`http-live-finance.adapters.ts`) leem todas as faturas e gravam pelos **mesmos pedidos da página atual**:
+- confirmar → `POST /:id/confirm`;
+- editar uma fatura lançada → `PATCH /:id` + `line-detail-mode` + apagar e recriar as linhas;
+- registar pagamento → `PATCH /:id/paid` com o meio;
+- a fila de documentos → `/api/invoices/inbox`, em lotes de 20, com consulta a cada 4 s enquanto há documentos a ler;
+- a sugestão do banco → `PATCH /bank-statements/movements/:id/reconcile`;
+- a confirmação automática → `PUT /api/invoices/settings`.
+
+O histórico da ficha vem de `GET /:id/history`. Os caminhos vêm do módulo (`paths`: `PROTOTYPE_PATHS` ou `LIVE_PATHS`).
+
+Ainda fora (planos à parte): «A pagar», as Categorias e o resto de Configurações. «Lançar à mão» manda para a página anterior.
+
 ## Como testar
 - Domínio/use cases + UI: `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=teste-ficticio npx vitest run src/modules/finance-v2`
 - Abrir: `/prototipo/financeiro/faturas`, `/prototipo/financeiro/a-pagar` e `/prototipo/configuracoes` (Admin).

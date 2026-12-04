@@ -15,3 +15,22 @@ export const SETTINGS_BRANCH_PATH = `${SETTINGS_BASE}/ramo`;
 /** Ficha da fatura (confirmadas). */
 export const sheetPath = (id: string) => `${PROTOTYPE_BASE}/faturas/${encodeURIComponent(id)}`;
 export const reviewPath = (id: string) => `${REVIEW_PATH}/${encodeURIComponent(id)}`;
+
+/** Onde vivem as páginas: o protótipo, ou o ecrã a sério em /financial/invoices (fase 4). */
+export interface FinancePaths {
+  invoices: string;
+  review: (id: string) => string;
+  sheet: (id: string) => string;
+  /** Página atual (antiga) de Faturas — só no ecrã a sério. */
+  previous: string | null;
+}
+
+export const PROTOTYPE_PATHS: FinancePaths = { invoices: INVOICES_PATH, review: reviewPath, sheet: sheetPath, previous: null };
+
+export const LIVE_INVOICES_PATH = "/financial/invoices";
+export const LIVE_PATHS: FinancePaths = {
+  invoices: LIVE_INVOICES_PATH,
+  review: (id) => `${LIVE_INVOICES_PATH}/rever/${encodeURIComponent(id)}`,
+  sheet: (id) => `${LIVE_INVOICES_PATH}/${encodeURIComponent(id)}`,
+  previous: `${LIVE_INVOICES_PATH}/anterior`,
+};

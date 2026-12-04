@@ -15,7 +15,6 @@ import { READ_SOURCE_LABEL, dmy, eur, todayYmd } from "./format.ts";
 import { PaymentStateBadge } from "./PaymentStateBadge.tsx";
 import { usePeriod } from "./period-context.tsx";
 import { DetailSection, EssentialFields, IssuesSummary, StockToggle } from "./review-parts.tsx";
-import { INVOICES_PATH, sheetPath } from "./routes.ts";
 import { useReviewDraft } from "./use-review-draft.ts";
 import { useLineCheck } from "./use-line-check.ts";
 import { LineCheckBar } from "./LineCheckBar.tsx";
@@ -59,7 +58,7 @@ function InvoiceSheet({ id }: { id: string }) {
     return r.invoices.filter((i) => i.reviewStatus === "confirmed" && inPeriod(period, i.issueDate)).sort((a, b) => b.issueDate.localeCompare(a.issueDate)).map((i) => i.id);
   }, [location.state, r.invoices, period]);
   const nav = neighbours(listIds, id);
-  const go = (target: string | null) => target && navigate(sheetPath(target), { state: location.state, replace: true });
+  const go = (target: string | null) => target && navigate(mod.paths.sheet(target), { state: location.state, replace: true });
 
   useEffect(() => {
     let alive = true;
@@ -86,7 +85,7 @@ function InvoiceSheet({ id }: { id: string }) {
       <Shell>
         <div className="m-auto p-6 text-center">
           <p className="text-sm font-medium text-navy-900">Esta fatura já não existe.</p>
-          <Link to={INVOICES_PATH} className="mt-3 inline-block text-sm font-semibold text-brand-600 hover:underline">Voltar às faturas</Link>
+          <Link to={mod.paths.invoices} className="mt-3 inline-block text-sm font-semibold text-brand-600 hover:underline">Voltar às faturas</Link>
         </div>
       </Shell>
     );
@@ -104,7 +103,7 @@ function InvoiceSheet({ id }: { id: string }) {
       <header className={`flex flex-wrap items-center gap-3 border-b px-4 py-2.5 sm:px-6 ${GLASS_BAR}`}>
         <img src={logo} alt="Mezza" className="fv2-logo h-7 w-auto" />
         <span className="h-5 w-px bg-line" aria-hidden />
-        <Link to={`${INVOICES_PATH}?tab=todas`} className="inline-flex items-center gap-1 text-sm font-medium text-ink-secondary hover:text-navy-900">
+        <Link to={`${mod.paths.invoices}?tab=todas`} className="inline-flex items-center gap-1 text-sm font-medium text-ink-secondary hover:text-navy-900">
           <IconChevronLeft size={16} /> Faturas
         </Link>
         <span className="h-5 w-px bg-line" aria-hidden />
