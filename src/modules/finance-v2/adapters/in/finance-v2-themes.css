@@ -102,6 +102,14 @@
 .fv2-paper {
   background: #fff;
 }
+/* Faixa de sugestão («Possível fatura») e valores a favor (notas de crédito) — legíveis em todos os temas */
+.fv2-hint {
+  background: rgb(255 251 235 / 0.6);
+  color: #92400e;
+}
+.fv2-credit {
+  color: #047857;
+}
 
 /* ── OUSADA: escuro, grelha da marca, brilhos fortes ── */
 [data-fv2-theme="ousada"] {
@@ -169,6 +177,13 @@
 }
 [data-fv2-theme="ousada"] header.bg-white {
   background-color: rgb(18 22 30 / 0.6);
+}
+[data-fv2-theme="ousada"] .fv2-hint {
+  background: rgb(231 140 8 / 0.12);
+  color: #f6c768;
+}
+[data-fv2-theme="ousada"] .fv2-credit {
+  color: #5fd3a0;
 }
 [data-fv2-theme="ousada"] .fv2-logo {
   filter: invert(1) hue-rotate(180deg) brightness(1.15);

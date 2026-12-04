@@ -9,6 +9,7 @@ const TONE: Record<PaymentState["kind"], StatusTone> = {
   paid_pending_bank: "warning",
   paid_confirmed: "success",
   paid_off_bank: "success",
+  paid_compensated: "success",
 };
 
 /** O único estado de pagamento visível (ADR-0047), com o detalhe que interessa em cada caso. */

@@ -11,6 +11,10 @@ export interface ManualPayment {
   method: PaymentMethod;
   /** YYYY-MM-DD */
   date: string;
+  /** Valor pago à mão (pagamento parcial). Ausente = pagou tudo o que faltava. */
+  amountCents?: number;
+  /** Lote pago numa só transferência (documento de pagamento, ADR-0041): espera-se um movimento com a soma. */
+  transferId?: string;
 }
 
 export interface PaymentFacts {
@@ -20,6 +24,8 @@ export interface PaymentFacts {
   manualPayment: ManualPayment | null;
   /** YYYY-MM-DD ou null (sem vencimento). */
   dueDate: string | null;
+  /** Notas de crédito aplicadas a esta fatura (compensação, sem dinheiro a sair). */
+  compensatedCents?: number;
 }
 
 export type PaymentState =
@@ -28,7 +34,8 @@ export type PaymentState =
   | { kind: "partially_paid"; remainingCents: number }
   | { kind: "paid_pending_bank"; paidOn: string }
   | { kind: "paid_confirmed" }
-  | { kind: "paid_off_bank"; paidOn: string };
+  | { kind: "paid_off_bank"; paidOn: string }
+  | { kind: "paid_compensated" };
 
 export const PAYMENT_STATE_LABEL: Record<PaymentState["kind"], string> = {
   to_pay: "Por pagar",
@@ -37,6 +44,7 @@ export const PAYMENT_STATE_LABEL: Record<PaymentState["kind"], string> = {
   paid_pending_bank: "Paga · a confirmar no banco",
   paid_confirmed: "Paga",
   paid_off_bank: "Paga fora do banco",
+  paid_compensated: "Paga por compensação",
 };
 
 function daysBetween(fromYmd: string, toYmd: string): number {
@@ -46,18 +54,31 @@ function daysBetween(fromYmd: string, toYmd: string): number {
 }
 
 /**
- * Ordem de precedência: o banco cobre tudo → Paga ✓; meio sem extrato → Paga fora do banco (final);
- * banco cobre parte → Paga parcialmente; pagamento registado com conta da empresa → a confirmar no
- * banco; senão Por pagar / Em atraso.
+ * Ordem de precedência (ADR-0047 + adenda de 2026-12-04):
+ * 1. notas de crédito cobrem tudo → Paga por compensação (final, sem banco);
+ * 2. banco (+ compensação) cobre tudo → Paga ✓;
+ * 3. pagamento registado à mão que fecha o que falta → fora do banco (final) ou a confirmar no banco;
+ * 4. pago só em parte (banco, compensação ou valor parcial à mão) → Paga parcialmente, falta o resto;
+ * 5. senão Por pagar / Em atraso.
  */
 export function derivePaymentState(facts: PaymentFacts, today: string): PaymentState {
   const total = Math.abs(facts.totalCents);
   const matched = Math.min(Math.abs(facts.bankMatchedCents), total);
+  const compensated = Math.min(Math.abs(facts.compensatedCents ?? 0), total);
 
-  if (total > 0 && matched >= total) return { kind: "paid_confirmed" };
-  if (facts.manualPayment?.method === "off_bank") return { kind: "paid_off_bank", paidOn: facts.manualPayment.date };
-  if (matched > 0) return { kind: "partially_paid", remainingCents: total - matched };
-  if (facts.manualPayment?.method === "company_account") return { kind: "paid_pending_bank", paidOn: facts.manualPayment.date };
+  if (total > 0 && compensated >= total) return { kind: "paid_compensated" };
+  const covered = Math.min(matched + compensated, total);
+  if (total > 0 && covered >= total) return { kind: "paid_confirmed" };
+
+  const manual = facts.manualPayment;
+  if (manual) {
+    const paidByHand = Math.min(manual.amountCents ?? total - covered, total - covered);
+    if (covered + paidByHand >= total) {
+      return manual.method === "off_bank" ? { kind: "paid_off_bank", paidOn: manual.date } : { kind: "paid_pending_bank", paidOn: manual.date };
+    }
+    return { kind: "partially_paid", remainingCents: total - covered - paidByHand };
+  }
+  if (covered > 0) return { kind: "partially_paid", remainingCents: total - covered };
 
   if (facts.dueDate && facts.dueDate < today) {
     return { kind: "overdue", remainingCents: total, daysOverdue: daysBetween(facts.dueDate, today) };

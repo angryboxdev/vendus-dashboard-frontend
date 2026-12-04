@@ -1,18 +1,35 @@
 import { createContext, useContext, useState, type ReactNode } from "react";
-import { InMemoryCategoryCatalogAdapter, InMemoryDocumentIntakeAdapter, InMemoryFinanceSettingsAdapter, InMemoryFinanceStore, InMemoryInvoiceApiAdapter } from "./adapters/out/in-memory-finance.adapters.ts";
+import { InMemoryCategoryCatalogAdapter, InMemoryPayablesAdapter, InMemoryDocumentIntakeAdapter, InMemoryFinanceSettingsAdapter, InMemoryFinanceStore, InMemoryInvoiceApiAdapter } from "./adapters/out/in-memory-finance.adapters.ts";
 import { DEMO_EMAIL_FILES } from "./adapters/out/fake-data.ts";
-import { HttpReadOnlyCategoryCatalogAdapter, HttpReadOnlyFinanceSource, HttpReadOnlyIntakeAdapter, HttpReadOnlyInvoiceApiAdapter, HttpReadOnlySettingsAdapter } from "./adapters/out/http-readonly-finance.adapters.ts";
+import { HttpReadOnlyCategoryCatalogAdapter, HttpReadOnlyPayablesAdapter, HttpReadOnlyFinanceSource, HttpReadOnlyIntakeAdapter, HttpReadOnlyInvoiceApiAdapter, HttpReadOnlySettingsAdapter } from "./adapters/out/http-readonly-finance.adapters.ts";
 import type { DocumentIntakePort } from "./domain/ports/out/document-intake.port.ts";
 import type { InvoiceApiPort } from "./domain/ports/out/invoice-api.port.ts";
 import type { FinanceSettingsPort } from "./domain/ports/out/finance-settings.port.ts";
 import type { CategoryCatalogPort } from "./domain/ports/out/category-catalog.port.ts";
+import type { PayablesPort } from "./domain/ports/out/payables.port.ts";
+import {
+  CancelObligationUseCase,
+  CreateCommitmentUseCase,
+  DismissSuggestionUseCase,
+  LinkInvoiceToObligationUseCase,
+  ListPayablesUseCase,
+  RegisterBatchPaymentUseCase,
+  SetInvoiceDueDateUseCase,
+} from "./application/use-cases/payables.use-cases.ts";
 import { GetCategoryCatalogUseCase, RemoveSubcategoryUseCase, SaveCategoryGroupUseCase, SaveSubcategoryUseCase } from "./application/use-cases/category-catalog.use-cases.ts";
 import { ListReceivedDocumentsUseCase, RetryReadingUseCase, StartManualEntryUseCase, SubmitDocumentsUseCase } from "./application/use-cases/intake.use-cases.ts";
 import { ConfirmInvoiceUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
 import { GetFinanceSettingsUseCase, UpdateFinanceSettingsUseCase } from "./application/use-cases/settings.use-cases.ts";
 import type {
   ConfirmInvoicePort,
+  CancelObligationPort,
+  CreateCommitmentPort,
+  DismissSuggestionPort,
   GetCategoryCatalogPort,
+  LinkInvoiceToObligationPort,
+  ListPayablesPort,
+  RegisterBatchPaymentPort,
+  SetInvoiceDueDatePort,
   GetFinanceSettingsPort,
   RemoveSubcategoryPort,
   SaveCategoryGroupPort,
@@ -53,6 +70,13 @@ export interface FinanceV2Module {
   saveCategoryGroup: SaveCategoryGroupPort;
   saveSubcategory: SaveSubcategoryPort;
   removeSubcategory: RemoveSubcategoryPort;
+  listPayables: ListPayablesPort;
+  registerBatchPayment: RegisterBatchPaymentPort;
+  createCommitment: CreateCommitmentPort;
+  cancelObligation: CancelObligationPort;
+  linkInvoiceToObligation: LinkInvoiceToObligationPort;
+  dismissSuggestion: DismissSuggestionPort;
+  setInvoiceDueDate: SetInvoiceDueDatePort;
   /** Avisa quando os dados mudaram (fila, faturas, configurações). */
   subscribe: (listener: () => void) => () => void;
 }
@@ -68,17 +92,23 @@ function previewUrl(file: IncomingFile): string | null {
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function buildFinanceV2Module(store = new InMemoryFinanceStore({}, previewUrl)): FinanceV2Module {
-  return compose("fake", new InMemoryDocumentIntakeAdapter(store), new InMemoryInvoiceApiAdapter(store), new InMemoryFinanceSettingsAdapter(store), new InMemoryCategoryCatalogAdapter(store), (l) => store.subscribe(l));
+  return compose("fake", new InMemoryDocumentIntakeAdapter(store), new InMemoryInvoiceApiAdapter(store), new InMemoryFinanceSettingsAdapter(store), new InMemoryCategoryCatalogAdapter(store), new InMemoryPayablesAdapter(store), (l) => store.subscribe(l));
 }
 
 /** Dados reais do mês de referência (novembro de 2026), só de leitura. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function buildRealFinanceV2Module(from = "2026-11-01", to = "2026-11-30"): FinanceV2Module {
   const src = new HttpReadOnlyFinanceSource(from, to);
-  return compose("real", new HttpReadOnlyIntakeAdapter(src), new HttpReadOnlyInvoiceApiAdapter(src), new HttpReadOnlySettingsAdapter(src), new HttpReadOnlyCategoryCatalogAdapter(src), (l) => src.subscribe(l));
+  return compose("real", new HttpReadOnlyIntakeAdapter(src), new HttpReadOnlyInvoiceApiAdapter(src), new HttpReadOnlySettingsAdapter(src), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpReadOnlyPayablesAdapter(src), (l) => src.subscribe(l));
 }
 
-function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApiPort, settings: FinanceSettingsPort, catalog: CategoryCatalogPort, subscribe: (l: () => void) => () => void): FinanceV2Module {
+/** Hoje, na data local (a mesma que o ecrã usa). */
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApiPort, settings: FinanceSettingsPort, catalog: CategoryCatalogPort, payables: PayablesPort, subscribe: (l: () => void) => () => void): FinanceV2Module {
   return {
     dataMode,
     submitDocuments: new SubmitDocumentsUseCase(intake),
@@ -98,6 +128,13 @@ function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApi
     saveCategoryGroup: new SaveCategoryGroupUseCase(catalog),
     saveSubcategory: new SaveSubcategoryUseCase(catalog),
     removeSubcategory: new RemoveSubcategoryUseCase(catalog),
+    listPayables: new ListPayablesUseCase(api, payables, today),
+    registerBatchPayment: new RegisterBatchPaymentUseCase(api, payables, today),
+    createCommitment: new CreateCommitmentUseCase(payables),
+    cancelObligation: new CancelObligationUseCase(payables, today),
+    linkInvoiceToObligation: new LinkInvoiceToObligationUseCase(payables),
+    dismissSuggestion: new DismissSuggestionUseCase(payables),
+    setInvoiceDueDate: new SetInvoiceDueDateUseCase(payables),
     subscribe,
   };
 }

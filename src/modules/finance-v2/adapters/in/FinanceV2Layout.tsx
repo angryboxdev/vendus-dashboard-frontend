@@ -6,7 +6,9 @@ import logo from "./assets/mezza-logo.png";
 import "./finance-v2-themes.css";
 import { PeriodProvider } from "./period-context.tsx";
 import { ReadingBar } from "./ReadingBar.tsx";
-import { INVOICES_PATH, SETTINGS_BASE } from "./routes.ts";
+import { INVOICES_PATH, PAYABLES_PATH, SETTINGS_BASE } from "./routes.ts";
+import { urgencyGroup, isOpen } from "../../domain/services/payables.ts";
+import { usePayables } from "./use-payables.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 
 /**
@@ -27,6 +29,7 @@ export function FinanceV2Layout() {
 function PrototypeFrame() {
   const { documents } = useFinanceData();
   const { dataMode } = useFinanceV2Module();
+  const payables = usePayables();
   const [params, setParams] = useSearchParams();
   const [theme] = useAppearance();
   const fromLink = params.get("tema");
@@ -37,6 +40,7 @@ function PrototypeFrame() {
     rest.delete("tema");
     setParams(rest, { replace: true });
   }, [fromLink, params, setParams]);
+  const overdue = (payables?.items ?? []).filter((i) => isOpen(i) && urgencyGroup(i.dueDate, payables!.today) === "overdue").length;
   const tab = ({ isActive }: { isActive: boolean }) =>
     `rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${isActive ? "bg-white text-navy-900 shadow-card" : "text-ink-secondary hover:text-navy-900"}`;
   return (
@@ -58,6 +62,10 @@ function PrototypeFrame() {
         </div>
         <nav className="flex gap-1 rounded-full bg-navy-900/5 p-1" aria-label="Páginas do protótipo">
           <NavLink to={INVOICES_PATH} end className={tab}>Faturas</NavLink>
+          <NavLink to={PAYABLES_PATH} className={tab}>
+            A pagar
+            {overdue > 0 && <span aria-label={`${overdue} em atraso`} className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">{overdue}</span>}
+          </NavLink>
           <NavLink to={SETTINGS_BASE} className={tab}>Configurações</NavLink>
         </nav>
       </div>

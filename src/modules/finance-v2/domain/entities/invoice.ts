@@ -65,6 +65,11 @@ export interface FinanceInvoice {
   /** Soma dos movimentos bancários associados (= soma de `bankMovements`). */
   bankMatchedCents: number;
   manualPayment: ManualPayment | null;
+  /**
+   * Notas de crédito: numa fatura, quanto foi compensado por notas de crédito; numa nota de crédito,
+   * quanto dela já foi aplicado. Ausente = 0.
+   */
+  creditAppliedCents?: number;
   /** De onde veio o documento (fica para sempre — auditoria). */
   origin: InvoiceOrigin;
   /** Movimentos do extrato associados a esta fatura (a prova do pagamento, ADR-0047). */

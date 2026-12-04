@@ -1,3 +1,4 @@
+import { paymentStateOf } from "../../domain/services/invoice-sheet.ts";
 import { useMemo, useRef, useState, type DragEvent } from "react";
 import { GLASS_CARD } from "./glass.ts";
 import { GlassSegmented } from "./GlassSegmented.tsx";
@@ -19,7 +20,7 @@ import {
 } from "../../../../components/ui/index.ts";
 import type { FinanceInvoice } from "../../domain/entities/invoice.ts";
 import { inPeriod, periodLabel, shiftPeriod } from "../../domain/entities/period.ts";
-import { derivePaymentState, outstandingCents } from "../../domain/entities/payment-state.ts";
+import { outstandingCents } from "../../domain/entities/payment-state.ts";
 import { needsAttention, RECEIVED_STATUS_LABEL, ACCEPTED_TYPES, type ReceivedDocument } from "../../domain/entities/received-document.ts";
 import { reviewIssues } from "../../domain/services/review.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
@@ -74,7 +75,7 @@ export function InvoicesPage() {
     return invoices
       .filter((i) => i.reviewStatus === "confirmed" && inPeriod(period, i.issueDate))
       .filter((i) => !q || i.supplier.name.toLowerCase().includes(q) || i.number.toLowerCase().includes(q) || (i.supplier.nif ?? "").includes(q))
-      .map((i) => ({ invoice: i, state: derivePaymentState({ totalCents: i.totalCents, bankMatchedCents: i.bankMatchedCents, manualPayment: i.manualPayment, dueDate: i.dueDate }, today) }))
+      .map((i) => ({ invoice: i, state: paymentStateOf(i, today) }))
       .filter(({ state }) => paymentFilter === "all" || (paymentFilter === "open" ? outstandingCents(state) > 0 : outstandingCents(state) === 0))
       .sort((a, b) => b.invoice.issueDate.localeCompare(a.invoice.issueDate));
   }, [invoices, period, search, paymentFilter, today]);

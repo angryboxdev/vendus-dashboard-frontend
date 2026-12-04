@@ -1,3 +1,4 @@
+import type { Obligation } from "../../domain/entities/obligation.ts";
 import type { CategoryCatalog, Subcategory, VatDeductibility } from "../../domain/entities/category-catalog.ts";
 import { invoiceCategories } from "../../domain/services/category-rules.ts";
 import type { Category, FinanceInvoice, InvoiceEvent, InvoiceLine, InvoiceOrigin, QrVatRow, Supplier } from "../../domain/entities/invoice.ts";
@@ -206,6 +207,9 @@ export function seedInvoices(): FinanceInvoice[] {
     inv({ id: "inv-c6", supplierId: "sup-contas", number: "FT GC/2026/112", issueDate: "2026-11-02", dueDate: "2026-11-30", totalCents: 36_900, bankMatchedCents: 36_900 }),
     inv({ id: "inv-c7", supplierId: "sup-adega", number: "NC VV/0044", issueDate: "2026-11-18", dueDate: null, totalCents: -6_150, documentType: "credit_note", bankMatchedCents: -6_150 }),
     inv({ id: "inv-c8", origin: { channel: "photo" }, supplierId: "sup-embala", number: "FT 2026/702", issueDate: "2026-11-10", dueDate: "2026-11-10", totalCents: 8_430, manualPayment: { method: "off_bank", date: "2026-11-10" } }),
+    // «A pagar»: nota de crédito por aplicar e fatura sem vencimento.
+    inv({ id: "inv-c9", supplierId: "sup-atlantico", number: "NC 2026A/0412", issueDate: "2026-11-26", dueDate: null, totalCents: -4_560, documentType: "credit_note" }),
+    inv({ id: "inv-c10", supplierId: "sup-atlantico", number: "FT 2026A/4105", issueDate: "2026-11-21", dueDate: null, totalCents: 15_320 }),
     // ── Confirmadas: outubro ──
     inv({ id: "inv-o1", supplierId: "sup-imob", number: "FR 2026/10", issueDate: "2026-10-01", dueDate: "2026-10-08", totalCents: 180_000, bankMatchedCents: 180_000 }),
     inv({ id: "inv-o2", supplierId: "sup-energia", number: "FT EE/2026/109877", issueDate: "2026-10-24", dueDate: "2026-11-09", totalCents: 58_310, bankMatchedCents: 58_310 }),
@@ -215,3 +219,25 @@ export function seedInvoices(): FinanceInvoice[] {
 
 /** Documentos recebidos por email que «chegam» sozinhos durante a demonstração. */
 export const DEMO_EMAIL_FILES = ["fatura-adega-vale-verde.pdf"];
+
+/**
+ * «A pagar»: ocorrências de recorrências e compromissos pontuais (FICTÍCIOS). Inclui um caso de
+ * fatura sugerida (água de novembro: a ocorrência e a fatura contam a dobrar até se decidir) e um
+ * débito direto pago à mão à espera do extrato, com a fatura em falta.
+ */
+export function fakeObligations(): Obligation[] {
+  const base = { bankMatchedCents: 0, manualPayment: null, cancelled: false, invoiceId: null, suggestedInvoiceIds: [] as string[], createdOn: "2026-11-01" };
+  const occ = (recurrenceName: string, period: string, requiresInvoice = true) => ({ kind: "occurrence" as const, recurrenceName, period, requiresInvoice });
+  return [
+    { ...base, id: "occ-renda-12", origin: occ("Renda", "2026-12"), supplierId: "sup-imob", payeeName: "Imobiliária Central", categoryId: "cat-renda", dueDate: "2026-12-08", amountCents: 180_000, estimated: false },
+    { ...base, id: "occ-agua-11", origin: occ("Água", "2026-11"), supplierId: "sup-aguas", payeeName: "Águas do Concelho", categoryId: "cat-agua", dueDate: "2026-11-18", amountCents: 12_500, estimated: true, suggestedInvoiceIds: ["inv-c4"] },
+    { ...base, id: "occ-net-12", origin: occ("Internet e telefone", "2026-12"), supplierId: "sup-telecom", payeeName: "Telecom Exemplo", categoryId: "cat-telecom", dueDate: "2026-12-02", amountCents: 7_990, estimated: false, manualPayment: { method: "company_account", date: "2026-12-02" } },
+    { ...base, id: "occ-luz-12", origin: occ("Eletricidade", "2026-12"), supplierId: "sup-energia", payeeName: "Energia Exemplo, S.A.", categoryId: "cat-energia", dueDate: "2027-01-10", amountCents: 60_000, estimated: true },
+    { ...base, id: "occ-sal-12", origin: occ("Salários", "2026-12", false), supplierId: null, payeeName: "Colaboradores (salários)", categoryId: null, dueDate: "2026-12-31", amountCents: 1_240_000, estimated: false },
+    { ...base, id: "occ-ss-11", origin: occ("Segurança Social", "2026-11", false), supplierId: null, payeeName: "Segurança Social", categoryId: null, dueDate: "2026-12-20", amountCents: 315_000, estimated: true },
+    { ...base, id: "cmt-caucao", origin: { kind: "commitment", documentName: "aviso-caucao.pdf" }, supplierId: "sup-energia", payeeName: "Energia Exemplo, S.A.", categoryId: "cat-energia", dueDate: "2026-12-15", amountCents: 50_000, estimated: false },
+  ];
+}
+
+/** Até onde há extratos importados (protótipo). */
+export const FAKE_STATEMENTS_COVER_UNTIL = "2026-11-30";

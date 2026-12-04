@@ -8,7 +8,10 @@ import type { CategoryCatalogPort } from "../../domain/ports/out/category-catalo
 import type { CategoryCatalog, CategoryGroup, Subcategory } from "../../domain/entities/category-catalog.ts";
 import { invoiceCategories } from "../../domain/services/category-rules.ts";
 import { FAKE_DRE_LINES } from "./fake-data.ts";
-import { usageOf } from "./in-memory-finance.adapters.ts";
+import { mergeManualPayment, usageOf } from "./in-memory-finance.adapters.ts";
+import type { CommitmentDraft, Obligation } from "../../domain/entities/obligation.ts";
+import type { PayablesPort } from "../../domain/ports/out/payables.port.ts";
+import type { BatchPlan } from "../../domain/services/batch-payment.ts";
 import type { InvoiceApiPort, InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
 
@@ -381,5 +384,71 @@ export class HttpReadOnlyCategoryCatalogAdapter implements CategoryCatalogPort {
   newId(prefix: "grp" | "sub"): string {
     this.seq += 1;
     return `local-${prefix}-${this.seq}`;
+  }
+}
+
+/**
+ * «A pagar» em dados reais, só de leitura: ainda sem ocorrências/compromissos reais (a ligar quando
+ * a página for ligada ao backend); pagamentos e vencimentos ficam na camada local do browser.
+ */
+export class HttpReadOnlyPayablesAdapter implements PayablesPort {
+  private readonly src: HttpReadOnlyFinanceSource;
+  private local: Obligation[] = [];
+  private seq = 0;
+  constructor(src: HttpReadOnlyFinanceSource) {
+    this.src = src;
+  }
+  async listObligations(): Promise<Obligation[]> {
+    return this.local;
+  }
+  async statementsCoverUntil(): Promise<string | null> {
+    return null;
+  }
+  async createCommitment(d: CommitmentDraft): Promise<string> {
+    this.seq += 1;
+    const id = `local-cmt-${this.seq}`;
+    const name = d.supplierId ? ((await this.src.load()).suppliers.find((s) => s.id === d.supplierId)?.name ?? d.payeeName) : d.payeeName;
+    this.local = [...this.local, { id, origin: { kind: "commitment", documentName: d.documentName }, supplierId: d.supplierId, payeeName: name, categoryId: d.categoryId, dueDate: d.dueDate, amountCents: d.amountCents, estimated: false, invoiceId: null, bankMatchedCents: 0, manualPayment: null, cancelled: false, suggestedInvoiceIds: [], createdOn: new Date().toISOString().slice(0, 10) }];
+    this.src.emit();
+    return id;
+  }
+  async cancelObligation(id: string): Promise<void> {
+    this.local = this.local.map((o) => (o.id === id ? { ...o, cancelled: true } : o));
+    this.src.emit();
+  }
+  async applyBatchPayment(plan: BatchPlan, payment: { method: PaymentMethod; date: string; mode: "single" | "each" }): Promise<void> {
+    const invoices = await this.src.invoices();
+    const byId = new Map(invoices.map((i) => [i.id, i]));
+    for (const line of plan.lines) {
+      if (line.kind !== "invoice") {
+        this.local = this.local.map((o) => (o.id === line.sourceId ? { ...o, manualPayment: mergeManualPayment(o.manualPayment, line.moneyCents, line.settlesAll, payment) } : o));
+        continue;
+      }
+      const inv = byId.get(line.sourceId);
+      if (!inv) continue;
+      this.src.overlay.set(inv.id, {
+        ...inv,
+        creditAppliedCents: (inv.creditAppliedCents ?? 0) + line.compensatedCents,
+        manualPayment: line.moneyCents > 0 ? mergeManualPayment(inv.manualPayment, line.moneyCents, line.settlesAll, payment) : inv.manualPayment,
+        history: [...inv.history, { at: new Date().toISOString(), label: `Pagamento registado ${LOCAL_NOTE}`, by: null }],
+      });
+    }
+    for (const c of plan.credits) {
+      const nc = byId.get(c.sourceId);
+      if (nc) this.src.overlay.set(nc.id, { ...nc, creditAppliedCents: (nc.creditAppliedCents ?? 0) + c.appliedCents });
+    }
+    this.src.emit();
+  }
+  async linkInvoice(obligationId: string, invoiceId: string): Promise<void> {
+    this.local = this.local.map((o) => (o.id === obligationId ? { ...o, invoiceId, suggestedInvoiceIds: [] } : o));
+    this.src.emit();
+  }
+  async dismissSuggestion(obligationId: string, invoiceId: string): Promise<void> {
+    this.local = this.local.map((o) => (o.id === obligationId ? { ...o, suggestedInvoiceIds: o.suggestedInvoiceIds.filter((i) => i !== invoiceId) } : o));
+    this.src.emit();
+  }
+  async setInvoiceDueDate(invoiceId: string, dueDate: string): Promise<void> {
+    const inv = (await this.src.invoices()).find((i) => i.id === invoiceId);
+    if (inv) this.src.remember({ ...inv, dueDate });
   }
 }

@@ -27,7 +27,7 @@ export function vatBreakdown(invoice: FinanceInvoice): VatRow[] {
 
 export function paymentStateOf(invoice: FinanceInvoice, today: string) {
   return derivePaymentState(
-    { totalCents: invoice.totalCents, bankMatchedCents: invoice.bankMatchedCents, manualPayment: invoice.manualPayment, dueDate: invoice.dueDate },
+    { totalCents: invoice.totalCents, bankMatchedCents: invoice.bankMatchedCents, manualPayment: invoice.manualPayment, dueDate: invoice.dueDate, compensatedCents: invoice.documentType === "invoice" ? invoice.creditAppliedCents : 0 },
     today,
   );
 }

@@ -7,7 +7,11 @@ import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/ou
 import type { CategoryCatalogPort } from "../../domain/ports/out/category-catalog.port.ts";
 import type { CategoryCatalog, CategoryGroup, Subcategory } from "../../domain/entities/category-catalog.ts";
 import { invoiceCategories } from "../../domain/services/category-rules.ts";
-import { DEMO_USER, FAKE_SUPPLIERS, fakeCatalog, SUPPLIER_HISTORY, buildHistory, qrVatFor, seedInvoices } from "./fake-data.ts";
+import type { CommitmentDraft, Obligation } from "../../domain/entities/obligation.ts";
+import type { ManualPayment, PaymentMethod } from "../../domain/entities/payment-state.ts";
+import type { PayablesPort } from "../../domain/ports/out/payables.port.ts";
+import type { BatchPlan } from "../../domain/services/batch-payment.ts";
+import { DEMO_USER, FAKE_STATEMENTS_COVER_UNTIL, FAKE_SUPPLIERS, fakeCatalog, fakeObligations, SUPPLIER_HISTORY, buildHistory, qrVatFor, seedInvoices } from "./fake-data.ts";
 import { simulatedInvoicePdf } from "./simulated-invoice-pdf.ts";
 import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
@@ -46,6 +50,9 @@ export class InMemoryFinanceStore {
     return invoiceCategories({ ...this.catalog, usage: {} });
   }
   documents: ReceivedDocument[] = [];
+  /** «A pagar»: ocorrências e compromissos pontuais. */
+  obligations: Obligation[] = fakeObligations();
+  statementsCoverUntil: string | null = FAKE_STATEMENTS_COVER_UNTIL;
   settings: FinanceSettings = {
     sendInvoicesToStock: true,
     autoConfirmWithQr: false,
@@ -399,5 +406,100 @@ export class InMemoryCategoryCatalogAdapter implements CategoryCatalogPort {
   }
   newId(prefix: "grp" | "sub"): string {
     return this.store.nextId(prefix);
+  }
+}
+
+const eurText = (c: number) => `${(c / 100).toFixed(2).replace(".", ",")} €`;
+
+/** Junta um pagamento à mão ao que já havia (parciais somam; `settlesAll` = fica sem nada em falta). */
+export function mergeManualPayment(prev: ManualPayment | null, moneyCents: number, settlesAll: boolean, payment: { method: PaymentMethod; date: string }, transferId?: string): ManualPayment {
+  const amountCents = settlesAll ? undefined : (prev?.amountCents ?? 0) + moneyCents;
+  return { method: payment.method, date: payment.date, ...(amountCents !== undefined ? { amountCents } : {}), ...(transferId ? { transferId } : {}) };
+}
+
+export class InMemoryPayablesAdapter implements PayablesPort {
+  private readonly store: InMemoryFinanceStore;
+  constructor(store: InMemoryFinanceStore) {
+    this.store = store;
+  }
+  async listObligations(): Promise<Obligation[]> {
+    return this.store.obligations;
+  }
+  async statementsCoverUntil(): Promise<string | null> {
+    return this.store.statementsCoverUntil;
+  }
+  async createCommitment(d: CommitmentDraft): Promise<string> {
+    const id = this.store.nextId("cmt");
+    const supplier = d.supplierId ? this.store.suppliers.find((x) => x.id === d.supplierId) : undefined;
+    this.store.obligations = [
+      ...this.store.obligations,
+      { id, origin: { kind: "commitment", documentName: d.documentName }, supplierId: d.supplierId, payeeName: supplier?.name ?? d.payeeName, categoryId: d.categoryId, dueDate: d.dueDate, amountCents: d.amountCents, estimated: false, invoiceId: null, bankMatchedCents: 0, manualPayment: null, cancelled: false, suggestedInvoiceIds: [], createdOn: new Date().toISOString().slice(0, 10) },
+    ];
+    this.store.emit();
+    return id;
+  }
+  async cancelObligation(id: string): Promise<void> {
+    this.store.obligations = this.store.obligations.map((o) => (o.id === id ? { ...o, cancelled: true } : o));
+    this.store.emit();
+  }
+  async applyBatchPayment(plan: BatchPlan, payment: { method: PaymentMethod; date: string; mode: "single" | "each" }): Promise<void> {
+    const transferId = payment.mode === "single" && payment.method === "company_account" ? this.store.nextId("trf") : undefined;
+    const now = new Date().toISOString();
+    for (const line of plan.lines) {
+      if (line.kind === "invoice") {
+        this.store.invoices = this.store.invoices.map((inv) => {
+          if (inv.id !== line.sourceId) return inv;
+          const events = [];
+          if (line.compensatedCents > 0) events.push({ at: now, label: `Compensada por nota de crédito: ${eurText(line.compensatedCents)}`, by: DEMO_USER });
+          if (line.moneyCents > 0)
+            events.push({ at: now, label: `Pagamento registado — ${payment.method === "off_bank" ? "fora do banco" : "conta da empresa"}: ${eurText(line.moneyCents)}${transferId ? " (uma transferência para o lote)" : ""}`, by: DEMO_USER });
+          return {
+            ...inv,
+            creditAppliedCents: (inv.creditAppliedCents ?? 0) + line.compensatedCents,
+            manualPayment: line.moneyCents > 0 ? mergeManualPayment(inv.manualPayment, line.moneyCents, line.settlesAll, payment, transferId) : inv.manualPayment,
+            history: [...inv.history, ...events],
+          };
+        });
+      } else {
+        this.store.obligations = this.store.obligations.map((o) =>
+          o.id === line.sourceId ? { ...o, manualPayment: mergeManualPayment(o.manualPayment, line.moneyCents, line.settlesAll, payment, transferId) } : o,
+        );
+      }
+    }
+    for (const c of plan.credits) {
+      this.store.invoices = this.store.invoices.map((inv) =>
+        inv.id === c.sourceId ? { ...inv, creditAppliedCents: (inv.creditAppliedCents ?? 0) + c.appliedCents, history: [...inv.history, { at: now, label: `Aplicada a faturas: ${eurText(c.appliedCents)}`, by: DEMO_USER }] } : inv,
+      );
+    }
+    this.store.emit();
+  }
+  async linkInvoice(obligationId: string, invoiceId: string): Promise<void> {
+    const o = this.store.obligations.find((x) => x.id === obligationId);
+    if (!o) return;
+    const now = new Date().toISOString();
+    this.store.invoices = this.store.invoices.map((inv) => {
+      if (inv.id !== invoiceId) return inv;
+      // O que já estava pago na ocorrência (ex.: débito direto) passa para a fatura.
+      const carry = !inv.manualPayment && inv.bankMatchedCents === 0 && (o.manualPayment || o.bankMatchedCents > 0);
+      const label = o.origin.kind === "occurrence" ? `Associada à recorrência «${o.origin.recurrenceName}» (${o.origin.period})` : "Associada a um compromisso pontual";
+      return {
+        ...inv,
+        ...(carry ? { manualPayment: o.manualPayment, bankMatchedCents: o.bankMatchedCents } : {}),
+        history: [...inv.history, { at: now, label, by: DEMO_USER }],
+      };
+    });
+    this.store.obligations = this.store.obligations.map((x) =>
+      x.id === obligationId ? { ...x, invoiceId, suggestedInvoiceIds: [] } : { ...x, suggestedInvoiceIds: x.suggestedInvoiceIds.filter((id) => id !== invoiceId) },
+    );
+    this.store.emit();
+  }
+  async dismissSuggestion(obligationId: string, invoiceId: string): Promise<void> {
+    this.store.obligations = this.store.obligations.map((o) => (o.id === obligationId ? { ...o, suggestedInvoiceIds: o.suggestedInvoiceIds.filter((id) => id !== invoiceId) } : o));
+    this.store.emit();
+  }
+  async setInvoiceDueDate(invoiceId: string, dueDate: string): Promise<void> {
+    const now = new Date().toISOString();
+    this.store.invoices = this.store.invoices.map((inv) => (inv.id === invoiceId ? { ...inv, dueDate, history: [...inv.history, { at: now, label: `Vencimento definido: ${dueDate.split("-").reverse().join("/")}`, by: DEMO_USER }] } : inv));
+    this.store.emit();
   }
 }

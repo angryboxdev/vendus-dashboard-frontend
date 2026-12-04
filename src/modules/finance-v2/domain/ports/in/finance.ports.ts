@@ -2,6 +2,9 @@ import type { Category, FinanceInvoice, Supplier } from "../../entities/invoice.
 import type { FileRejection, ReceivedDocument } from "../../entities/received-document.ts";
 import type { IncomingFile } from "../out/document-intake.port.ts";
 import type { FinanceSettings, FinanceSettingsPatch } from "../out/finance-settings.port.ts";
+import type { CommitmentDraft, Obligation } from "../../entities/obligation.ts";
+import type { PayableItem } from "../../services/payables.ts";
+import type { BatchPaymentCommand, BatchPlan } from "../../services/batch-payment.ts";
 import type { CategoryCatalog, CategoryGroupDraft, SubcategoryDraft } from "../../entities/category-catalog.ts";
 import type { InvoiceDocument } from "../out/invoice-api.port.ts";
 import type { RegisterPaymentCommand } from "../../services/invoice-sheet.ts";
@@ -84,4 +87,41 @@ export interface SaveSubcategoryPort {
 export interface RemoveSubcategoryPort {
   /** Apaga se nenhuma fatura a usar; senão desativa. */
   execute(id: string): Promise<"deleted" | "deactivated">;
+}
+
+/** «A pagar» — o que a página precisa. */
+export interface PayablesView {
+  today: string;
+  items: PayableItem[];
+  obligations: Obligation[];
+  statementsCoverUntil: string | null;
+}
+
+export interface ListPayablesPort {
+  execute(): Promise<PayablesView>;
+}
+
+export interface RegisterBatchPaymentPort {
+  /** Recusa (PayablesValidationError) com as razões. */
+  execute(cmd: BatchPaymentCommand): Promise<BatchPlan>;
+}
+
+export interface CreateCommitmentPort {
+  execute(draft: CommitmentDraft): Promise<string>;
+}
+
+export interface CancelObligationPort {
+  execute(id: string): Promise<void>;
+}
+
+export interface LinkInvoiceToObligationPort {
+  execute(obligationId: string, invoiceId: string): Promise<void>;
+}
+
+export interface DismissSuggestionPort {
+  execute(obligationId: string, invoiceId: string): Promise<void>;
+}
+
+export interface SetInvoiceDueDatePort {
+  execute(invoiceId: string, dueDate: string): Promise<void>;
 }
