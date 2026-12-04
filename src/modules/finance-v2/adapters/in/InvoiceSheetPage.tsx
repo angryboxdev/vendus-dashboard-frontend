@@ -20,6 +20,7 @@ import { useReviewDraft } from "./use-review-draft.ts";
 import { useLineCheck } from "./use-line-check.ts";
 import { LineCheckBar } from "./LineCheckBar.tsx";
 import { SplitPane } from "./SplitPane.tsx";
+import { BankSuggestions } from "./BankSuggestions.tsx";
 import { GLASS_BACKDROP, GLASS_BAR, GLASS_CARD, GLASS_PANEL, GLASS_PILL } from "./glass.ts";
 import { centsToInput, parseEuro } from "./format.ts";
 import { InvoiceNotConfirmableError } from "../../domain/entities/errors.ts";
@@ -157,6 +158,7 @@ function InvoiceSheet({ id }: { id: string }) {
             <Summary invoice={invoice} categoryName={r.categories.find((c) => c.id === invoice.categoryId)?.name ?? null} state={state} today={today} onPay={payable ? () => setPaying(true) : null} onLocate={check.focus}
               onHover={check.hover} activeLineId={check.focused?.id ?? null} checkedIds={check.checked}
               categories={r.categories}
+              bankSuggestions={<BankSuggestions invoice={invoice} today={today} />}
               onSaveLine={async (line) => {
                 await mod.confirmInvoice.execute({ ...invoice, lines: invoice.lines.map((l) => (l.id === line.id ? line : l)) });
               }}
@@ -204,7 +206,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function Summary({ invoice: i, categoryName, state, today, onPay, onLocate, onHover, activeLineId, checkedIds, categories, onSaveLine }: {
+function Summary({ invoice: i, categoryName, state, today, onPay, onLocate, onHover, activeLineId, checkedIds, categories, onSaveLine, bankSuggestions }: {
   invoice: FinanceInvoice;
   categoryName: string | null;
   state: ReturnType<typeof paymentStateOf>;
@@ -216,6 +218,8 @@ function Summary({ invoice: i, categoryName, state, today, onPay, onLocate, onHo
   checkedIds: ReadonlySet<string>;
   categories: Category[];
   onSaveLine: (line: InvoiceLine) => Promise<void>;
+  /** «Possíveis pagamentos no banco» (só nas faturas com mais de 30 dias de atraso). */
+  bankSuggestions?: ReactNode;
 }) {
   const vat = vatBreakdown(i);
   const fmtAt = (iso: string) => `${dmy(iso.slice(0, 10))} ${iso.slice(11, 16)}`;
@@ -300,6 +304,7 @@ function Summary({ invoice: i, categoryName, state, today, onPay, onLocate, onHo
         ) : (
           <p className="text-sm text-ink-secondary">Ainda sem pagamento. Quando importar o extrato, o movimento é associado aqui.</p>
         )}
+        {bankSuggestions}
       </Card>
 
       {i.lines.length > 0 && (

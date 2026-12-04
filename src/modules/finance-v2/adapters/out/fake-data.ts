@@ -214,6 +214,28 @@ export function seedInvoices(): FinanceInvoice[] {
     inv({ id: "inv-o1", supplierId: "sup-imob", number: "FR 2026/10", issueDate: "2026-10-01", dueDate: "2026-10-08", totalCents: 180_000, bankMatchedCents: 180_000 }),
     inv({ id: "inv-o2", supplierId: "sup-energia", number: "FT EE/2026/109877", issueDate: "2026-10-24", dueDate: "2026-11-09", totalCents: 58_310, bankMatchedCents: 58_310 }),
     inv({ id: "inv-o3", supplierId: "sup-atlantico", number: "FT 2026A/3876", issueDate: "2026-10-17", dueDate: "2026-11-16", totalCents: 77_045, bankMatchedCents: 77_045 }),
+    // Em atraso há mais de 30 dias, com possíveis pagamentos no extrato (B8).
+    inv({ id: "inv-o4", supplierId: "sup-embala", number: "FT 2026/655", issueDate: "2026-09-20", dueDate: "2026-10-20", totalCents: 23_370 }),
+  ];
+}
+
+/**
+ * Movimentos de saída do extrato ainda sem documento (FICTÍCIOS): servem às «Possíveis pagamentos no
+ * banco» da fatura FT 2026/655 — um com o nome do fornecedor, um só com valor e data próxima e um só
+ * com o valor.
+ */
+export interface FakeFreeMovement {
+  id: string;
+  date: string;
+  description: string;
+  amountCents: number;
+}
+export function fakeFreeMovements(): FakeFreeMovement[] {
+  return [
+    { id: "mov-f1", date: "2026-10-21", description: "TRF EMBALAMAIS LDA", amountCents: 23_370 },
+    { id: "mov-f2", date: "2026-10-30", description: "PAG SERVICOS 4471", amountCents: 23_400 },
+    { id: "mov-f3", date: "2026-11-27", description: "TRF 0045122", amountCents: 23_370 },
+    { id: "mov-f4", date: "2026-11-12", description: "COMPRA CARTAO 8812", amountCents: 4_215 },
   ];
 }
 

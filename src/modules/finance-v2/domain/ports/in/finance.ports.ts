@@ -1,3 +1,4 @@
+import type { BankPaymentSuggestion } from "../out/bank-suggestions.port.ts";
 import type { Category, FinanceInvoice, Supplier } from "../../entities/invoice.ts";
 import type { FileRejection, ReceivedDocument } from "../../entities/received-document.ts";
 import type { IncomingFile } from "../out/document-intake.port.ts";
@@ -124,4 +125,14 @@ export interface DismissSuggestionPort {
 
 export interface SetInvoiceDueDatePort {
   execute(invoiceId: string, dueDate: string): Promise<void>;
+}
+
+export interface GetBankSuggestionsPort {
+  /** «Possíveis pagamentos no banco» das faturas pedidas que estão há mais de 30 dias em atraso. */
+  execute(invoiceIds: string[]): Promise<Record<string, BankPaymentSuggestion[]>>;
+}
+
+export interface ConfirmBankSuggestionPort {
+  /** Concilia o movimento com a fatura. Recusa (BankSuggestionNotAllowedError) fora das elegíveis. */
+  execute(invoiceId: string, suggestion: BankPaymentSuggestion): Promise<void>;
 }

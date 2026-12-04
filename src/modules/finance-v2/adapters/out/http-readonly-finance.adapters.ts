@@ -14,6 +14,7 @@ import type { PayablesPort } from "../../domain/ports/out/payables.port.ts";
 import type { BatchPlan } from "../../domain/services/batch-payment.ts";
 import type { InvoiceApiPort, InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
+import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
 
 /**
  * Dados REAIS (API do backend), SÓ DE LEITURA — para ver o protótipo com as faturas verdadeiras de um
@@ -23,7 +24,8 @@ import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet
  *
  * Contrato usado (GET, já existentes): /api/invoices, /api/invoices/lines,
  * /api/bank-statements/invoices/open-balances, /api/bank-statements/invoices/:id/movements,
- * /api/financial-base/{cost-center-groups,cost-center-categories,suppliers}, /api/invoices/email-intake.
+ * /api/financial-base/{cost-center-groups,cost-center-categories,suppliers}, /api/invoices/email-intake,
+ * /api/bank-statements/invoices/payment-suggestions.
  */
 
 // ── DTOs do backend (só os campos usados) ──
@@ -450,5 +452,33 @@ export class HttpReadOnlyPayablesAdapter implements PayablesPort {
   async setInvoiceDueDate(invoiceId: string, dueDate: string): Promise<void> {
     const inv = (await this.src.invoices()).find((i) => i.id === invoiceId);
     if (inv) this.src.remember({ ...inv, dueDate });
+  }
+}
+
+/**
+ * Sugestões do banco REAIS (GET, só leitura). Confirmar fica na camada local: com dados reais o
+ * protótipo nunca concilia no servidor — na página definitiva (fase 4) confirmar chama a conciliação.
+ */
+export class HttpReadOnlyBankSuggestionsAdapter implements BankSuggestionsPort {
+  private readonly src: HttpReadOnlyFinanceSource;
+  constructor(src: HttpReadOnlyFinanceSource) {
+    this.src = src;
+  }
+  async suggest(invoiceIds: string[]): Promise<Record<string, BankPaymentSuggestion[]>> {
+    const out: Record<string, BankPaymentSuggestion[]> = {};
+    for (let k = 0; k < invoiceIds.length; k += 80) {
+      Object.assign(out, await apiGet<Record<string, BankPaymentSuggestion[]>>(`/api/bank-statements/invoices/payment-suggestions?ids=${invoiceIds.slice(k, k + 80).map(encodeURIComponent).join(",")}`));
+    }
+    return out;
+  }
+  async confirm(invoiceId: string, s: BankPaymentSuggestion): Promise<void> {
+    const inv = (await this.src.invoices()).find((i) => i.id === invoiceId);
+    if (!inv) throw new Error("Fatura não encontrada");
+    this.src.remember({
+      ...inv,
+      bankMatchedCents: inv.bankMatchedCents + s.amountCents,
+      bankMovements: [...inv.bankMovements, { date: s.date, account: "Banco", description: s.description, amountCents: s.amountCents }],
+      history: [...inv.history, { at: new Date().toISOString(), label: `Conciliada com um movimento do banco ${LOCAL_NOTE}`, by: null }],
+    });
   }
 }

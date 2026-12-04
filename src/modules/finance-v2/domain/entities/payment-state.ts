@@ -26,7 +26,15 @@ export interface PaymentFacts {
   dueDate: string | null;
   /** Notas de crédito aplicadas a esta fatura (compensação, sem dinheiro a sair). */
   compensatedCents?: number;
+  /** YYYY-MM-DD: data de corte do histórico (`HISTORICAL_CUTOFF`). */
+  historicalBefore?: string;
 }
+
+/**
+ * Data de corte do histórico (decisão de 2026-12-04, igual ao backend): um pagamento à mão pela conta
+ * da empresa ANTES desta data, sem movimento que o prove, fica «Paga (histórico)» — final.
+ */
+export const HISTORICAL_CUTOFF = "2026-12-01";
 
 export type PaymentState =
   | { kind: "to_pay"; remainingCents: number }
@@ -35,7 +43,8 @@ export type PaymentState =
   | { kind: "paid_pending_bank"; paidOn: string }
   | { kind: "paid_confirmed" }
   | { kind: "paid_off_bank"; paidOn: string }
-  | { kind: "paid_compensated" };
+  | { kind: "paid_compensated" }
+  | { kind: "paid_historical"; paidOn: string };
 
 export const PAYMENT_STATE_LABEL: Record<PaymentState["kind"], string> = {
   to_pay: "Por pagar",
@@ -45,6 +54,7 @@ export const PAYMENT_STATE_LABEL: Record<PaymentState["kind"], string> = {
   paid_confirmed: "Paga",
   paid_off_bank: "Paga fora do banco",
   paid_compensated: "Paga por compensação",
+  paid_historical: "Paga (histórico)",
 };
 
 function daysBetween(fromYmd: string, toYmd: string): number {
@@ -74,7 +84,9 @@ export function derivePaymentState(facts: PaymentFacts, today: string): PaymentS
   if (manual) {
     const paidByHand = Math.min(manual.amountCents ?? total - covered, total - covered);
     if (covered + paidByHand >= total) {
-      return manual.method === "off_bank" ? { kind: "paid_off_bank", paidOn: manual.date } : { kind: "paid_pending_bank", paidOn: manual.date };
+      if (manual.method === "off_bank") return { kind: "paid_off_bank", paidOn: manual.date };
+      if (facts.historicalBefore && manual.date < facts.historicalBefore) return { kind: "paid_historical", paidOn: manual.date };
+      return { kind: "paid_pending_bank", paidOn: manual.date };
     }
     return { kind: "partially_paid", remainingCents: total - covered - paidByHand };
   }
