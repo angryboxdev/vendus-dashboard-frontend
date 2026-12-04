@@ -205,6 +205,8 @@ export class HttpLiveIntakeAdapter implements DocumentIntakePort {
       const r = await apiPostFormData<{ accepted: InboxDto["recent"] }>(`/api/invoices/inbox`, form);
       accepted.push(...r.accepted.map(toReceived));
     }
+    // Já na fila: a barra de leitura mostra-os logo, e vai-se acompanhando até estarem lidos.
+    this.emit();
     this.poll();
     return accepted;
   }
@@ -216,6 +218,7 @@ export class HttpLiveIntakeAdapter implements DocumentIntakePort {
 
   async retry(documentId: string): Promise<void> {
     await apiPost(`/api/invoices/inbox/${encodeURIComponent(documentId)}/retry`, {});
+    this.emit();
     this.poll();
   }
 

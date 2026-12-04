@@ -120,3 +120,18 @@ describe("Escritas do ecrã a sério (fase 4)", () => {
     expect(await new GetScreenSwitchUseCase(new HttpScreenSwitchAdapter()).execute()).toBe(false);
   });
 });
+
+describe("Fila no ecrã a sério: a UI vê os documentos logo", () => {
+  it("o módulo «live» avisa a UI quando a fila muda (logo ao enviar)", async () => {
+    routeGets([]);
+    api.apiPostFormData.mockResolvedValue({ accepted: [{ id: "d1", channel: "upload", filename: "a.pdf", status: "received", retrying: false, attempts: 0, invoiceId: null, autoConfirmed: false, message: null, receivedAt: "2026-12-04T23:38:13Z" }] });
+    const { buildLiveFinanceV2Module } = await import("../../finance-v2.module.tsx");
+    const mod = buildLiveFinanceV2Module();
+    const heard = vi.fn();
+    mod.subscribe(heard);
+    vi.useFakeTimers();
+    await mod.submitDocuments.execute([{ name: "a.pdf", type: "application/pdf", size: 10, handle: new Blob(["%PDF"], { type: "application/pdf" }) }]);
+    vi.useRealTimers();
+    expect(heard).toHaveBeenCalled();
+  });
+});

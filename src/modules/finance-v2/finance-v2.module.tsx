@@ -124,7 +124,9 @@ export function buildRealFinanceV2Module(from = "2026-11-01", to = "2026-11-30")
 // eslint-disable-next-line react-refresh/only-export-components
 export function buildLiveFinanceV2Module(): FinanceV2Module {
   const src = new HttpLiveFinanceSource();
-  return compose("live", new HttpLiveIntakeAdapter(src), new HttpLiveInvoiceApiAdapter(src), new HttpLiveSettingsAdapter(), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpReadOnlyPayablesAdapter(src), new HttpLiveBankSuggestionsAdapter(src), (l) => src.subscribe(l), LIVE_PATHS);
+  const intake = new HttpLiveIntakeAdapter(src);
+  // A UI ouve a fila (a ler / lida) E as faturas: o subscribe da fila já inclui o das faturas.
+  return compose("live", intake, new HttpLiveInvoiceApiAdapter(src), new HttpLiveSettingsAdapter(), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpReadOnlyPayablesAdapter(src), new HttpLiveBankSuggestionsAdapter(src), (l) => intake.subscribe(l), LIVE_PATHS);
 }
 
 /** Interruptor do novo ecrã por empresa (piloto): lido antes de montar o ecrã. */

@@ -132,7 +132,12 @@ export function InvoicesPage() {
         }
       >
 
-        {feedback && (feedback.rejected.length > 0 || feedback.truncated) && (
+        {feedback?.error && (
+          <AlertBanner tone="danger" title="Os ficheiros não foram enviados" action={<Button size="sm" variant="tertiary" onClick={clearFeedback}>Fechar</Button>}>
+            <p>{feedback.error} Tente de novo; se continuar, use a página anterior de Faturas.</p>
+          </AlertBanner>
+        )}
+        {feedback && !feedback.error && (feedback.rejected.length > 0 || feedback.truncated) && (
           <AlertBanner tone="warning" title={`${feedback.sent} ${feedback.sent === 1 ? "ficheiro enviado" : "ficheiros enviados"} para leitura`} action={<Button size="sm" variant="tertiary" onClick={clearFeedback}>Fechar</Button>}>
             {feedback.truncated && <p>Só são lidos 50 ficheiros de cada vez — envie os restantes a seguir.</p>}
             {feedback.rejected.map((r) => (
