@@ -156,8 +156,8 @@ menu (rota `/prototipo/*`, só Admin).
 - **«A pagar» (grilling de 2026-12-04):** sem período; previsto sempre à parte e com «≈»; ocorrência
   e fatura sugerida contam a dobrar até o utilizador decidir (nunca se associa sozinho); compensação
   por nota de crédito é um estado final sem banco. **Exportar em CSV** (UTF-8 com BOM, «;», vírgula
-  decimal — o Excel abre direto) porque não há biblioteca de .xlsx e não se acrescentam dependências
-  sem aprovação.
+  decimal — o Excel abre direto). Decidido pelo utilizador em 2026-12-04: fica em CSV (uso pouco
+  frequente; .xlsx exigiria uma dependência nova).
 - **Testes de ficheiro no protótipo:** nomes com «erro», «recibo» ou «dup» simulam erro de leitura,
   «não é fatura» e duplicado; um PDF/imagem real aparece na revisão (object URL).
 
@@ -185,4 +185,4 @@ recorrências nem compromissos no backend** (o que se cria fica no browser).
 - A barra de leitura vive na moldura do protótipo; no produto final sobe para a moldura da app.
 - Período: falta o intervalo livre. Fornecedor: seletor simples (sem pesquisa) no protótipo.
 - «Todas» não pagina (dados fictícios poucos).
-- «A pagar»: falta o filtro por loja (as faturas do protótipo não têm loja) e o .xlsx (CSV por agora).
+- «A pagar»: falta o filtro por loja (as faturas do protótipo não têm loja).
