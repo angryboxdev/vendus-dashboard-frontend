@@ -148,7 +148,7 @@ describe("Conferir linha a linha", () => {
     const store = new InMemoryFinanceStore(manualClock().timing);
     renderAt(`${REVIEW_PATH}/inv-r1`, store);
     await userEvent.click(await screen.findByRole("button", { name: /Detalhe/ }));
-    const rows = screen.getAllByTitle("Clique para ver esta linha no documento");
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-locate-row]")];
     await userEvent.click(rows[0]!);
     expect(await screen.findByText("Linha 1 de 3")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Conferir/ }));

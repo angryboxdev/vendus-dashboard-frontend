@@ -365,7 +365,7 @@ export function DocumentViewer({
                   {hoverMark && hoverMark !== mark && hoverMark.page === i + 1 && rotation === 0 && (
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute rounded-sm bg-yellow-200/50 mix-blend-multiply ring-1 ring-yellow-400/80 transition-opacity"
+                      className="pointer-events-none absolute rounded-sm bg-brand-500/15 mix-blend-multiply ring-1 ring-brand-500/60 transition-opacity"
                       style={{
                         left: hoverMark.x0 * scale - 4,
                         top: (base.h - hoverMark.y1) * scale - 3,
@@ -377,7 +377,7 @@ export function DocumentViewer({
                   {mark && mark.page === i + 1 && rotation === 0 && (
                     <span
                       aria-hidden
-                      className="pointer-events-none absolute rounded-sm bg-yellow-300/45 mix-blend-multiply ring-2 ring-yellow-400 motion-safe:animate-motion-fade"
+                      className="pointer-events-none absolute rounded-sm bg-brand-500/25 mix-blend-multiply ring-2 ring-brand-500 motion-safe:animate-motion-fade"
                       style={{
                         left: mark.x0 * scale - 4,
                         top: (base.h - mark.y1) * scale - 3,

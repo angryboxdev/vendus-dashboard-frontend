@@ -50,7 +50,8 @@ menu (rota `/prototipo/*`, só Admin).
   por setas, miniaturas ou PageUp/PageDown; largura, rodar, descarregar, abrir, imprimir; imagens igual.
 - **Linha → documento (2026-12-03):** clicar numa linha (Detalhe na revisão/edição, lista na ficha)
   procura-a no texto do PDF (`line-locator.ts`; **passar o rato só realça**, sem zoom: agrupa o texto em linhas visuais e pontua por palavras
-  da descrição + valor), faz zoom até a linha inteira caber e realça-a a amarelo. `LineCheckBar`:
+  da descrição + valor, tolerante a abreviaturas e grafias próximas — `similarWord`), faz zoom até a
+  linha inteira caber e realça-a a laranja (cor da marca; mais leve ao passar o rato). `LineCheckBar`:
   conferir linha a linha («Linha 3 de 40», ‹ ›, ↑/↓, «Conferir» marca e passa à seguinte, contador,
   Esc) — ajuda de verificação, não gravada. Digitalizações sem texto: aviso «não encontrei».
 - `SplitPane` — divisor arrastável: painel direito com largura fixa (660 px; 360–960, duplo clique

@@ -243,8 +243,8 @@ export function DetailSection({ invoice, categories, onLines, onFix, onLocate, o
               onMouseEnter={() => onHover?.(l.id)}
               onMouseLeave={() => onHover?.(null)}
               onFocusCapture={() => activeLineId !== l.id && onLocate?.(l.id)}
-              title={onLocate ? "Clique para ver esta linha no documento" : undefined}
-              className={`grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-2 rounded-2xl p-2 transition-shadow ${onLocate ? "cursor-pointer" : ""} ${activeLineId === l.id ? "ring-2 ring-yellow-400" : ""} ${l.addedToReconcile ? "border border-dashed border-amber-300 bg-amber-50/60" : checkedIds?.has(l.id) ? "bg-emerald-50/80" : "bg-white/55"}`}
+              data-locate-row={onLocate ? "" : undefined}
+              className={`grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-2 rounded-2xl p-2 transition-shadow ${onLocate ? "cursor-pointer hover:ring-1 hover:ring-brand-500/40" : ""} ${activeLineId === l.id ? "ring-2 ring-brand-500" : ""} ${l.addedToReconcile ? "border border-dashed border-amber-300 bg-amber-50/60" : checkedIds?.has(l.id) ? "bg-emerald-50/80" : "bg-white/55"}`}
             >
               {l.addedToReconcile && (
                 <p className="col-span-full text-xs text-amber-800">Acrescentada para acertar com o total · não vem do documento · fica fora do Stock</p>

@@ -71,6 +71,31 @@ const amountVariants = (cents: number): string[] => {
   return [pt, fixed, ...thousands].map(normalizeText);
 };
 
+/** Sem letras repetidas seguidas («mozzarella» → «mozarela»). */
+const squeeze = (w: string) => w.replace(/(.)\1+/g, "$1");
+
+/**
+ * Palavras parecidas: abreviatura no PDF («ral» de «ralado», com ≥ 3 letras) ou a mesma palavra com
+ * letras dobradas/uma letra diferente («mozarela» ↔ «mozzarella»).
+ */
+export function similarWord(word: string, token: string): boolean {
+  const t = token.replace(/[.,]+$/, "");
+  if (t.length >= 3 && /^[a-z]+$/.test(t) && word.startsWith(t)) return true;
+  if (word.length >= 5 && t.length >= 5 && word.startsWith(t.slice(0, 5)) && Math.abs(word.length - t.length) <= 3) return true;
+  const a = squeeze(word);
+  const b = squeeze(t);
+  if (a.length < 5 || Math.abs(a.length - b.length) > 1) return false;
+  let diff = 0;
+  for (let i = 0, j = 0; i < a.length && j < b.length; i++, j++) {
+    if (a[i] === b[j]) continue;
+    diff += 1;
+    if (diff > 1) return false;
+    if (a.length > b.length) j--;
+    else if (b.length > a.length) i--;
+  }
+  return true;
+}
+
 /**
  * Pontuação: fração das palavras da descrição (≥ 3 letras) que aparecem na linha, mais um bónus se o
  * valor da linha (total ou unitário) lá estiver. Devolve a melhor linha acima do mínimo, ou null.
@@ -82,7 +107,7 @@ export function locateLine(rows: readonly TextRow[], line: LineToLocate): TextRo
   for (const row of rows) {
     const text = ` ${normalizeText(row.text)} `;
     const tokens = new Set(text.trim().split(" "));
-    const wordScore = words.length === 0 ? 0 : words.filter((w) => tokens.has(w) || text.includes(` ${w}`)).length / words.length;
+    const wordScore = words.length === 0 ? 0 : words.filter((w) => tokens.has(w) || text.includes(` ${w}`) || [...tokens].some((t) => similarWord(w, t))).length / words.length;
     const amountHit = amounts.some((a) => a.length > 0 && text.includes(` ${a}`));
     const score = wordScore + (amountHit ? 0.5 : 0);
     const enough = wordScore >= 0.5 || (amountHit && wordScore >= 0.25) || (words.length === 0 && amountHit);

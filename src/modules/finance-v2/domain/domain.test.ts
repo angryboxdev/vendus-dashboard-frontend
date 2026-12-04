@@ -277,7 +277,7 @@ describe("Linhas que não batem com o total — diagnóstico e correção", () =
   });
 });
 
-import { groupRows, locateLine, type TextItem } from "./services/line-locator.ts";
+import { groupRows, locateLine, similarWord, type TextItem } from "./services/line-locator.ts";
 
 describe("Encontrar a linha no documento", () => {
   // Texto fictício como o pdf.js o devolve (y = linha de base, a contar de baixo).
@@ -311,5 +311,25 @@ describe("Encontrar a linha no documento", () => {
 
   it("sem nada parecido → null", () => {
     expect(locateLine(groupRows(items), { description: "Detergente industrial", totalCents: 29_000 })).toBeNull();
+  });
+});
+
+describe("Procura tolerante (descrições abreviadas no PDF)", () => {
+  const t = (str: string, x: number, y: number): TextItem => ({ page: 1, str, x, y, width: str.length * 5, height: 9 });
+
+  it("abreviaturas e letras dobradas contam como a mesma palavra", () => {
+    expect(similarWord("ralado", "ral.")).toBe(true);
+    expect(similarWord("mozzarella", "mozarela")).toBe(true);
+    expect(similarWord("cheddar", "chedar")).toBe(true);
+    expect(similarWord("tomate", "batata")).toBe(false);
+    expect(similarWord("pizza", "pi")).toBe(false);
+  });
+
+  it("encontra «Q. Mozzarella ralado 100% Eurial kg» escrito «Q MOZARELA RAL. 100% EURIAL KG» no PDF", () => {
+    const rows = groupRows([
+      t("12345 Q MOZARELA RAL. 100% EURIAL KG", 40, 600), t("2,000", 330, 600), t("27,90", 420, 600),
+      t("67890 Q CHEDDAR RALADO KG", 40, 580), t("49,54", 420, 580),
+    ]);
+    expect(locateLine(rows, { description: "Q. Mozzarella ralado 100% Eurial kg", totalCents: 5_915 })?.text).toMatch(/MOZARELA/);
   });
 });

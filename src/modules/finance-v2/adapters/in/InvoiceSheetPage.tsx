@@ -462,9 +462,9 @@ function LinesTable({ invoice: i, categories, onLocate, onHover, activeLineId, c
             onClick={() => onLocate(l.id)}
             onMouseEnter={() => onHover(l.id)}
             onMouseLeave={() => onHover(null)}
-            className={`group grid cursor-pointer grid-cols-[minmax(0,1fr)_3.5rem_5.5rem_1.75rem] items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-yellow-50 ${activeLineId === l.id ? "bg-yellow-100/90 ring-1 ring-yellow-400" : checkedIds.has(l.id) ? "bg-emerald-50/80" : ""}`}
+            className={`group grid cursor-pointer grid-cols-[minmax(0,1fr)_3.5rem_5.5rem_1.75rem] items-center gap-2 rounded-xl px-2 py-1.5 transition-colors hover:bg-brand-50 hover:ring-1 hover:ring-brand-500/30 ${activeLineId === l.id ? "bg-brand-100/80 ring-1 ring-brand-500" : checkedIds.has(l.id) ? "bg-emerald-50/80" : ""}`}
           >
-            <span role="cell" className="min-w-0 truncate text-ink" title={l.description}>
+            <span role="cell" className="min-w-0 truncate text-ink">
               {checkedIds.has(l.id) && <span className="mr-1 text-emerald-700">✓</span>}
               {l.description}
             </span>
