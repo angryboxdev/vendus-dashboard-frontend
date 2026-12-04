@@ -102,12 +102,12 @@ export function PayDialog({ lines, allItems, today, onClose }: { lines: PayableI
           </fieldset>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-4 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-end">
           <div>
             <p className={LABEL}>Meio</p>
             <SlideSwitch<PaymentMethod>
               label="Meio de pagamento"
-              itemWidthClass="w-32"
+              itemWidthClass="w-40"
               value={method}
               onChange={setMethod}
               options={[
