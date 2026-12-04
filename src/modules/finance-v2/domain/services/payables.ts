@@ -1,6 +1,6 @@
 import type { CommitmentDraft, Obligation } from "../entities/obligation.ts";
 import type { FinanceInvoice } from "../entities/invoice.ts";
-import { derivePaymentState, outstandingCents, type PaymentState } from "../entities/payment-state.ts";
+import { HISTORICAL_CUTOFF, derivePaymentState, outstandingCents, type PaymentState } from "../entities/payment-state.ts";
 import { paymentStateOf } from "./invoice-sheet.ts";
 
 /**
@@ -34,7 +34,7 @@ export interface PayableItem {
 }
 
 function obligationState(o: Obligation, today: string): PaymentState {
-  return derivePaymentState({ totalCents: o.amountCents, bankMatchedCents: o.bankMatchedCents, manualPayment: o.manualPayment, dueDate: o.dueDate }, today);
+  return derivePaymentState({ totalCents: o.amountCents, bankMatchedCents: o.bankMatchedCents, manualPayment: o.manualPayment, dueDate: o.dueDate, historicalBefore: HISTORICAL_CUTOFF }, today);
 }
 
 const MONTHS = ["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."];

@@ -11,7 +11,10 @@ import type { CommitmentDraft, Obligation } from "../../domain/entities/obligati
 import type { ManualPayment, PaymentMethod } from "../../domain/entities/payment-state.ts";
 import type { PayablesPort } from "../../domain/ports/out/payables.port.ts";
 import type { BatchPlan } from "../../domain/services/batch-payment.ts";
-import { DEMO_USER, FAKE_STATEMENTS_COVER_UNTIL, FAKE_SUPPLIERS, fakeCatalog, fakeObligations, SUPPLIER_HISTORY, buildHistory, qrVatFor, seedInvoices } from "./fake-data.ts";
+import { DEMO_ACCOUNT, DEMO_USER, FAKE_STATEMENTS_COVER_UNTIL, FAKE_SUPPLIERS, fakeCatalog, fakeFreeMovements, fakeObligations, SUPPLIER_HISTORY, buildHistory, qrVatFor, seedInvoices } from "./fake-data.ts";
+import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
+import { outstandingCents } from "../../domain/entities/payment-state.ts";
+import { paymentStateOf } from "../../domain/services/invoice-sheet.ts";
 import { simulatedInvoicePdf } from "./simulated-invoice-pdf.ts";
 import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
@@ -53,6 +56,10 @@ export class InMemoryFinanceStore {
   /** «A pagar»: ocorrências e compromissos pontuais. */
   obligations: Obligation[] = fakeObligations();
   statementsCoverUntil: string | null = FAKE_STATEMENTS_COVER_UNTIL;
+  /** Saldo das contas no último extrato (FICTÍCIO): chega para dezembro até aos salários. */
+  bankBalance: { balanceCents: number; asOf: string } | null = FAKE_STATEMENTS_COVER_UNTIL ? { balanceCents: 1_600_000, asOf: FAKE_STATEMENTS_COVER_UNTIL } : null;
+  /** Movimentos de saída do extrato ainda sem documento (para as sugestões do banco). */
+  freeMovements = fakeFreeMovements();
   settings: FinanceSettings = {
     sendInvoicesToStock: true,
     autoConfirmWithQr: false,
@@ -425,6 +432,9 @@ export class InMemoryPayablesAdapter implements PayablesPort {
   async listObligations(): Promise<Obligation[]> {
     return this.store.obligations;
   }
+  async bankBalance() {
+    return this.store.bankBalance;
+  }
   async statementsCoverUntil(): Promise<string | null> {
     return this.store.statementsCoverUntil;
   }
@@ -500,6 +510,64 @@ export class InMemoryPayablesAdapter implements PayablesPort {
   async setInvoiceDueDate(invoiceId: string, dueDate: string): Promise<void> {
     const now = new Date().toISOString();
     this.store.invoices = this.store.invoices.map((inv) => (inv.id === invoiceId ? { ...inv, dueDate, history: [...inv.history, { at: now, label: `Vencimento definido: ${dueDate.split("-").reverse().join("/")}`, by: DEMO_USER }] } : inv));
+    this.store.emit();
+  }
+}
+
+const DAY = 86_400_000;
+const dayOf = (ymd: string) => Date.UTC(+ymd.slice(0, 4), +ymd.slice(5, 7) - 1, +ymd.slice(8, 10));
+
+/**
+ * «Servidor» em memória das sugestões do banco: a mesma ideia da regra do backend, simplificada
+ * (valor pelo que falta ±1 €; nome do fornecedor na descrição = nível 1; ≤ 30 dias de uma data da
+ * fatura = nível 2; senão nível 3; um movimento só vai para uma fatura).
+ */
+export class InMemoryBankSuggestionsAdapter implements BankSuggestionsPort {
+  private readonly store: InMemoryFinanceStore;
+  private readonly today: () => string;
+  constructor(store: InMemoryFinanceStore, today: () => string) {
+    this.store = store;
+    this.today = today;
+  }
+  async suggest(invoiceIds: string[]): Promise<Record<string, BankPaymentSuggestion[]>> {
+    const today = this.today();
+    const pairs: Array<{ invoiceId: string; s: BankPaymentSuggestion; days: number }> = [];
+    for (const inv of this.store.invoices.filter((i) => invoiceIds.includes(i.id))) {
+      const open = outstandingCents(paymentStateOf(inv, today));
+      const tokens = inv.supplier.name.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^A-Z0-9]+/).filter((t) => t.length > 3);
+      const dates = [inv.dueDate, inv.issueDate].filter((d): d is string => !!d);
+      for (const m of this.store.freeMovements) {
+        if (Math.abs(m.amountCents - open) > 100 || dayOf(m.date) < dayOf(inv.issueDate) - 3 * DAY) continue;
+        const days = Math.min(...dates.map((d) => Math.abs(dayOf(m.date) - dayOf(d)) / DAY));
+        const named = tokens.some((t) => m.description.toUpperCase().includes(t));
+        const tier = named ? 1 : days <= 30 ? 2 : 3;
+        pairs.push({ invoiceId: inv.id, days, s: { movementId: m.id, date: m.date, description: m.description, amountCents: m.amountCents, tier, confidence: tier === 1 ? 0.95 : tier === 2 ? 0.75 : 0.6 } });
+      }
+    }
+    pairs.sort((a, b) => a.s.tier - b.s.tier || a.days - b.days);
+    const used = new Set<string>();
+    const out: Record<string, BankPaymentSuggestion[]> = {};
+    for (const p of pairs) {
+      if (used.has(p.s.movementId)) continue;
+      const list = (out[p.invoiceId] ??= []);
+      if (list.length >= 3) continue;
+      used.add(p.s.movementId);
+      list.push(p.s);
+    }
+    return out;
+  }
+  async confirm(invoiceId: string, s: BankPaymentSuggestion): Promise<void> {
+    const inv = this.store.invoices.find((i) => i.id === invoiceId);
+    if (!inv) throw new Error("Fatura não encontrada");
+    if (!this.store.freeMovements.some((m) => m.id === s.movementId)) throw new Error("Este movimento já foi conciliado.");
+    this.store.freeMovements = this.store.freeMovements.filter((m) => m.id !== s.movementId);
+    const updated: FinanceInvoice = {
+      ...inv,
+      bankMatchedCents: inv.bankMatchedCents + s.amountCents,
+      bankMovements: [...inv.bankMovements, { date: s.date, account: DEMO_ACCOUNT, description: s.description, amountCents: s.amountCents }],
+      history: [...inv.history, { at: new Date().toISOString(), label: "Conciliada com um movimento do banco (sugestão)", by: DEMO_USER }],
+    };
+    this.store.invoices = this.store.invoices.map((i) => (i.id === invoiceId ? updated : i));
     this.store.emit();
   }
 }

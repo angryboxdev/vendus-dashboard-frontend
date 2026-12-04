@@ -1,6 +1,6 @@
 import { Download, Plus } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button, FIELD, PageShell, SearchInput } from "../../../../components/ui/index.ts";
 import {
   filterPayables,
@@ -29,6 +29,7 @@ import { PaymentStateBadge } from "./PaymentStateBadge.tsx";
 import { sheetPath } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 import { usePayables } from "./use-payables.ts";
+import { PaymentCalendarView } from "./calendar/PaymentCalendarView.tsx";
 
 /** Colunas fixas, iguais em todos os grupos (alinhamento vertical): ☐ | A quem | Documento | Vencimento | Estado | Valor | Ação. */
 const GRID = "grid grid-cols-1 sm:grid-cols-[40px_minmax(0,1.3fr)_minmax(0,1.2fr)_170px_190px_130px_110px] sm:items-stretch";
@@ -38,6 +39,7 @@ const COL = "sm:border-l sm:border-line-subtle";
 const KIND_LABEL: Record<PayableItem["kind"], string> = { invoice: "Fatura", occurrence: "Recorrência", commitment: "Compromisso", credit_note: "Nota de crédito" };
 
 type View = "due" | "supplier";
+type Display = "list" | "calendar";
 type Tab = "open" | "bank";
 
 /**
@@ -50,6 +52,9 @@ export function PayablesPage() {
   const navigate = useNavigate();
   const [tab, setTab] = useState<Tab>("open");
   const [mode, setMode] = useState<View>("due");
+  // Link direto: `?vista=calendario`.
+  const [params] = useSearchParams();
+  const [display, setDisplay] = useState<Display>(params.get("vista") === "calendario" ? "calendar" : "list");
   const [filter, setFilter] = useState<PayablesFilter>({ search: "", supplierKey: null, kind: "all", categoryId: null });
   const [selected, setSelected] = useState<string[]>([]);
   const [paying, setPaying] = useState<PayableItem[] | null>(null);
@@ -124,14 +129,17 @@ export function PayablesPage() {
         </select>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           <GlassSegmented<Tab> label="Separador" size="sm" value={tab} onChange={setTab} items={[{ key: "open", label: "Em dívida" }, { key: "bank", label: `A confirmar no banco · ${awaiting.length}` }]} />
-          {tab === "open" && <GlassSegmented<View> label="Agrupar" size="sm" value={mode} onChange={setMode} items={[{ key: "due", label: "Por vencimento" }, { key: "supplier", label: "Por fornecedor" }]} />}
+          {tab === "open" && <GlassSegmented<Display> label="Mostrar como" size="sm" value={display} onChange={setDisplay} items={[{ key: "list", label: "Lista" }, { key: "calendar", label: "Calendário" }]} />}
+          {tab === "open" && display === "list" && <GlassSegmented<View> label="Agrupar" size="sm" value={mode} onChange={setMode} items={[{ key: "due", label: "Por vencimento" }, { key: "supplier", label: "Por fornecedor" }]} />}
         </div>
       </div>
 
       {/* Fornecedor filtrado: quanto lhe devo (Q10) */}
       {filter.supplierKey && tab === "open" && <SupplierBand items={items} name={supplierOptions.find(([k]) => k === filter.supplierKey)?.[1] ?? ""} />}
 
-      {tab === "bank" ? (
+      {tab === "open" && display === "calendar" ? (
+        <PaymentCalendarView items={items} today={today} balance={view.balance} onOpen={openRow} onPay={setPaying} />
+      ) : tab === "bank" ? (
         <AwaitingBank items={awaiting} statementsCoverUntil={view.statementsCoverUntil} onOpen={openRow} />
       ) : open.length === 0 ? (
         <p className={`${GLASS_CARD} p-6 text-center text-sm text-ink-secondary`}>Nada em dívida{filter.supplierKey || filter.search ? " com estes filtros" : ""}.</p>
@@ -160,7 +168,7 @@ export function PayablesPage() {
       )}
 
       {/* Seleção para pagar em lote (Q7) */}
-      {selectedItems.length > 0 && tab === "open" && (
+      {selectedItems.length > 0 && tab === "open" && display === "list" && (
         <div className="sticky bottom-4 z-10 flex justify-center">
           <div className="fv2-pill flex items-center gap-4 rounded-full px-5 py-2 shadow-pop">
             <span className="text-sm text-navy-900">

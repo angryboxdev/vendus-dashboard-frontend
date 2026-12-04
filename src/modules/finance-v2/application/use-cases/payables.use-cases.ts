@@ -33,8 +33,8 @@ export class ListPayablesUseCase implements ListPayablesPort {
   }
   async execute(): Promise<PayablesView> {
     const today = this.today();
-    const [{ items, obligations }, statementsCoverUntil] = await Promise.all([currentItems(this.invoices, this.payables, today), this.payables.statementsCoverUntil()]);
-    return { today, items, obligations, statementsCoverUntil };
+    const [{ items, obligations }, statementsCoverUntil, balance] = await Promise.all([currentItems(this.invoices, this.payables, today), this.payables.statementsCoverUntil(), this.payables.bankBalance()]);
+    return { today, items, obligations, statementsCoverUntil, balance };
   }
 }
 

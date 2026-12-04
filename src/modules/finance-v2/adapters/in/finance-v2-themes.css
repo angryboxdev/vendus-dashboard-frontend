@@ -255,3 +255,13 @@
   background-image: linear-gradient(135deg, #e84e10, #e78c08);
   box-shadow: 0 10px 30px -10px rgb(232 78 16 / 0.7);
 }
+
+/* Calendário de pagamentos: carga do dia (0–4) e saldo abaixo do limite. */
+.fv2-heat-1 { background: rgb(var(--brand-600) / 0.06); }
+.fv2-heat-2 { background: rgb(var(--brand-600) / 0.12); }
+.fv2-heat-3 { background: rgb(var(--brand-600) / 0.2); }
+.fv2-heat-4 { background: rgb(var(--brand-600) / 0.3); }
+.fv2-low { color: #b91c1c; }
+.fv2-low-ring { box-shadow: inset 0 0 0 2px rgb(220 38 38 / 0.55); }
+[data-fv2-theme="ousada"] .fv2-low { color: #fca5a5; }
+.fv2-estimated { border-style: dashed !important; }

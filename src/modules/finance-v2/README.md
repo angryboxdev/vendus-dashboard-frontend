@@ -58,6 +58,8 @@ menu (rota `/prototipo/*`, só Admin).
 - `ListPayables` (linhas + obrigações + até onde há extratos), `RegisterBatchPayment` (recusa com
   `PayablesValidationError`), `CreateCommitment`, `CancelObligation` (só sem pagamentos),
   `LinkInvoiceToObligation`, `DismissSuggestion`, `SetInvoiceDueDate`.
+- `GetBankSuggestions` (só as faturas com mais de 30 dias de atraso), `ConfirmBankSuggestion` (concilia;
+  recusa com `BankSuggestionNotAllowedError` fora da regra).
 ### Saída (dependências do domínio)
 - `DocumentIntakePort` — submit/list/retry/startManualEntry/subscribe (a fila vive no servidor).
 - `InvoiceApiPort` — faturas, categorias, fornecedores, subscribe.
@@ -66,6 +68,9 @@ menu (rota `/prototipo/*`, só Admin).
 - `CategoryCatalogPort` — catálogo (com contagem de uso), gravar categoria/subcategoria, apagar, novo id.
 - `PayablesPort` — obrigações, `statementsCoverUntil`, criar/cancelar compromisso, aplicar o plano de
   pagamento em lote, associar fatura, recusar sugestão, definir vencimento.
+- `PayablesPort.bankBalance()` — saldo das contas no último extrato (calendário: saldo previsto).
+- `BankSuggestionsPort` — `suggest(ids)` (movimentos de saída sem documento que podem pagar cada
+  fatura) e `confirm(invoiceId, sugestão)` (conciliar).
 
 ## Adapters
 ### Entrada (UI)
@@ -121,6 +126,8 @@ menu (rota `/prototipo/*`, só Admin).
 - `InMemoryFinanceStore` + `InMemoryDocumentIntakeAdapter` / `InMemoryInvoiceApiAdapter` /
   `InMemoryFinanceSettingsAdapter` / `InMemoryCategoryCatalogAdapter` / `InMemoryPayablesAdapter` — «servidor» simulado (2 leituras em simultâneo, novas tentativas,
   confirmação automática, um NIF = um fornecedor). Dados em `fake-data.ts`, todos fictícios.
+- `InMemoryBankSuggestionsAdapter` / `HttpReadOnlyBankSuggestionsAdapter` — sugestões do banco
+  (fictícias / `GET /api/bank-statements/invoices/payment-suggestions`; confirmar com dados reais fica no browser).
 
 ## Decisões de design (ADR resumido)
 - **Fakes primeiro (Q1c):** o composition root liga o store em memória; ligar o backend é trocar só
@@ -158,6 +165,29 @@ menu (rota `/prototipo/*`, só Admin).
   por nota de crédito é um estado final sem banco. **Exportar em CSV** (UTF-8 com BOM, «;», vírgula
   decimal — o Excel abre direto). Decidido pelo utilizador em 2026-12-04: fica em CSV (uso pouco
   frequente; .xlsx exigiria uma dependência nova).
+- **Possíveis pagamentos no banco (B8, 2026-12-04):** na ficha da fatura, bloco dentro de «Pagamento»
+  com até 3 movimentos do extrato que coincidem com o valor em falta. Níveis: nome e valor, valor e
+  data próxima, só o valor. A pontuação é a mesma da aba de conciliação bancária (backend).
+  Decisão do utilizador: na fatura, o bloco só aparece nas faturas **com mais de 30 dias de atraso**,
+  para não haver informação a mais. Na conciliação bancária as sugestões aparecem sempre.
+  Confirmar pede um segundo clique («É este» → «Conciliar») e a fatura fica paga.
+- **Data de corte do histórico (`HISTORICAL_CUTOFF` = 2026-12-01, igual ao backend):** pagamento à mão
+  pela conta da empresa antes do corte, sem movimento, é «Paga (histórico)» (final, não espera pelo extrato).
+- **Calendário de pagamentos (2026-12-04):** «Lista | Calendário» em «A pagar» e em Faturas (pelo
+  vencimento). Recomendações aceites:
+  - mês e semana;
+  - em cada dia, o que vence nesse dia; as pagas ficam recolhidas;
+  - faixa «Em atraso» fixa no topo (os atrasados não se espalham pelos dias passados);
+  - pagar em lote com o mesmo diálogo da lista; arrastar para outro dia fica para depois («data planeada»);
+  - previstos com «≈» e contorno tracejado.
+
+  «Mais inteligente» = **saldo previsto** e **carga do dia**:
+  - o saldo previsto é o saldo do último extrato menos as saídas previstas; os atrasados saem hoje;
+  - alerta abaixo de um limite escolhido;
+  - diz quanto do saldo são estimativas.
+
+  Lógica em `domain/services/payment-calendar.ts`. Foram experimentados três desenhos (grelha, fluxo de caixa, mapa + semana); o utilizador não viu grande diferença e ficou a **grelha**.
+  Link direto: `?vista=calendario`. Dados reais: o saldo vem do último extrato de cada conta (`GET /api/bank-statements`).
 - **Testes de ficheiro no protótipo:** nomes com «erro», «recibo» ou «dup» simulam erro de leitura,
   «não é fatura» e duplicado; um PDF/imagem real aparece na revisão (object URL).
 

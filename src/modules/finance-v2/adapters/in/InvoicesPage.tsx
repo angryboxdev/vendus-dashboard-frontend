@@ -33,9 +33,14 @@ import { usePeriod } from "./period-context.tsx";
 import { REVIEW_PATH, sheetPath } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 import { useSubmitFiles } from "./use-submit-files.ts";
+import { usePayables } from "./use-payables.ts";
+import { PaymentCalendarView } from "./calendar/PaymentCalendarView.tsx";
+import { PayDialog } from "./PayDialog.tsx";
+import type { PayableItem } from "../../domain/services/payables.ts";
 
 type Tab = "review" | "all";
 type PaymentFilter = "all" | "open" | "paid";
+type Display = "list" | "calendar";
 
 /**
  * Faturas = registo de documentos (Q13): «Por rever» (caixa de entrada da leitura) e «Todas».
@@ -52,6 +57,10 @@ export function InvoicesPage() {
   const [dragging, setDragging] = useState(false);
   const [search, setSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("all");
+  // «Lista | Calendário» (2026-12-04): o calendário mostra as faturas pelo vencimento.
+  const [display, setDisplay] = useState<Display>("list");
+  const [paying, setPaying] = useState<PayableItem[] | null>(null);
+  const payables = usePayables();
 
   const toReview = useMemo(() => sortByUrgency(invoices.filter((i) => i.reviewStatus === "to_review"), todayYmd()), [invoices]);
   const attention = useMemo(() => documents.filter(needsAttention), [documents]);
@@ -149,9 +158,10 @@ export function InvoicesPage() {
         {tab === "all" && (
           <section className={GLASS_CARD}>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle p-4">
-              <PeriodSelector />
+              {display === "list" ? <PeriodSelector /> : <span className="text-sm text-ink-secondary">Faturas pelo vencimento</span>}
               <div className="flex flex-wrap items-center gap-2">
-                <GlassSegmented<PaymentFilter>
+                <GlassSegmented<Display> label="Mostrar como" size="sm" value={display} onChange={setDisplay} items={[{ key: "list", label: "Lista" }, { key: "calendar", label: "Calendário" }]} />
+                {display === "list" && <GlassSegmented<PaymentFilter>
                   label="Pagamento"
                   size="sm"
                   value={paymentFilter}
@@ -161,11 +171,25 @@ export function InvoicesPage() {
                     { key: "open", label: "Por pagar" },
                     { key: "paid", label: "Pagas" },
                   ]}
-                />
+                />}
                 <SearchInput label="Pesquisar fornecedor, número ou NIF" className="w-64" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
             </div>
-            {loading ? (
+            {display === "calendar" ? (
+              <div className="p-4">
+                {payables ? (
+                  <PaymentCalendarView
+                    items={payables.items.filter((i) => i.kind === "invoice" && (!search.trim() || `${i.payeeName} ${i.reference}`.toLowerCase().includes(search.trim().toLowerCase())))}
+                    today={payables.today}
+                    balance={payables.balance}
+                    onOpen={(i) => navigate(sheetPath(i.sourceId))}
+                    onPay={setPaying}
+                  />
+                ) : (
+                  <Skeleton className="h-64 w-full" />
+                )}
+              </div>
+            ) : loading ? (
               <div className="space-y-2 p-4">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
             ) : listed.length === 0 ? (
               <EmptyState
@@ -221,6 +245,7 @@ export function InvoicesPage() {
         )}
         {/* Espaço para a barra de leitura não tapar a última linha. */}
         <div className="h-24" aria-hidden />
+        {paying && payables && <PayDialog lines={paying} allItems={payables.items} today={payables.today} onClose={() => setPaying(null)} />}
       </PageShell>
 
       {dragging && (

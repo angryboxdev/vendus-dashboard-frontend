@@ -1,3 +1,5 @@
+import type { BankBalance } from "../../services/payment-calendar.ts";
+import type { BankPaymentSuggestion } from "../out/bank-suggestions.port.ts";
 import type { Category, FinanceInvoice, Supplier } from "../../entities/invoice.ts";
 import type { FileRejection, ReceivedDocument } from "../../entities/received-document.ts";
 import type { IncomingFile } from "../out/document-intake.port.ts";
@@ -95,6 +97,8 @@ export interface PayablesView {
   items: PayableItem[];
   obligations: Obligation[];
   statementsCoverUntil: string | null;
+  /** Saldo das contas no último extrato (calendário: saldo previsto). */
+  balance: BankBalance | null;
 }
 
 export interface ListPayablesPort {
@@ -124,4 +128,14 @@ export interface DismissSuggestionPort {
 
 export interface SetInvoiceDueDatePort {
   execute(invoiceId: string, dueDate: string): Promise<void>;
+}
+
+export interface GetBankSuggestionsPort {
+  /** «Possíveis pagamentos no banco» das faturas pedidas que estão há mais de 30 dias em atraso. */
+  execute(invoiceIds: string[]): Promise<Record<string, BankPaymentSuggestion[]>>;
+}
+
+export interface ConfirmBankSuggestionPort {
+  /** Concilia o movimento com a fatura. Recusa (BankSuggestionNotAllowedError) fora das elegíveis. */
+  execute(invoiceId: string, suggestion: BankPaymentSuggestion): Promise<void>;
 }
