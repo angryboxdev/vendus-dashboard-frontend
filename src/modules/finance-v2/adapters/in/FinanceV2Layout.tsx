@@ -1,38 +1,48 @@
-import { NavLink, Outlet, useLocation, useSearchParams } from "react-router-dom";
+import { Moon, Sparkles, Sun } from "lucide-react";
+import { useState } from "react";
+import { NavLink, Outlet, useSearchParams } from "react-router-dom";
 import { FinanceV2Provider, switchDataMode, useFinanceV2Module } from "../../finance-v2.module.tsx";
 import logo from "./assets/mezza-logo.png";
 import "./finance-v2-themes.css";
-import { THEMES, type FinanceTheme } from "./glass.ts";
+import { DEFAULT_THEME, THEMES, type FinanceTheme } from "./glass.ts";
 import { PeriodProvider } from "./period-context.tsx";
 import { ReadingBar } from "./ReadingBar.tsx";
 import { INVOICES_PATH, SETTINGS_PATH } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 
 const THEME_KEY = "finance-v2.theme";
+const THEME_ICONS = { sun: Sun, moon: Moon, sparkles: Sparkles } as const;
 
-function readTheme(fromUrl: string | null): FinanceTheme {
-  const valid = (t: string | null): t is FinanceTheme => THEMES.some((x) => x.key === t);
-  if (valid(fromUrl)) {
-    try {
-      sessionStorage.setItem(THEME_KEY, fromUrl);
-    } catch {
-      /* sem armazenamento */
-    }
-    return fromUrl;
-  }
+const isTheme = (t: string | null): t is FinanceTheme => THEMES.some((x) => x.key === t);
+
+function storeTheme(theme: FinanceTheme) {
   try {
-    const stored = sessionStorage.getItem(THEME_KEY);
-    if (valid(stored)) return stored;
+    localStorage.setItem(THEME_KEY, theme);
   } catch {
     /* sem armazenamento */
   }
-  return "moderna";
+}
+
+/** Link `?tema=` (para partilhar uma vista) > escolha guardada > tema principal. */
+function initialTheme(fromUrl: string | null): FinanceTheme {
+  if (isTheme(fromUrl)) {
+    storeTheme(fromUrl);
+    return fromUrl;
+  }
+  try {
+    const stored = localStorage.getItem(THEME_KEY);
+    if (isTheme(stored)) return stored;
+  } catch {
+    /* sem armazenamento */
+  }
+  return DEFAULT_THEME;
 }
 
 /**
- * Moldura do protótipo: módulo + período comum + barra de leitura + TEMA (moderna | ousada |
- * criativa, escolhido por link `?tema=` e guardado na sessão). No produto final a barra de leitura
- * sobe para a moldura da app.
+ * Moldura do protótipo: módulo + período comum + barra de leitura + TEMA. O tema principal é o
+ * claro; os secundários (escuro, cores da marca) escolhem-se por ícone — os nomes internos nunca
+ * aparecem. A escolha fica guardada neste browser. No produto final a barra de leitura sobe para a
+ * moldura da app.
  */
 export function FinanceV2Layout() {
   return (
@@ -47,9 +57,17 @@ export function FinanceV2Layout() {
 function PrototypeFrame() {
   const { documents } = useFinanceData();
   const { dataMode } = useFinanceV2Module();
-  const [params] = useSearchParams();
-  const { pathname } = useLocation();
-  const theme = readTheme(params.get("tema"));
+  const [params, setParams] = useSearchParams();
+  const [theme, setTheme] = useState<FinanceTheme>(() => initialTheme(params.get("tema")));
+  const chooseTheme = (next: FinanceTheme) => {
+    setTheme(next);
+    storeTheme(next);
+    if (params.has("tema")) {
+      const rest = new URLSearchParams(params);
+      rest.delete("tema");
+      setParams(rest, { replace: true });
+    }
+  };
   const tab = ({ isActive }: { isActive: boolean }) =>
     `rounded-full px-3 py-1.5 text-xs font-medium transition-colors ${isActive ? "bg-white text-navy-900 shadow-card" : "text-ink-secondary hover:text-navy-900"}`;
   return (
@@ -62,13 +80,26 @@ function PrototypeFrame() {
             ? "DADOS REAIS (novembro) · só leitura: alterações ficam só neste browser."
             : "dados fictícios, nada é gravado."}
         </p>
-        <nav className="flex items-center gap-1 rounded-full bg-navy-900/5 p-1" aria-label="Tema">
-          {THEMES.map((t) => (
-            <NavLink key={t.key} to={`${pathname}?tema=${t.key}`} title={t.hint} className={() => tab({ isActive: theme === t.key })}>
-              {t.label}
-            </NavLink>
-          ))}
-        </nav>
+        <div className="flex items-center gap-0.5 rounded-full bg-navy-900/5 p-1" role="radiogroup" aria-label="Aparência">
+          {THEMES.map((t) => {
+            const Icon = THEME_ICONS[t.icon];
+            const active = theme === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                aria-label={t.label}
+                title={t.label}
+                onClick={() => !active && chooseTheme(t.key)}
+                className={`grid h-7 w-7 place-items-center rounded-full transition-colors ${active ? "bg-white text-brand-600 shadow-card" : "text-ink-secondary hover:text-navy-900"}`}
+              >
+                <Icon className="h-4 w-4" strokeWidth={2} aria-hidden />
+              </button>
+            );
+          })}
+        </div>
         <div className="flex items-center gap-1 rounded-full bg-navy-900/5 p-1" role="radiogroup" aria-label="Dados">
           {(["fake", "real"] as const).map((m) => (
             <button key={m} type="button" role="radio" aria-checked={dataMode === m} onClick={() => dataMode !== m && switchDataMode(m)} className={tab({ isActive: dataMode === m })}>

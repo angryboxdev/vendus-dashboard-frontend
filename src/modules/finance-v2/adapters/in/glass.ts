@@ -16,8 +16,16 @@ export const GLASS_BAR = "fv2-bar";
 export const GLASS_PILL = "fv2-pill";
 
 export type FinanceTheme = "moderna" | "ousada" | "criativa";
-export const THEMES: Array<{ key: FinanceTheme; label: string; hint: string }> = [
-  { key: "moderna", label: "Moderna", hint: "Vidro claro e nítido" },
-  { key: "ousada", label: "Ousada", hint: "Escuro com brilhos laranja" },
-  { key: "criativa", label: "Criativa", hint: "Aurora com as cores da marca" },
+
+/** Tema principal: o que o utilizador vê sem escolher nada. */
+export const DEFAULT_THEME: FinanceTheme = "moderna";
+
+/**
+ * Os nomes internos (moderna/ousada/criativa) nunca aparecem ao utilizador: o seletor mostra só um
+ * ícone (`icon`) e a dica `label` ao passar o rato. Ordem: principal primeiro, secundários depois.
+ */
+export const THEMES: Array<{ key: FinanceTheme; icon: "sun" | "moon" | "sparkles"; label: string }> = [
+  { key: "moderna", icon: "sun", label: "Claro (padrão)" },
+  { key: "ousada", icon: "moon", label: "Escuro" },
+  { key: "criativa", icon: "sparkles", label: "Cores da marca" },
 ];
