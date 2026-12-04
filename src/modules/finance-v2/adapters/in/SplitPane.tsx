@@ -1,12 +1,12 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
-const KEY = "finance-v2.rightWidth.v2";
+const STORAGE_SLOT = "finance-v2.rightWidth.v2";
 const MIN = 360;
 const MAX = 960;
 
 function readWidth(fallback: number): number {
   try {
-    const v = Number(localStorage.getItem(KEY));
+    const v = Number(localStorage.getItem(STORAGE_SLOT));
     return v >= MIN && v <= MAX ? v : fallback;
   } catch {
     return fallback;
@@ -25,7 +25,7 @@ export function SplitPane({ left, right, initialRight = 660 }: { left: ReactNode
 
   const save = (w: number) => {
     try {
-      localStorage.setItem(KEY, String(Math.round(w)));
+      localStorage.setItem(STORAGE_SLOT, String(Math.round(w)));
     } catch {
       /* sem armazenamento */
     }

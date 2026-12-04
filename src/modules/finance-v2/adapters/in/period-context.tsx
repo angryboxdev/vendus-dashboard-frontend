@@ -2,11 +2,11 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { currentPeriod, type Period } from "../../domain/entities/period.ts";
 import { todayYmd } from "./format.ts";
 
-const KEY = "finance-v2.period";
+const STORAGE_SLOT = "finance-v2.period";
 
 function readStored(): Period | null {
   try {
-    const raw = sessionStorage.getItem(KEY);
+    const raw = sessionStorage.getItem(STORAGE_SLOT);
     return raw ? (JSON.parse(raw) as Period) : null;
   } catch {
     return null;
@@ -21,7 +21,7 @@ export function PeriodProvider({ children }: { children: ReactNode }) {
   const setPeriod = (p: Period) => {
     setState(p);
     try {
-      sessionStorage.setItem(KEY, JSON.stringify(p));
+      sessionStorage.setItem(STORAGE_SLOT, JSON.stringify(p));
     } catch {
       /* sem armazenamento: fica só em memória */
     }
