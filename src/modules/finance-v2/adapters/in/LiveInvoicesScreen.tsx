@@ -33,17 +33,12 @@ export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
 
   if (enabled === null) return <div className="p-6"><Skeleton className="h-64 w-full" /></div>;
 
+  // Desligado: a página atual, sem nada de novo. Ligar é por empresa (piloto), fora do ecrã — ver README.
   if (!enabled) {
-    const legacyWithOffer = (
-      <>
-        <SwitchBanner text="Há um novo ecrã de Faturas (piloto): o mesmo registo, com o estado de pagamento, sugestões do banco e calendário." action="Experimentar" onClick={() => void change(true)} />
-        {legacy}
-      </>
-    );
     return (
       <Routes>
-        <Route index element={legacyWithOffer} />
-        <Route path="anterior" element={legacyWithOffer} />
+        <Route index element={legacy} />
+        <Route path="anterior" element={legacy} />
         <Route path="*" element={<Navigate to={LIVE_PATHS.invoices} replace />} />
       </Routes>
     );
@@ -69,12 +64,12 @@ export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
   );
 }
 
-function SwitchBanner({ text, action, onClick, to }: { text: string; action: string; onClick?: () => void; to?: string }) {
+function SwitchBanner({ text, action, to }: { text: string; action: string; to: string }) {
   const navigate = useNavigate();
   return (
     <div className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-brand-100 bg-brand-50 px-4 py-2.5 text-sm text-navy-900 sm:mx-6">
       <span className="min-w-0 flex-1">{text}</span>
-      <Button size="sm" variant="secondary" onClick={onClick ?? (() => to && navigate(to))}>{action}</Button>
+      <Button size="sm" variant="secondary" onClick={() => navigate(to)}>{action}</Button>
     </div>
   );
 }

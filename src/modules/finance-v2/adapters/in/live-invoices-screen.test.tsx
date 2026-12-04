@@ -31,10 +31,10 @@ describe("Faturas: interruptor do novo ecrã (fase 4)", () => {
     for (const f of Object.values(api)) f.mockReset();
   });
 
-  it("desligado → a página atual, com a oferta de experimentar", async () => {
+  it("desligado → só a página atual (sem oferta: o piloto liga-se por empresa, fora do ecrã)", async () => {
     renderAt("/financial/invoices", false);
     expect(await screen.findByText("Página atual de faturas")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Experimentar" })).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("ligado → o novo ecrã; /anterior → sempre a página atual", async () => {

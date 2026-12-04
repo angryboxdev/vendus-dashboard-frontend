@@ -207,7 +207,7 @@ recorrências nem compromissos no backend** (o que se cria fica no browser).
 
 ## Ecrã a sério (fase 4, piloto)
 `/financial/invoices` passa por `InvoicesScreenGate` (`LiveInvoicesScreen.tsx`), que lê o interruptor da empresa (`GET /api/invoices/settings` → `newScreenEnabled`):
-- **desligado** (por defeito) → a página atual, com a oferta «Experimentar»;
+- **desligado** (por defeito) → a página atual, sem nada de novo. Ligar é por empresa e fora do ecrã: o script `npm run invoices:new-screen` do backend, com `ORG_ID` (o piloto é só na Angry Box, por decisão do plano);
 - **ligado** → este ecrã (lista, revisão e ficha), com o módulo `live` (`buildLiveFinanceV2Module`);
 - `/financial/invoices/anterior` → sempre a página atual.
 
