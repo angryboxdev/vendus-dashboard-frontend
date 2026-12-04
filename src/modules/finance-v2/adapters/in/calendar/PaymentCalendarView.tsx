@@ -8,7 +8,7 @@ import { GlassSegmented } from "../GlassSegmented.tsx";
 import { CalendarGrid } from "./CalendarGrid.tsx";
 import { DayPanel, OverdueBand, PeriodSummary, type Selection } from "./calendar-parts.tsx";
 
-const THRESHOLD_KEY = "finance-v2.calendarThreshold";
+const THRESHOLD_SLOT = "finance-v2.calendarThreshold";
 
 function storedNumber(key: string): number {
   try {
@@ -43,7 +43,7 @@ export function PaymentCalendarView({ items, today, balance, onOpen, onPay }: {
   const [anchor, setAnchor] = useState(today);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [showPaid, setShowPaid] = useState(false);
-  const [threshold, setThreshold] = useState<number>(() => storedNumber(THRESHOLD_KEY));
+  const [threshold, setThreshold] = useState<number>(() => storedNumber(THRESHOLD_SLOT));
   const [selected, setSelected] = useState<string[]>([]);
 
   const effectiveScope = scope;
@@ -84,7 +84,7 @@ export function PaymentCalendarView({ items, today, balance, onOpen, onPay }: {
             value={threshold}
             onChange={(e) => {
               setThreshold(Number(e.target.value));
-              remember(THRESHOLD_KEY, e.target.value);
+              remember(THRESHOLD_SLOT, e.target.value);
             }}
           >
             {[0, 100_000, 250_000, 500_000, 1_000_000].map((v) => <option key={v} value={v}>{eur(v)}</option>)}
