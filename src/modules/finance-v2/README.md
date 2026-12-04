@@ -68,6 +68,7 @@ menu (rota `/prototipo/*`, só Admin).
 - `CategoryCatalogPort` — catálogo (com contagem de uso), gravar categoria/subcategoria, apagar, novo id.
 - `PayablesPort` — obrigações, `statementsCoverUntil`, criar/cancelar compromisso, aplicar o plano de
   pagamento em lote, associar fatura, recusar sugestão, definir vencimento.
+- `PayablesPort.bankBalance()` — saldo das contas no último extrato (calendário: saldo previsto).
 - `BankSuggestionsPort` — `suggest(ids)` (movimentos de saída sem documento que podem pagar cada
   fatura) e `confirm(invoiceId, sugestão)` (conciliar).
 
@@ -172,6 +173,25 @@ menu (rota `/prototipo/*`, só Admin).
   Confirmar pede um segundo clique («É este» → «Conciliar») e a fatura fica paga.
 - **Data de corte do histórico (`HISTORICAL_CUTOFF` = 2026-12-01, igual ao backend):** pagamento à mão
   pela conta da empresa antes do corte, sem movimento, é «Paga (histórico)» (final, não espera pelo extrato).
+- **Calendário de pagamentos (2026-12-04, três protótipos em análise):** «Lista | Calendário» em
+  «A pagar» e em Faturas (pelo vencimento). Recomendações aceites:
+  - mês e semana;
+  - em cada dia, o que vence nesse dia; as pagas ficam recolhidas;
+  - faixa «Em atraso» fixa no topo (os atrasados não se espalham pelos dias passados);
+  - pagar em lote com o mesmo diálogo da lista; arrastar para outro dia fica para depois («data planeada»);
+  - previstos com «≈» e contorno tracejado.
+
+  «Mais inteligente» = **saldo previsto** e **carga do dia**:
+  - o saldo previsto é o saldo do último extrato menos as saídas previstas; os atrasados saem hoje;
+  - alerta abaixo de um limite escolhido;
+  - diz quanto do saldo são estimativas.
+
+  A lógica é uma só (`domain/services/payment-calendar.ts`), com três desenhos, para escolher depois:
+  - **A · Grelha**: o mês em células com a cor da carga e o saldo do dia;
+  - **B · Fluxo de caixa**: o gráfico do saldo e a agenda dos dias com pagamentos;
+  - **C · Mapa + semana**: um mapa de calor do mês e a semana em colunas.
+
+  Links diretos: `?vista=calendario&prototipo=a|b|c`. Dados reais: o saldo vem do último extrato de cada conta (`GET /api/bank-statements`).
 - **Testes de ficheiro no protótipo:** nomes com «erro», «recibo» ou «dup» simulam erro de leitura,
   «não é fatura» e duplicado; um PDF/imagem real aparece na revisão (object URL).
 

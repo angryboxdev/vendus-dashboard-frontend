@@ -56,6 +56,8 @@ export class InMemoryFinanceStore {
   /** «A pagar»: ocorrências e compromissos pontuais. */
   obligations: Obligation[] = fakeObligations();
   statementsCoverUntil: string | null = FAKE_STATEMENTS_COVER_UNTIL;
+  /** Saldo das contas no último extrato (FICTÍCIO): chega para dezembro até aos salários. */
+  bankBalance: { balanceCents: number; asOf: string } | null = FAKE_STATEMENTS_COVER_UNTIL ? { balanceCents: 1_600_000, asOf: FAKE_STATEMENTS_COVER_UNTIL } : null;
   /** Movimentos de saída do extrato ainda sem documento (para as sugestões do banco). */
   freeMovements = fakeFreeMovements();
   settings: FinanceSettings = {
@@ -429,6 +431,9 @@ export class InMemoryPayablesAdapter implements PayablesPort {
   }
   async listObligations(): Promise<Obligation[]> {
     return this.store.obligations;
+  }
+  async bankBalance() {
+    return this.store.bankBalance;
   }
   async statementsCoverUntil(): Promise<string | null> {
     return this.store.statementsCoverUntil;

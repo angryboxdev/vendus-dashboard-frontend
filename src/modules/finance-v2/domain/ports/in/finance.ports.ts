@@ -1,3 +1,4 @@
+import type { BankBalance } from "../../services/payment-calendar.ts";
 import type { BankPaymentSuggestion } from "../out/bank-suggestions.port.ts";
 import type { Category, FinanceInvoice, Supplier } from "../../entities/invoice.ts";
 import type { FileRejection, ReceivedDocument } from "../../entities/received-document.ts";
@@ -96,6 +97,8 @@ export interface PayablesView {
   items: PayableItem[];
   obligations: Obligation[];
   statementsCoverUntil: string | null;
+  /** Saldo das contas no último extrato (calendário: saldo previsto). */
+  balance: BankBalance | null;
 }
 
 export interface ListPayablesPort {

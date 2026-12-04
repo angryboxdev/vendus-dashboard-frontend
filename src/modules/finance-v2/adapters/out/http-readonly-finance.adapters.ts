@@ -406,6 +406,19 @@ export class HttpReadOnlyPayablesAdapter implements PayablesPort {
   async statementsCoverUntil(): Promise<string | null> {
     return null;
   }
+  /** Saldo final do último extrato de cada conta, somado (GET /api/bank-statements). */
+  async bankBalance(): Promise<{ balanceCents: number; asOf: string } | null> {
+    const list = await apiGet<Array<{ bankAccountId: string | null; accountNumber: string; periodEnd: string; closingBalance: number }>>(`/api/bank-statements`).catch(() => []);
+    const latest = new Map<string, { periodEnd: string; closingBalance: number }>();
+    for (const s of list) {
+      const key = s.bankAccountId ?? s.accountNumber;
+      const cur = latest.get(key);
+      if (!cur || s.periodEnd > cur.periodEnd) latest.set(key, s);
+    }
+    if (latest.size === 0) return null;
+    const all = [...latest.values()];
+    return { balanceCents: all.reduce((t, s) => t + Number(s.closingBalance), 0), asOf: all.map((s) => String(s.periodEnd).slice(0, 10)).sort().at(0)! };
+  }
   async createCommitment(d: CommitmentDraft): Promise<string> {
     this.seq += 1;
     const id = `local-cmt-${this.seq}`;
