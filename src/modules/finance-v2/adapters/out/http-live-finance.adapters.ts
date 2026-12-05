@@ -185,7 +185,7 @@ export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter imp
 // ── Fila de documentos recebidos (fase 3) ──
 
 interface InboxDto {
-  recent: Array<{ id: string; channel: "upload" | "photo"; filename: string; status: ReceivedDocumentStatus; retrying: boolean; attempts: number; invoiceId: string | null; autoConfirmed: boolean; message: string | null; receivedAt: string }>;
+  recent: Array<{ id: string; channel: "upload" | "photo"; filename: string; status: ReceivedDocumentStatus; retrying: boolean; attempts: number; invoiceId: string | null; autoConfirmed: boolean; message: string | null; receivedAt: string; readingSince?: string | null }>;
 }
 
 const BATCH = 20;
@@ -268,6 +268,7 @@ function toReceived(d: InboxDto["recent"][number]): ReceivedDocument {
     errorMessage: d.message,
     autoConfirmed: d.autoConfirmed,
     receivedAt: d.receivedAt,
+    readingSince: d.readingSince ?? null,
   };
 }
 

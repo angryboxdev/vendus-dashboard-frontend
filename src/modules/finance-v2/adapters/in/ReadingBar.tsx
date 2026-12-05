@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AppIcon, IconCheck, IconChevronDown, IconClose } from "../../../../components/ui/index.ts";
 import {
   RECEIVED_STATUS_LABEL,
+  isSlowReading,
   completionMessage,
   isInProgress,
   needsAttention,
@@ -87,7 +88,8 @@ export function ReadingBar({ documents }: { documents: ReceivedDocument[] }) {
                 <p className="truncate text-sm text-ink" title={d.fileName}>{d.fileName}</p>
                 <p className={`text-xs ${needsAttention(d) ? "text-amber-700" : "text-ink-muted"}`}>
                   {d.autoConfirmed ? "Confirmada automaticamente" : RECEIVED_STATUS_LABEL[d.status]}
-                  {d.status === "reading" && d.attempts > 1 ? ` (tentativa ${d.attempts} de 3)` : ""}
+                  {d.status === "reading" && d.attempts > 1 ? ` (tentativa ${d.attempts})` : ""}
+                  {isSlowReading(d, new Date()) ? " · a demorar mais do que o habitual" : ""}
                   {d.channel === "email" ? " · por email" : ""}
                 </p>
               </div>
