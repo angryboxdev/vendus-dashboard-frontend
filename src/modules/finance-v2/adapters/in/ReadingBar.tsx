@@ -4,6 +4,7 @@ import { AppIcon, IconCheck, IconChevronDown, IconClose } from "../../../../comp
 import {
   RECEIVED_STATUS_LABEL,
   isSlowReading,
+  canReadWithAi,
   completionMessage,
   isInProgress,
   needsAttention,
@@ -101,7 +102,10 @@ export function ReadingBar({ documents }: { documents: ReceivedDocument[] }) {
                   <AppIcon name="retry" size={13} /> Tentar de novo
                 </button>
               )}
-              {needsAttention(d) && (
+              {canReadWithAi(d) && (
+                <button type="button" className="text-xs font-semibold text-brand-600 hover:underline" onClick={() => void mod.readWithAi.execute(d.id)}>É fatura — ler com IA</button>
+              )}
+              {needsAttention(d) && !canReadWithAi(d) && (
                 <button type="button" className="text-xs font-medium text-ink-secondary hover:text-navy-900 hover:underline" onClick={() => void manual(d.id)}>Lançar à mão</button>
               )}
             </li>

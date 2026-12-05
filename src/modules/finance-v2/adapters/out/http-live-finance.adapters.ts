@@ -174,6 +174,12 @@ export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter imp
     return this.afterWrite(command.invoiceId);
   }
 
+  /** «Ler linhas»: a IA lê as linhas do ficheiro guardado (só rascunhos). */
+  override async readLines(invoiceId: string): Promise<FinanceInvoice> {
+    await apiPost(`/api/invoices/${encodeURIComponent(invoiceId)}/read-lines`, {});
+    return this.afterWrite(invoiceId);
+  }
+
   private async afterWrite(id: string): Promise<FinanceInvoice> {
     this.live.invalidate();
     const fresh = await this.get(id);
@@ -185,7 +191,7 @@ export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter imp
 // ── Fila de documentos recebidos (fase 3) ──
 
 interface InboxDto {
-  recent: Array<{ id: string; channel: "upload" | "photo"; filename: string; status: ReceivedDocumentStatus; retrying: boolean; attempts: number; invoiceId: string | null; autoConfirmed: boolean; message: string | null; receivedAt: string; readingSince?: string | null }>;
+  recent: Array<{ id: string; channel: "upload" | "photo"; filename: string; status: ReceivedDocumentStatus; retrying: boolean; attempts: number; invoiceId: string | null; autoConfirmed: boolean; message: string | null; receivedAt: string; readingSince?: string | null; errorCode?: string | null }>;
 }
 
 const BATCH = 20;
@@ -220,6 +226,12 @@ export class HttpLiveIntakeAdapter implements DocumentIntakePort {
 
   async retry(documentId: string): Promise<void> {
     await apiPost(`/api/invoices/inbox/${encodeURIComponent(documentId)}/retry`, {});
+    this.emit();
+    this.poll();
+  }
+
+  async readWithAi(documentId: string): Promise<void> {
+    await apiPost(`/api/invoices/inbox/${encodeURIComponent(documentId)}/read-with-ai`, {});
     this.emit();
     this.poll();
   }
@@ -269,6 +281,7 @@ function toReceived(d: InboxDto["recent"][number]): ReceivedDocument {
     autoConfirmed: d.autoConfirmed,
     receivedAt: d.receivedAt,
     readingSince: d.readingSince ?? null,
+    errorCode: d.errorCode ?? null,
   };
 }
 

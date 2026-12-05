@@ -278,6 +278,9 @@ export class InMemoryDocumentIntakeAdapter implements DocumentIntakePort {
   async retry(documentId: string): Promise<void> {
     this.store.retry(documentId);
   }
+  async readWithAi(documentId: string): Promise<void> {
+    this.store.retry(documentId);
+  }
   async startManualEntry(documentId: string): Promise<string> {
     return this.store.startManualEntry(documentId);
   }
@@ -334,6 +337,15 @@ export class InMemoryInvoiceApiAdapter implements InvoiceApiPort {
       manualPayment: { method: command.method, date: command.date },
       history: [...invoice.history, { at: new Date().toISOString(), label, by: DEMO_USER }],
     };
+    this.replace(updated);
+    return updated;
+  }
+  /** Simulado: a «IA» devolve uma linha por taxa com a descrição do documento. */
+  async readLines(invoiceId: string): Promise<FinanceInvoice> {
+    const invoice = this.store.invoices.find((i) => i.id === invoiceId);
+    if (!invoice) throw new Error("Fatura não encontrada");
+    const net = invoice.totalCents - invoice.vatCents;
+    const updated: FinanceInvoice = { ...invoice, lines: [{ id: this.store.nextId("line"), description: "Linha lida pela IA (simulada)", quantity: 1, unitCents: net, vatRate: net ? Math.round((invoice.vatCents / net) * 100) : 0, totalCents: invoice.totalCents, categoryId: invoice.categoryId }] };
     this.replace(updated);
     return updated;
   }

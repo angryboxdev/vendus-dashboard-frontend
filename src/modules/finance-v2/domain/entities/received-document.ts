@@ -29,7 +29,12 @@ export interface ReceivedDocument {
   receivedAt: string;
   /** A ler desde (ISO 8601), quando o servidor o diz. */
   readingSince?: string | null;
+  /** Porque não foi lida (ex.: `no_qr` = sem QR da AT). */
+  errorCode?: string | null;
 }
+
+/** «É fatura — ler com IA»: só num documento recusado por não ter QR da AT (decisão B, 2026-12-05). */
+export const canReadWithAi = (d: Pick<ReceivedDocument, "status" | "errorCode">) => d.status === "not_invoice" && d.errorCode === "no_qr";
 
 /** Normal: uns segundos (QR/modelo) a 10–40 s (IA). A partir daqui, o ecrã avisa que está a demorar. */
 export const SLOW_READING_MS = 30_000;

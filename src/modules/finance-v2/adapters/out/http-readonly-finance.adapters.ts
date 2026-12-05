@@ -288,6 +288,10 @@ export class HttpReadOnlyInvoiceApiAdapter implements InvoiceApiPort {
     const event = { at: new Date().toISOString(), label: `Pagamento registado ${LOCAL_NOTE}`, by: null };
     return this.src.remember({ ...inv, manualPayment: { method: command.method, date: command.date }, history: [...inv.history, event] });
   }
+  async readLines(invoiceId: string): Promise<FinanceInvoice> {
+    void invoiceId;
+    throw new Error("Com dados reais o protótipo é só de leitura.");
+  }
   async openDocument(invoiceId: string): Promise<InvoiceDocument | null> {
     const inv = await this.get(invoiceId);
     if (!inv?.documentUrl) return null;
@@ -338,6 +342,9 @@ export class HttpReadOnlyIntakeAdapter implements DocumentIntakePort {
     }));
   }
   async retry(): Promise<void> {
+    throw new Error("Só leitura.");
+  }
+  async readWithAi(): Promise<void> {
     throw new Error("Só leitura.");
   }
   async startManualEntry(): Promise<string> {

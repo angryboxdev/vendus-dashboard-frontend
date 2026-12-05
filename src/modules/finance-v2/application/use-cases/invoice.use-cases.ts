@@ -11,6 +11,7 @@ import type {
   ListInvoicesPort,
   ListReferenceDataPort,
   SaveInvoiceDraftPort,
+  ReadInvoiceLinesPort,
 } from "../../domain/ports/in/finance.ports.ts";
 import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
 
@@ -96,5 +97,18 @@ export class OpenDocumentUseCase implements OpenDocumentPort {
   }
   execute(invoiceId: string): Promise<InvoiceDocument | null> {
     return this.api.openDocument(invoiceId);
+  }
+}
+
+/** «Ler linhas» (decisão A, 2026-12-05): só numa fatura por rever. */
+export class ReadInvoiceLinesUseCase implements ReadInvoiceLinesPort {
+  private readonly api: InvoiceApiPort;
+  constructor(api: InvoiceApiPort) {
+    this.api = api;
+  }
+  async execute(invoiceId: string): Promise<FinanceInvoice> {
+    const inv = await this.api.get(invoiceId);
+    if (!inv || inv.reviewStatus !== "to_review") throw new Error("Só se leem linhas numa fatura por rever.");
+    return this.api.readLines(invoiceId);
   }
 }
