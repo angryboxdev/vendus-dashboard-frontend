@@ -27,6 +27,15 @@ export interface ReceivedDocument {
   autoConfirmed: boolean;
   /** ISO 8601 */
   receivedAt: string;
+  /** A ler desde (ISO 8601), quando o servidor o diz. */
+  readingSince?: string | null;
+}
+
+/** Normal: uns segundos (QR/modelo) a 10–40 s (IA). A partir daqui, o ecrã avisa que está a demorar. */
+export const SLOW_READING_MS = 30_000;
+
+export function isSlowReading(d: Pick<ReceivedDocument, "status" | "readingSince">, now: Date): boolean {
+  return d.status === "reading" && !!d.readingSince && now.getTime() - Date.parse(d.readingSince) > SLOW_READING_MS;
 }
 
 export const MAX_READ_ATTEMPTS = 3;
