@@ -1,3 +1,4 @@
+import { hasOnlyQrBaseLines } from "../../domain/services/review.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import logo from "./assets/mezza-logo.png";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -71,6 +72,7 @@ export function ReviewPage() {
         <span className="h-5 w-px bg-line" aria-hidden />
         <h1 className="min-w-0 flex-1 truncate text-base font-semibold text-navy-900">
           {r.isConfirmed ? "Fatura confirmada" : "Rever fatura"}
+          {draft.entryNumber != null && <span className="font-normal text-ink-muted"> · Nº {draft.entryNumber}</span>}
           {draft.supplier.name && <span className="font-normal text-ink-secondary"> · {draft.supplier.name}</span>}
         </h1>
         <span className="rounded-md bg-surface-soft px-2 py-0.5 text-xs text-ink-secondary">{READ_SOURCE_LABEL[draft.readSource]}</span>
@@ -103,7 +105,7 @@ export function ReviewPage() {
                 <StockToggle draft={draft} update={r.update} />
               </Section>
             )}
-            {!r.isConfirmed && draft.readSource === "qr_at" && (
+            {!r.isConfirmed && hasOnlyQrBaseLines(draft) && (
               <ReadLinesBar
                 onRead={async () => {
                   const fresh = await mod.readInvoiceLines.execute(draft.id);
@@ -148,7 +150,7 @@ function ReadLinesBar({ onRead }: { onRead: () => Promise<void> }) {
   const [error, setError] = useState<string | null>(null);
   return (
     <div className="fv2-hint flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm">
-      <span className="min-w-0 flex-1">Lida pelo QR da AT, sem IA: os valores e o IVA são os certificados. As linhas são as bases por taxa de IVA.</span>
+      <span className="min-w-0 flex-1">As linhas são só as bases do QR da AT por taxa de IVA (valores certificados). «Ler linhas» lê os artigos pelo modelo do fornecedor e, se não houver modelo, pela IA.</span>
       <Button
         size="sm"
         variant="secondary"
@@ -165,7 +167,7 @@ function ReadLinesBar({ onRead }: { onRead: () => Promise<void> }) {
           }
         }}
       >
-        Ler linhas (IA)
+        Ler linhas
       </Button>
       {error && <p className="w-full text-xs text-red-700">{error}</p>}
     </div>
