@@ -21,13 +21,23 @@ import { useFinanceData } from "./use-finance-data.ts";
 export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
   const [screenSwitch] = useState(() => buildScreenSwitch());
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [unreachable, setUnreachable] = useState(false);
+  const [round, setRound] = useState(0);
   useEffect(() => {
     let alive = true;
-    void screenSwitch.get.execute().then((v) => alive && setEnabled(v));
+    void screenSwitch.get.check().then((r) => {
+      if (!alive) return;
+      setEnabled(r.enabled);
+      setUnreachable(r.unreachable);
+    });
     return () => {
       alive = false;
     };
-  }, [screenSwitch]);
+  }, [screenSwitch, round]);
+  const retry = () => {
+    setEnabled(null);
+    setRound((n) => n + 1);
+  };
 
   const change = async (next: boolean) => setEnabled(await screenSwitch.set.execute(next));
 
@@ -35,10 +45,20 @@ export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
 
   // Desligado: a página atual, sem nada de novo. Ligar é por empresa (piloto), fora do ecrã — ver README.
   if (!enabled) {
+    // Não se conseguiu saber (servidor sem resposta): a página atual, mas a dizer porquê.
+    const shown = unreachable ? (
+      <>
+        <div className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900 sm:mx-6">
+          <span className="min-w-0 flex-1">O servidor não respondeu — está a ver a página anterior de Faturas.</span>
+          <Button size="sm" variant="secondary" onClick={retry}>Tentar de novo</Button>
+        </div>
+        {legacy}
+      </>
+    ) : legacy;
     return (
       <Routes>
-        <Route index element={legacy} />
-        <Route path="anterior" element={legacy} />
+        <Route index element={shown} />
+        <Route path="anterior" element={shown} />
         <Route path="*" element={<Navigate to={LIVE_PATHS.invoices} replace />} />
       </Routes>
     );

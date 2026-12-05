@@ -113,11 +113,14 @@ describe("Escritas do ecrã a sério (fase 4)", () => {
     expect(api.apiPatchNoContent).toHaveBeenCalledWith("/api/bank-statements/movements/m9/reconcile", { entityLinks: [{ entityType: "invoice", entityId: "i1", allocatedAmountCents: 12_300, supplierId: "s1" }] });
   });
 
-  it("interruptor: ligado/desligado pelo servidor; falha a ler → página atual", async () => {
+  it("interruptor: ligado pelo servidor; falha passageira → tenta de novo; sem resposta → página atual (a avisar)", async () => {
     routeGets([]);
-    expect(await new GetScreenSwitchUseCase(new HttpScreenSwitchAdapter()).execute()).toBe(true);
+    const noWait = async () => undefined;
+    expect(await new GetScreenSwitchUseCase(new HttpScreenSwitchAdapter(), noWait).execute()).toBe(true);
     api.apiGet.mockRejectedValueOnce(new Error("rede"));
-    expect(await new GetScreenSwitchUseCase(new HttpScreenSwitchAdapter()).execute()).toBe(false);
+    expect(await new GetScreenSwitchUseCase(new HttpScreenSwitchAdapter(), noWait).check()).toEqual({ enabled: true, unreachable: false });
+    api.apiGet.mockRejectedValue(new Error("rede"));
+    expect(await new GetScreenSwitchUseCase(new HttpScreenSwitchAdapter(), noWait).check()).toEqual({ enabled: false, unreachable: true });
   });
 });
 
