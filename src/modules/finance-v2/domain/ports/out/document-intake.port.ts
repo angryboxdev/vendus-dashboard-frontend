@@ -16,6 +16,8 @@ export interface DocumentIntakePort {
   submit(files: IncomingFile[]): Promise<ReceivedDocument[]>;
   list(): Promise<ReceivedDocument[]>;
   retry(documentId: string): Promise<void>;
+  /** «É fatura — ler com IA»: ler pela IA um documento recusado por não ter QR da AT. */
+  readWithAi(documentId: string): Promise<void>;
   /** «Lançar à mão»: rascunho vazio com o ficheiro anexado (a fatura nunca existe sem documento). Devolve o id da fatura. */
   startManualEntry(documentId: string): Promise<string>;
   /** Avisa quando algo mudou (o adapter HTTP fará polling; o de memória emite). Devolve o cancelamento. */

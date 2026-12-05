@@ -151,3 +151,11 @@ export interface GetScreenSwitchPort {
 export interface SetScreenSwitchPort {
   execute(enabled: boolean): Promise<boolean>;
 }
+
+export interface ReadWithAiPort {
+  execute(documentId: string): Promise<void>;
+}
+
+export interface ReadInvoiceLinesPort {
+  execute(invoiceId: string): Promise<FinanceInvoice>;
+}

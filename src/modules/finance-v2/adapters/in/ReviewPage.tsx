@@ -103,6 +103,14 @@ export function ReviewPage() {
                 <StockToggle draft={draft} update={r.update} />
               </Section>
             )}
+            {!r.isConfirmed && draft.readSource === "qr_at" && (
+              <ReadLinesBar
+                onRead={async () => {
+                  const fresh = await mod.readInvoiceLines.execute(draft.id);
+                  r.update({ lines: fresh.lines });
+                }}
+              />
+            )}
             <DetailSection
               invoice={draft}
               categories={r.categories}
@@ -132,4 +140,34 @@ export function ReviewPage() {
 
 function FullScreen({ children }: { children: ReactNode }) {
   return <div className={`fixed inset-0 z-30 flex flex-col ${GLASS_BACKDROP}`}>{children}</div>;
+}
+
+/** Fatura lida só pelo QR da AT (decisão A, 2026-12-05): as linhas são as bases por taxa; «Ler linhas» pede o detalhe à IA. */
+function ReadLinesBar({ onRead }: { onRead: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <div className="fv2-hint flex flex-wrap items-center gap-3 rounded-xl px-4 py-3 text-sm">
+      <span className="min-w-0 flex-1">Lida pelo QR da AT, sem IA: os valores e o IVA são os certificados. As linhas são as bases por taxa de IVA.</span>
+      <Button
+        size="sm"
+        variant="secondary"
+        loading={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError(null);
+          try {
+            await onRead();
+          } catch (e) {
+            setError(e instanceof Error ? e.message : "Não foi possível ler as linhas.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Ler linhas (IA)
+      </Button>
+      {error && <p className="w-full text-xs text-red-700">{error}</p>}
+    </div>
+  );
 }

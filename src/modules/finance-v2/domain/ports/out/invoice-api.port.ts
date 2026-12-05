@@ -19,6 +19,8 @@ export interface InvoiceApiPort {
   confirm(invoice: FinanceInvoice): Promise<FinanceInvoice>;
   /** Regista o pagamento manual (meio + data). O servidor recusa se não houver valor em dívida. */
   registerPayment(command: RegisterPaymentCommand): Promise<FinanceInvoice>;
+  /** «Ler linhas»: a IA lê as linhas de uma fatura lida só pelo QR (rascunho). Devolve a fatura com as linhas. */
+  readLines(invoiceId: string): Promise<FinanceInvoice>;
   /** O ficheiro original para mostrar (PDF ou imagem); null se não houver. */
   openDocument(invoiceId: string): Promise<InvoiceDocument | null>;
   listCategories(): Promise<Category[]>;

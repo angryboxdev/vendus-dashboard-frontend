@@ -138,3 +138,18 @@ describe("Fila no ecrã a sério: a UI vê os documentos logo", () => {
     expect(heard).toHaveBeenCalled();
   });
 });
+
+describe("«O QR da AT manda» no ecrã (2026-12-05)", () => {
+  it("«É fatura — ler com IA» → POST read-with-ai; «Ler linhas» → POST read-lines e volta a ler a fatura", async () => {
+    routeGets([dto({ status: "draft_ai" })]);
+    api.apiPost.mockResolvedValue({});
+    const src = new HttpLiveFinanceSource();
+    vi.useFakeTimers();
+    await new HttpLiveIntakeAdapter(src).readWithAi("doc-9");
+    vi.useRealTimers();
+    expect(api.apiPost).toHaveBeenCalledWith("/api/invoices/inbox/doc-9/read-with-ai", {});
+    const fresh = await new HttpLiveInvoiceApiAdapter(src).readLines("i1");
+    expect(api.apiPost).toHaveBeenCalledWith("/api/invoices/i1/read-lines", {});
+    expect(fresh.id).toBe("i1");
+  });
+});
