@@ -83,6 +83,11 @@ export class InMemoryFinanceStore {
     this.toUrl = toUrl ?? (() => null);
   }
 
+  /** Número de lançamento seguinte (como o trigger do servidor). */
+  nextEntryNumber(): number {
+    return Math.max(0, ...this.invoices.map((i) => i.entryNumber ?? 0)) + 1;
+  }
+
   nextId(prefix: string): string {
     this.seq += 1;
     return `${prefix}-${Date.now().toString(36)}-${this.seq}`;
@@ -126,7 +131,7 @@ export class InMemoryFinanceStore {
     const doc = this.documents.find((d) => d.id === id);
     const file = this.files.get(id);
     const invoice: FinanceInvoice = {
-      id: this.nextId("inv"), documentType: "invoice", reviewStatus: "to_review",
+      id: this.nextId("inv"), entryNumber: this.nextEntryNumber(), documentType: "invoice", reviewStatus: "to_review",
       supplier: { id: null, name: "", nif: null }, number: "", issueDate: new Date().toISOString().slice(0, 10), dueDate: null,
       totalCents: 0, vatCents: 0, categoryId: null, categoryFromHistory: false, lines: [], readSource: "ai", lowConfidenceFields: [],
       documentName: doc?.fileName ?? "documento.pdf", documentUrl: file ? this.toUrl(file) : null,
@@ -203,6 +208,7 @@ export class InMemoryFinanceStore {
       bankMovements: [],
       history: buildHistory({ origin, readSource: "qr_at", reviewStatus: "to_review", issueDate: today, manualPayment: null, bankMovements: [] }),
       id: this.nextId("inv"),
+      entryNumber: this.nextEntryNumber(),
       documentType: "invoice" as const,
       reviewStatus: "to_review" as const,
       number: `FT ${2026}/${1000 + (h % 9000)}`,

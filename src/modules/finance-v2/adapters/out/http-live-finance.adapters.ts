@@ -21,6 +21,7 @@ import { HttpReadOnlyBankSuggestionsAdapter, HttpReadOnlyFinanceSource, HttpRead
 /** O que a API acrescenta à fatura desde as fases 1–2 (estado, leitura, origem, pagamentos à mão). */
 interface LiveInvoiceDto extends InvoiceDto {
   version?: number;
+  entryNumber?: number | null;
   manualPaidCents?: number | null;
   paymentChannel?: PaymentMethod | null;
   reading?: { source: ReadSource; qrVat: Array<{ rate: number | null; baseCents: number; vatCents: number }> | null };
@@ -41,6 +42,7 @@ export function toLiveInvoice(i: LiveInvoiceDto, lines: LineDto[], openCents: nu
   }
   return {
     ...base,
+    entryNumber: i.entryNumber ?? null,
     readSource: i.reading?.source ?? base.readSource,
     qrVat: qrVat && qrVat.length ? qrVat : null,
     manualPayment,
@@ -205,6 +207,8 @@ export class HttpLiveIntakeAdapter implements DocumentIntakePort {
       const r = await apiPostFormData<{ accepted: InboxDto["recent"] }>(`/api/invoices/inbox`, form);
       accepted.push(...r.accepted.map(toReceived));
     }
+    // Já na fila: a barra de leitura mostra-os logo, e vai-se acompanhando até estarem lidos.
+    this.emit();
     this.poll();
     return accepted;
   }
@@ -216,6 +220,7 @@ export class HttpLiveIntakeAdapter implements DocumentIntakePort {
 
   async retry(documentId: string): Promise<void> {
     await apiPost(`/api/invoices/inbox/${encodeURIComponent(documentId)}/retry`, {});
+    this.emit();
     this.poll();
   }
 
