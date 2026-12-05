@@ -352,6 +352,8 @@ function ReviewInbox({
               return (
                 <li key={i.id}>
                   <button type="button" onClick={() => onOpen(i.id)} className="flex w-full flex-wrap items-center gap-4 border-b border-line-subtle px-4 py-3 text-left transition-colors last:border-0 hover:bg-surface-soft/60 focus-visible:bg-surface-soft focus-visible:outline-none">
+                    {/* Nº de lançamento: o mesmo antes e depois de confirmar (decisão de 2026-12-05). */}
+                    <span className="w-10 shrink-0 text-sm tabular-nums text-ink-muted" title="Número de lançamento">{i.entryNumber ?? "—"}</span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-navy-900">{i.supplier.name || "Fornecedor por identificar"}{i.supplier.id === null && i.supplier.name ? <span className="ml-2 text-xs font-normal text-ink-muted">novo</span> : null}</p>
                       <p className="text-xs text-ink-secondary">{i.number || "sem número"} · {dmy(i.issueDate)} · {categoryName(i.categoryId, i.lines)} · <DueLabel dueDate={i.dueDate} today={todayYmd()} /></p>

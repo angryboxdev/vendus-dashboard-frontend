@@ -235,7 +235,10 @@ export function DetailSection({ invoice, categories, onLines, onFix, onLocate, o
         </span>
         <IconChevronDown size={18} className={`text-ink-muted transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
-      {open && (
+      {open && !mismatch && invoice.lines.length > 0 && (
+        <CompactLines invoice={invoice} categories={categories} onLines={onLines} onLocate={onLocate} onHover={onHover} activeLineId={activeLineId} checkedIds={checkedIds} />
+      )}
+      {open && (mismatch || invoice.lines.length === 0) && (
         <div className="space-y-3 border-t border-line-subtle px-4 py-4 sm:px-5">
           {invoice.lines.map((l) => (
             <div
@@ -301,5 +304,124 @@ function MismatchHelp({ invoice, onFix }: { invoice: FinanceInvoice; onFix: (fix
         ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * Linhas compactas (pedido de 2026-12-05): quando as linhas batem com o total da fatura, uma linha por artigo
+ * com colunas fixas — a descrição corta com «…» (inteira ao passar o rato; clicar marca-a no documento) e
+ * nunca empurra as outras colunas para uma 2.ª linha. A categoria escolhe-se no sítio; o lápis abre a
+ * edição completa só dessa linha.
+ */
+const LINE_GRID = "grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem_5.5rem_1.75rem] items-center";
+const CELL = "px-2 py-2";
+const DIV = "border-l border-line-subtle/70";
+
+function CompactLines({ invoice, categories, onLines, onLocate, onHover, activeLineId, checkedIds }: {
+  invoice: FinanceInvoice;
+  categories: Category[];
+  onLines: (lines: InvoiceLine[]) => void;
+  onLocate?: (lineId: string) => void;
+  onHover?: (lineId: string | null) => void;
+  activeLineId: string | null;
+  checkedIds?: ReadonlySet<string>;
+}) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [picking, setPicking] = useState<string | null>(null);
+  const setLine = (id: string, patch: Partial<InvoiceLine>) => onLines(invoice.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  const nameOf = (id: string | null) => (id ? (categories.find((c) => c.id === id)?.name ?? "—") : null);
+  return (
+    <div className="border-t border-line-subtle px-2 pb-3 pt-1 sm:px-3">
+      <div className={`${LINE_GRID} text-[11px] font-medium uppercase tracking-wide text-ink-muted`}>
+        <span className={CELL}>Descrição</span>
+        <span className={`${CELL} ${DIV}`}>Categoria</span>
+        <span className={`${CELL} ${DIV} text-right`}>IVA</span>
+        <span className={`${CELL} ${DIV} text-right`}>Valor</span>
+        <span />
+      </div>
+      <ul className="divide-y divide-line-subtle/70">
+        {invoice.lines.map((l) => {
+          const cat = nameOf(l.categoryId);
+          // Linha acrescentada para acertar com o total e ainda por descrever/classificar: abre já em edição.
+          const needsInput = !!l.addedToReconcile && (!l.description.trim() || !l.categoryId);
+          const isEditing = editing === l.id || needsInput;
+          return (
+            <li key={l.id} className={`${l.addedToReconcile ? "bg-amber-50/60" : checkedIds?.has(l.id) ? "bg-emerald-50/60" : ""}`}>
+              <div
+                className={`${LINE_GRID} rounded-lg text-sm ${onLocate ? "cursor-pointer hover:bg-white/60" : ""} ${activeLineId === l.id ? "ring-2 ring-inset ring-brand-500" : ""}`}
+                onClick={() => onLocate?.(l.id)}
+                onMouseEnter={() => onHover?.(l.id)}
+                onMouseLeave={() => onHover?.(null)}
+                data-locate-row={onLocate ? "" : undefined}
+              >
+                <span className={`${CELL} min-w-0 truncate text-ink`} title={l.description}>
+                  {l.description || <span className="text-ink-muted">Sem descrição</span>}
+                </span>
+                <span className={`${CELL} ${DIV} min-w-0`} onClick={(e) => e.stopPropagation()}>
+                  {picking === l.id || !cat ? (
+                    <CategoryPick value={l.categoryId} categories={categories} onChange={(categoryId) => { setLine(l.id, { categoryId }); setPicking(null); }} />
+                  ) : (
+                    <button type="button" className="block w-full truncate text-left text-ink-secondary hover:text-navy-900 hover:underline" title={`${cat} — clique para mudar`} onClick={() => setPicking(l.id)}>
+                      {cat}
+                    </button>
+                  )}
+                </span>
+                <span className={`${CELL} ${DIV} text-right tabular-nums text-ink-muted`}>{l.vatRate}%</span>
+                <span className={`${CELL} ${DIV} text-right font-medium tabular-nums text-ink`}>{eur(l.totalCents)}</span>
+                <button
+                  type="button"
+                  aria-label={`Editar ${l.description}`}
+                  className="justify-self-center rounded-md p-1 text-ink-muted hover:bg-white hover:text-navy-900"
+                  onClick={(e) => { e.stopPropagation(); setEditing(editing === l.id ? null : l.id); }}
+                >
+                  ✎
+                </button>
+              </div>
+              {isEditing && (
+                <div className="grid grid-cols-[minmax(0,1fr)_7rem_auto] items-center gap-2 rounded-xl bg-white/70 p-2">
+                  {l.addedToReconcile && <p className="col-span-full text-xs text-amber-800">Acrescentada para acertar com o total · não vem do documento · fica fora do Stock</p>}
+                  <input
+                    className={`${FIELD} col-span-full w-full`}
+                    aria-label="Descrição"
+                    placeholder={l.addedToReconcile ? "O que é? (ex.: portes, vasilhame)" : undefined}
+                    aria-invalid={l.addedToReconcile && !l.description.trim()}
+                    value={l.description}
+                    onChange={(e) => setLine(l.id, { description: e.target.value })}
+                  />
+                  <CategorySelect value={l.categoryId} categories={categories} invalid={l.addedToReconcile && !l.categoryId} onChange={(categoryId) => setLine(l.id, { categoryId })} />
+                  <MoneyInput cents={l.totalCents} onChange={(totalCents) => setLine(l.id, { totalCents, unitCents: totalCents })} />
+                  <button type="button" aria-label="Remover linha" className="rounded-lg p-2 text-ink-muted hover:bg-white hover:text-red-700" onClick={() => { onLines(invoice.lines.filter((x) => x.id !== l.id)); setEditing(null); }}>
+                    <IconTrash size={16} />
+                  </button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <Button size="sm" variant="tertiary" icon={<IconPlus size={14} />} onClick={() => { const id = `line-${Date.now()}`; onLines([...invoice.lines, { id, description: "", quantity: 1, unitCents: 0, vatRate: 23, totalCents: 0, categoryId: invoice.categoryId }]); setEditing(id); }}>
+        Adicionar linha
+      </Button>
+    </div>
+  );
+}
+
+/** Escolha de categoria compacta (cabe na coluna); sem categoria fica assinalada. */
+function CategoryPick({ value, categories, onChange }: { value: string | null; categories: Category[]; onChange: (id: string | null) => void }) {
+  const groups = [...new Set(categories.map((c) => c.group))];
+  return (
+    <select
+      aria-label="Categoria"
+      className={`w-full truncate rounded-md border px-1.5 py-1 text-xs ${value ? "border-line-subtle bg-white" : "border-amber-300 bg-amber-50 text-amber-900"}`}
+      value={value ?? ""}
+      onChange={(e) => onChange(e.target.value || null)}
+    >
+      <option value="">⚠ Escolher…</option>
+      {groups.map((g) => (
+        <optgroup key={g} label={g}>
+          {categories.filter((c) => c.group === g).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </optgroup>
+      ))}
+    </select>
   );
 }

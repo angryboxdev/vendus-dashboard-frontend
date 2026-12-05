@@ -86,13 +86,10 @@ export function canConfirm(invoice: FinanceInvoice): boolean {
   return !reviewIssues(invoice).some((i) => i.blocking);
 }
 
-/** O «Detalhe» (linhas, divisão, descontos) abre sozinho quando há um problema lá dentro. */
+/** O «Detalhe» (linhas) abre sozinho quando há linhas: a lista compacta é leve (2026-12-05). */
 export function shouldOpenDetail(invoice: FinanceInvoice): boolean {
-  if (invoice.lines.length === 0) return false;
-  if (linesTotalCents(invoice) !== invoice.totalCents) return true;
-  const cats = new Set(invoice.lines.map((l) => l.categoryId).filter((c): c is string => c !== null));
-  if (cats.size > 1) return true;
-  return !invoice.categoryId && invoice.lines.some((l) => l.categoryId === null);
+  // Com a lista compacta (2026-12-05), as linhas veem-se sempre que existam.
+  return invoice.lines.length > 0;
 }
 
 /** Um NIF = um fornecedor: ao escrever um NIF de um fornecedor que já existe, propõe-se esse. */
@@ -129,4 +126,12 @@ export function queuePosition(queueIds: readonly string[], currentId: string): {
   const rest = queueIds.filter((id) => id !== currentId);
   const nextId = index >= 0 ? (queueIds[index + 1] ?? rest[0] ?? null) : (rest[0] ?? null);
   return { index: index >= 0 ? index + 1 : 0, total: queueIds.length, nextId };
+}
+
+/**
+ * As linhas são só as bases do QR por taxa de IVA («Valor à taxa de IVA 23 % (QR fiscal)»): a fatura foi lida
+ * só pelo QR, ou a leitura das linhas falhou. É aí que «Ler linhas» faz sentido (2026-12-05).
+ */
+export function hasOnlyQrBaseLines(invoice: Pick<FinanceInvoice, "lines">): boolean {
+  return invoice.lines.length > 0 && invoice.lines.every((l) => /\(QR fiscal\)\s*$/.test(l.description));
 }

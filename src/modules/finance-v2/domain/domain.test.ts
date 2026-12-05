@@ -109,7 +109,9 @@ describe("Revisão", () => {
 
   it("linhas com categorias diferentes abrem o Detalhe; uma só categoria não", () => {
     expect(shouldOpenDetail(invoice({ lines: [line(6_000, "cat-1"), line(6_300, "cat-2")] }))).toBe(true);
-    expect(shouldOpenDetail(invoice({ lines: [line(6_000), line(6_300)] }))).toBe(false);
+    // Lista compacta (2026-12-05): com linhas, o detalhe abre sempre.
+    expect(shouldOpenDetail(invoice({ lines: [line(6_000), line(6_300)] }))).toBe(true);
+    expect(shouldOpenDetail(invoice({ lines: [] }))).toBe(false);
   });
 
   it("fornecedor sem NIF e possível duplicada avisam mas não bloqueiam", () => {

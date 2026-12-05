@@ -138,8 +138,9 @@ describe("Linhas ≠ total na revisão", () => {
     const store = new InMemoryFinanceStore(manualClock().timing);
     renderAt(`${REVIEW_PATH}/inv-r4`, store);
     await userEvent.click(await screen.findByRole("button", { name: "Converter linhas para valores com IVA" }));
-    expect(await screen.findByDisplayValue("123,00")).toBeInTheDocument();
-    expect(screen.getByDisplayValue("73,80")).toBeInTheDocument();
+    // Depois de converter, as linhas batem com o total: vista compacta (valores em texto).
+    expect(await screen.findByText(/123,00\s€/)).toBeInTheDocument();
+    expect(screen.getByText(/73,80\s€/)).toBeInTheDocument();
   });
 });
 
@@ -147,7 +148,8 @@ describe("Conferir linha a linha", () => {
   it("clicar numa linha abre a barra; «Conferir» marca e passa à seguinte; ↓ avança; Esc fecha", async () => {
     const store = new InMemoryFinanceStore(manualClock().timing);
     renderAt(`${REVIEW_PATH}/inv-r1`, store);
-    await userEvent.click(await screen.findByRole("button", { name: /Detalhe/ }));
+    // O detalhe abre sozinho quando há linhas (lista compacta).
+    await screen.findByRole("button", { name: /Detalhe/ });
     const rows = [...document.querySelectorAll<HTMLElement>("[data-locate-row]")];
     await userEvent.click(rows[0]!);
     expect(await screen.findByText("Linha 1 de 3")).toBeInTheDocument();
