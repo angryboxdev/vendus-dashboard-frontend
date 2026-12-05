@@ -143,6 +143,8 @@ export interface ConfirmBankSuggestionPort {
 /** Fase 4: o novo ecrã de Faturas está ligado para esta empresa? */
 export interface GetScreenSwitchPort {
   execute(): Promise<boolean>;
+  /** Como `execute`, mas diz se não foi possível saber (servidor sem resposta). */
+  check(): Promise<{ enabled: boolean; unreachable: boolean }>;
 }
 
 /** Fase 4: ligar/desligar o novo ecrã (voltar atrás = desligar). */
