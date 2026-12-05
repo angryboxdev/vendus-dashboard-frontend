@@ -36,6 +36,7 @@ import { usePayables } from "./use-payables.ts";
 import { PaymentCalendarView } from "./calendar/PaymentCalendarView.tsx";
 import { PayDialog } from "./PayDialog.tsx";
 import type { PayableItem } from "../../domain/services/payables.ts";
+import { defaultDir, periodDate, sortInvoices, type InvoiceSortKey, type PeriodBasis, type SortDir } from "../../domain/services/invoice-list.ts";
 
 type Tab = "review" | "all";
 type PaymentFilter = "all" | "open" | "paid";
@@ -56,6 +57,14 @@ export function InvoicesPage() {
   const [dragging, setDragging] = useState(false);
   const [search, setSearch] = useState("");
   const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("all");
+  // Ordenar por qualquer coluna (pedido de 2026-12-04); «Lançada em» = ordem de lançamento.
+  const [sort, setSort] = useState<{ key: InvoiceSortKey; dir: SortDir }>({ key: "issueDate", dir: "desc" });
+  const [basis, setBasis] = useState<PeriodBasis>("issue");
+  const sortBy = (key: InvoiceSortKey) => {
+    setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: defaultDir(key) }));
+    // Quem ordena pelo lançamento quer ver o que entrou agora, mesmo que a fatura seja antiga.
+    if (key === "launched") setBasis("launched");
+  };
   // «Lista | Calendário» (2026-12-04): o calendário mostra as faturas pelo vencimento.
   const [display, setDisplay] = useState<Display>("list");
   const [paying, setPaying] = useState<PayableItem[] | null>(null);
@@ -81,12 +90,12 @@ export function InvoicesPage() {
   const listed = useMemo(() => {
     const q = search.trim().toLowerCase();
     return invoices
-      .filter((i) => i.reviewStatus === "confirmed" && inPeriod(period, i.issueDate))
+      .filter((i) => i.reviewStatus === "confirmed" && inPeriod(period, periodDate(i, basis)))
       .filter((i) => !q || i.supplier.name.toLowerCase().includes(q) || i.number.toLowerCase().includes(q) || (i.supplier.nif ?? "").includes(q))
       .map((i) => ({ invoice: i, state: paymentStateOf(i, today) }))
-      .filter(({ state }) => paymentFilter === "all" || (paymentFilter === "open" ? outstandingCents(state) > 0 : outstandingCents(state) === 0))
-      .sort((a, b) => b.invoice.issueDate.localeCompare(a.invoice.issueDate));
-  }, [invoices, period, search, paymentFilter, today]);
+      .filter(({ state }) => paymentFilter === "all" || (paymentFilter === "open" ? outstandingCents(state) > 0 : outstandingCents(state) === 0));
+  }, [invoices, period, search, paymentFilter, today, basis]);
+  const sorted = useMemo(() => sortInvoices(listed, sort.key, sort.dir), [listed, sort]);
   const totalListed = listed.reduce((s, r) => s + r.invoice.totalCents, 0);
 
   const onDrop = (e: DragEvent) => {
@@ -176,6 +185,16 @@ export function InvoicesPage() {
                     { key: "paid", label: "Pagas" },
                   ]}
                 />}
+                {display === "list" && <GlassSegmented<PeriodBasis>
+                  label="Período pela"
+                  size="sm"
+                  value={basis}
+                  onChange={setBasis}
+                  items={[
+                    { key: "issue", label: "Data da fatura" },
+                    { key: "launched", label: "Data de lançamento" },
+                  ]}
+                />}
                 <SearchInput label="Pesquisar fornecedor, número ou NIF" className="w-64" value={search} onChange={(e) => setSearch(e.target.value)} />
               </div>
             </div>
@@ -206,18 +225,22 @@ export function InvoicesPage() {
                 <table className={TABLE}>
                   <thead className={THEAD}>
                     <tr>
-                      <th className={TH}>Fornecedor</th>
-                      <th className={TH}>Número</th>
-                      <th className={TH}>Data</th>
-                      <th className={TH}>Vencimento</th>
+                      <SortTh label="Nº" col="launched" sort={sort} onSort={sortBy} title="Número de lançamento — a ordem em que as faturas entraram na app" />
+                      <SortTh label="Fornecedor" col="supplier" sort={sort} onSort={sortBy} />
+                      <SortTh label="Número" col="number" sort={sort} onSort={sortBy} />
+                      <SortTh label="Data" col="issueDate" sort={sort} onSort={sortBy} />
+                      <SortTh label="Vencimento" col="dueDate" sort={sort} onSort={sortBy} />
                       <th className={TH}>Categoria</th>
-                      <th className={`${TH} text-right`}>Total</th>
+                      <SortTh label="Total" col="total" sort={sort} onSort={sortBy} align="right" />
                       <th className={TH}>Pagamento</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {listed.map(({ invoice: i, state }) => (
-                      <tr key={i.id} className={`${TR} cursor-pointer`} onClick={() => navigate(mod.paths.sheet(i.id), { state: { ids: listed.map((x) => x.invoice.id) } })}>
+                    {sorted.map(({ invoice: i, state }) => (
+                      <tr key={i.id} className={`${TR} cursor-pointer`} onClick={() => navigate(mod.paths.sheet(i.id), { state: { ids: sorted.map((x) => x.invoice.id) } })}>
+                        <td className={`${TD} w-16 whitespace-nowrap tabular-nums text-ink-muted`} title={`Lançada a ${dmy(i.origin.at.slice(0, 10))} às ${i.origin.at.slice(11, 16)}`}>
+                          {i.entryNumber ?? "—"}
+                        </td>
                         <td className={TD}>
                           <span className="font-medium text-navy-900">{i.supplier.name}</span>
                           {i.documentType === "credit_note" && <span className="ml-2 rounded-md bg-surface-soft px-1.5 py-0.5 text-xs text-ink-secondary">Nota de crédito</span>}
@@ -237,7 +260,7 @@ export function InvoicesPage() {
                   </tbody>
                   <tfoot>
                     <tr className="border-t border-line">
-                      <td className={`${TD} text-sm text-ink-secondary`} colSpan={5}>{listed.length} {listed.length === 1 ? "fatura" : "faturas"}</td>
+                      <td className={`${TD} text-sm text-ink-secondary`} colSpan={6}>{listed.length} {listed.length === 1 ? "fatura" : "faturas"}</td>
                       <td className={`${TD} text-right font-semibold tabular-nums text-navy-900`}>{eur(totalListed)}</td>
                       <td className={TD} />
                     </tr>
@@ -350,5 +373,18 @@ function ReviewInbox({
         </section>
       )}
     </div>
+  );
+}
+
+/** Cabeçalho que ordena: clicar escolhe a coluna; clicar outra vez inverte. */
+function SortTh({ label, col, sort, onSort, align, title }: { label: string; col: InvoiceSortKey; sort: { key: InvoiceSortKey; dir: SortDir }; onSort: (k: InvoiceSortKey) => void; align?: "right"; title?: string }) {
+  const active = sort.key === col;
+  return (
+    <th title={title} className={`${TH} ${align === "right" ? "text-right" : ""}`} aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : "none"}>
+      <button type="button" onClick={() => onSort(col)} className={`inline-flex items-center gap-1 hover:text-navy-900 ${active ? "text-navy-900" : ""}`}>
+        {label}
+        <span aria-hidden className={active ? "" : "opacity-30"}>{active && sort.dir === "asc" ? "↑" : "↓"}</span>
+      </button>
+    </th>
   );
 }

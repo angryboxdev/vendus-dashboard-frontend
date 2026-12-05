@@ -39,6 +39,8 @@ export interface InvoiceLine {
 
 export interface FinanceInvoice {
   id: string;
+  /** Número de lançamento (sequencial por empresa, pela ordem de entrada na app; atribuído pelo servidor). */
+  entryNumber?: number | null;
   documentType: InvoiceDocumentType;
   reviewStatus: ReviewStatus;
   supplier: SupplierRef;

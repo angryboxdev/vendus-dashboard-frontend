@@ -186,6 +186,13 @@ function inv(p: {
 }
 
 export function seedInvoices(): FinanceInvoice[] {
+  // Número de lançamento fictício pela ordem de entrada (como o servidor faz); a ordem da lista não muda.
+  const list = seedList();
+  const order = [...list].sort((x, y) => x.origin.at.localeCompare(y.origin.at) || x.id.localeCompare(y.id)).map((i) => i.id);
+  return list.map((inv) => ({ ...inv, entryNumber: order.indexOf(inv.id) + 1 }));
+}
+
+function seedList(): FinanceInvoice[] {
   return [
     // ── Por rever ──
     inv({ id: "inv-r1", supplierId: "sup-atlantico", number: "FT 2026A/4182", issueDate: "2026-11-28", dueDate: "2026-12-28", totalCents: 84_215, reviewStatus: "to_review",
