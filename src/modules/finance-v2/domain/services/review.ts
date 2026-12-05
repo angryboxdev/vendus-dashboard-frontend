@@ -135,3 +135,15 @@ export function queuePosition(queueIds: readonly string[], currentId: string): {
 export function hasOnlyQrBaseLines(invoice: Pick<FinanceInvoice, "lines">): boolean {
   return invoice.lines.length > 0 && invoice.lines.every((l) => /\(QR fiscal\)\s*$/.test(l.description));
 }
+
+/**
+ * Fila «Por rever» por ordem de chegada (pedido de 2026-12-05): pelo número de lançamento (atribuído à
+ * entrada), a mais antiga primeiro; sem número, pela hora de entrada. A lista e o «seguinte» da revisão
+ * usam a mesma ordem. A urgência do vencimento continua assinalada em cada fatura.
+ */
+export function sortByArrival<T extends Pick<FinanceInvoice, "id" | "entryNumber" | "origin">>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => {
+    if (a.entryNumber != null && b.entryNumber != null && a.entryNumber !== b.entryNumber) return a.entryNumber - b.entryNumber;
+    return a.origin.at.localeCompare(b.origin.at) || a.id.localeCompare(b.id);
+  });
+}

@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { InvoiceNotConfirmableError } from "../../domain/entities/errors.ts";
 import type { FinanceInvoice } from "../../domain/entities/invoice.ts";
-import { queuePosition, reviewIssues } from "../../domain/services/review.ts";
+import { queuePosition, reviewIssues, sortByArrival } from "../../domain/services/review.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
-import { sortByUrgency } from "../../domain/entities/due-date.ts";
-import { todayYmd } from "./format.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 
 /**
@@ -27,7 +25,7 @@ export function useReviewDraft(id: string | null) {
   }, [stored, draft?.id]);
 
   // A fila segue a ordem de «Por rever»: urgentes (vencidas / a vencer em 7 dias) primeiro.
-  const queueIds = useMemo(() => sortByUrgency(data.invoices.filter((i) => i.reviewStatus === "to_review"), todayYmd()).map((i) => i.id), [data.invoices]);
+  const queueIds = useMemo(() => sortByArrival(data.invoices.filter((i) => i.reviewStatus === "to_review")).map((i) => i.id), [data.invoices]);
   const position = queuePosition(queueIds, id ?? "");
   const current = draft && draft.id === id ? draft : null;
   const issues = current ? reviewIssues(current) : [];

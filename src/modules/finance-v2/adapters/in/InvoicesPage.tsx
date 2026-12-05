@@ -27,7 +27,8 @@ import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { READ_SOURCE_LABEL, dmy, eur, todayYmd } from "./format.ts";
 import { PaymentStateBadge } from "./PaymentStateBadge.tsx";
 import { DueLabel } from "./DueLabel.tsx";
-import { dueLabel, dueUrgency, sortByUrgency } from "../../domain/entities/due-date.ts";
+import { dueLabel, dueUrgency } from "../../domain/entities/due-date.ts";
+import { sortByArrival } from "../../domain/services/review.ts";
 import { PeriodSelector } from "./PeriodSelector.tsx";
 import { usePeriod } from "./period-context.tsx";
 import { useFinanceData } from "./use-finance-data.ts";
@@ -70,7 +71,7 @@ export function InvoicesPage() {
   const [paying, setPaying] = useState<PayableItem[] | null>(null);
   const payables = usePayables();
 
-  const toReview = useMemo(() => sortByUrgency(invoices.filter((i) => i.reviewStatus === "to_review"), todayYmd()), [invoices]);
+  const toReview = useMemo(() => sortByArrival(invoices.filter((i) => i.reviewStatus === "to_review")), [invoices]);
   const attention = useMemo(() => documents.filter(needsAttention), [documents]);
   // Abre em «Por rever» quando há algo para rever (decidido depois de carregar).
   // O separador fica no URL (?tab=todas | por-rever) para se poder ligar diretamente a ele.
