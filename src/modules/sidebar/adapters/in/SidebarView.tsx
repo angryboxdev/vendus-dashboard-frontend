@@ -306,7 +306,9 @@ export function Sidebar() {
     <>
       {/* Desktop sidebar */}
       {/* Recolhida: 72 px só com ícones; o conteúdo ocupa a largura libertada (main é flex-1). */}
-      <aside data-sb-skin={skin} className={`hidden flex-shrink-0 flex-col ${SIDEBAR_BG} md:flex ${collapsed ? "w-[72px]" : "w-60"}`}>
+      {/* Presa ao ecrã enquanto a página rola (o menu rola por dentro): as Configurações, no fundo da barra,
+          ficam sempre à vista — antes a barra esticava até ao fim de páginas compridas (piloto, 2026-12-05). */}
+      <aside data-sb-skin={skin} className={`hidden flex-shrink-0 flex-col ${SIDEBAR_BG} md:sticky md:top-0 md:flex md:h-screen md:self-start ${collapsed ? "w-[72px]" : "w-60"}`}>
         {collapsed ? (
           <CollapsedSidebarBody tree={tree} isGroupActive={isGroupActive} badges={badges} onExpand={toggleCollapsed} onSignOut={signOut} />
         ) : (
