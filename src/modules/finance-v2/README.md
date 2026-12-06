@@ -52,6 +52,9 @@ menu (rota `/prototipo/*`, só Admin).
 - `RegisterPayment` (recusa sem valor em dívida — ADR-0047), `OpenDocument` (ficheiro a mostrar).
 - `ListInvoices`, `GetInvoice`, `SaveInvoiceDraft`, `ConfirmInvoice` (recusa com razões se houver
   bloqueios; «novo» com NIF existente passa a ser o existente), `ListReferenceData`.
+- `BatchConfirm` — «Confirmar as prontas»: `prepare` pede as categorias sugeridas das linhas vazias e devolve
+  só as que cumprem `batchExclusion`; `execute` volta a verificar cada uma antes de confirmar e segue se
+  uma falhar (confirmadas / mudaram entretanto / falhadas).
 - `DeleteDraftInvoice` — apaga uma fatura **por rever** (ex.: a mesma carregada duas vezes), com motivo
   opcional; recusa uma confirmada (já conta na DRE e nos pagamentos).
 - `GetFinanceSettings`, `UpdateFinanceSettings` (aplica as regras do ramo antes de gravar).
@@ -108,6 +111,8 @@ menu (rota `/prototipo/*`, só Admin).
 - `InvoicesPage` — «Por rever» (caixa de entrada + «Precisam de atenção») e «Todas» (período,
   filtro de pagamento, pesquisa, totais); arrastar ficheiros, «Adicionar faturas», «Tirar fotografia».
   Separador no URL (`?tab=todas|por-rever`).
+- `InvoicesPage` › «Por rever» — «Confirmar as prontas» (só aparece se houver candidatas) abre
+  `BatchConfirmDialog`: lista com a repartição por categoria de cada fatura e o total; confirma de uma vez.
 - `ReviewPage` — ecrã inteiro: documento | formulário essencial | Stock | Detalhe; «Confirmar e seguinte».
   «Apagar» no rodapé (só por rever) abre `DeleteDraftDialog` (motivo; segundo passo se a compra já
   estiver no Stock) e segue para a seguinte da fila. `DuplicateWarning` diz QUAL é a outra fatura
@@ -236,6 +241,15 @@ Ainda fora (planos à parte): «A pagar», as Categorias e o resto de Configura�
 ## Como testar
 - Domínio/use cases + UI: `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=teste-ficticio npx vitest run src/modules/finance-v2`
 - Abrir: `/prototipo/financeiro/faturas`, `/prototipo/financeiro/a-pagar` e `/prototipo/configuracoes` (Admin).
+
+**Confirmar as prontas (2026-12-06).** `batchExclusion` (domínio) é mais exigente do que a etiqueta «Pronta»
+da lista, que aceita a categoria geral da fatura com linhas por classificar (uma Makro mista iria toda para
+Ingredientes). Entra só: por rever, **QR da AT** (lidas pela IA ou pelo modelo ficam de fora — decisão do
+utilizador), fornecedor conhecido, linhas a ler em segundo plano já lidas, **nenhum aviso**, **todas as
+linhas com categoria** (ou, sem linhas, a da fatura) e, se só houver as bases do QR, fornecedor com ≥3
+faturas confirmadas todas na mesma categoria (espelha `supplierNeedsLines`). Verificado em 2026-12-06 contra
+os 9 rascunhos reais: entram 5 (158, 165, 166, 168, 191). As sugestões gravadas ao preparar ficam mesmo
+que se cancele (como ao abrir a revisão).
 
 **Duplicadas (2026-12-06).** `linkDuplicates` (domínio) liga cada fatura à outra com as regras do servidor:
 `duplicateOf` = mesmo fornecedor (id ou NIF) e mesmo número; `possibleDuplicateOf` = mesma data, total e

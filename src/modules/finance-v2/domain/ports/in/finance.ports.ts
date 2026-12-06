@@ -160,6 +160,18 @@ export interface ReadInvoiceLinesPort {
   execute(invoiceId: string): Promise<FinanceInvoice>;
 }
 
+/** «Confirmar as prontas» (2026-12-06): preparar o lote (sugere categorias e revê) e confirmar. */
+export interface BatchConfirmPort {
+  prepare(pendingLines: ReadonlySet<string>): Promise<{ ready: FinanceInvoice[]; heldBack: number }>;
+  execute(ids: readonly string[], pendingLines: ReadonlySet<string>): Promise<BatchConfirmResult>;
+}
+export interface BatchConfirmResult {
+  confirmed: string[];
+  /** Mudou entretanto e deixou de cumprir a regra — fica por rever. */
+  skipped: string[];
+  failed: Array<{ id: string; message: string }>;
+}
+
 /** Apagar uma fatura por rever (2026-12-06). Confirmadas não: mexem na DRE e nos pagamentos. */
 export interface DeleteDraftInvoicePort {
   execute(invoiceId: string, options: { reason: string | null; confirmRemoveStockReview?: boolean }): Promise<void>;

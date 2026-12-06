@@ -8,6 +8,7 @@ import {
   AppIcon,
   Button,
   EmptyState,
+  IconCheck,
   PageShell,
   SearchInput,
   Skeleton,
@@ -23,6 +24,8 @@ import { inPeriod, periodLabel, shiftPeriod } from "../../domain/entities/period
 import { outstandingCents } from "../../domain/entities/payment-state.ts";
 import { needsAttention, RECEIVED_STATUS_LABEL, ACCEPTED_TYPES, type ReceivedDocument } from "../../domain/entities/received-document.ts";
 import { reviewIssues } from "../../domain/services/review.ts";
+import { batchExclusion } from "../../domain/services/batch-confirm.ts";
+import { BatchConfirmDialog } from "./BatchConfirmDialog.tsx";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { READ_SOURCE_LABEL, dmy, eur, todayYmd } from "./format.ts";
 import { PaymentStateBadge } from "./PaymentStateBadge.tsx";
@@ -73,6 +76,11 @@ export function InvoicesPage() {
 
   const toReview = useMemo(() => sortByArrival(invoices.filter((i) => i.reviewStatus === "to_review")), [invoices]);
   const attention = useMemo(() => documents.filter(needsAttention), [documents]);
+  // «Confirmar as prontas»: faturas com linhas ainda a ler ficam de fora; as linhas sem categoria podem
+  // ganhar a sugestão ao preparar, por isso contam para mostrar o botão (o número exato sai na janela).
+  const pendingLines = useMemo(() => new Set(documents.filter((d) => d.status === "ready" && d.linesPending && d.invoiceId).map((d) => d.invoiceId!)), [documents]);
+  const batchCount = useMemo(() => toReview.filter((i) => [null, "lines_uncategorized"].includes(batchExclusion(i, { pendingLines, all: invoices }))).length, [toReview, pendingLines, invoices]);
+  const [batchOpen, setBatchOpen] = useState(false);
   // Abre em «Por rever» quando há algo para rever (decidido depois de carregar).
   // O separador fica no URL (?tab=todas | por-rever) para se poder ligar diretamente a ele.
   const [params, setParams] = useSearchParams();
@@ -166,8 +174,11 @@ export function InvoicesPage() {
             onRetry={(id) => void mod.retryReading.execute(id)}
             onManual={async (id) => navigate(mod.paths.review(await mod.startManualEntry.execute(id)))}
             onAdd={() => fileInput.current?.click()}
+            batchCount={batchCount}
+            onBatch={() => setBatchOpen(true)}
           />
         )}
+        {batchOpen && <BatchConfirmDialog pendingLines={pendingLines} categories={categories} onClose={() => setBatchOpen(false)} />}
 
         {tab === "all" && (
           <section className={GLASS_CARD}>
@@ -298,6 +309,8 @@ function ReviewInbox({
   onRetry,
   onManual,
   onAdd,
+  batchCount,
+  onBatch,
 }: {
   loading: boolean;
   invoices: FinanceInvoice[];
@@ -307,6 +320,9 @@ function ReviewInbox({
   onRetry: (docId: string) => void;
   onManual: (docId: string) => void;
   onAdd: () => void;
+  /** Quantas podem entrar em «Confirmar as prontas» (o número exato sai ao preparar). */
+  batchCount: number;
+  onBatch: () => void;
 }) {
   if (loading) return <div className="space-y-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-20 w-full" />)}</div>;
 
@@ -343,7 +359,14 @@ function ReviewInbox({
         <section className={GLASS_CARD}>
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-4 py-3">
             <p className="text-sm text-ink-secondary">{invoices.length} {invoices.length === 1 ? "fatura lida, à espera" : "faturas lidas, à espera"} de confirmação</p>
-            <Button variant="primary" size="sm" onClick={() => onOpen(invoices[0]!.id)}>Rever {invoices.length === 1 ? "" : `as ${invoices.length}`}</Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {batchCount > 0 && (
+                <Button variant="secondary" size="sm" icon={<IconCheck size={14} />} onClick={onBatch}>
+                  Confirmar as prontas
+                </Button>
+              )}
+              <Button variant="primary" size="sm" onClick={() => onOpen(invoices[0]!.id)}>Rever {invoices.length === 1 ? "" : `as ${invoices.length}`}</Button>
+            </div>
           </div>
           <ul>
             {invoices.map((i) => {
