@@ -78,6 +78,21 @@ describe("Conciliação V4 — mês (2026-12-06)", () => {
   });
 });
 
+describe("Conciliação V4 — blocos por dia (2026-12-06)", () => {
+  it("os movimentos do mesmo dia ficam juntos; cada dia é um bloco", async () => {
+    const twoDays = [
+      { ...days[0]!, date: "2026-11-02", movements: [mov("a", 100, "A", { bookingDate: "2026-11-02" }), mov("b", 200, "B", { bookingDate: "2026-11-02" })] },
+      { ...days[0]!, date: "2026-11-03", movements: [mov("c", 300, "C", { bookingDate: "2026-11-03" })] },
+    ];
+    setup("/x/b1/a1/2026/11", <MonthPage />, "/x/:bankId/:accountId/:year/:month", { getAccountMonthDetail: vi.fn(async () => twoDays), getMonthlySuggestions: vi.fn(async () => ({ entityMatches: [], occurrenceMatches: [], repeatJustifications: [] })) });
+    const list = await screen.findByLabelText("Movimentos do mês");
+    const day2 = await within(list).findByRole("group", { name: "Dia 2" });
+    expect(within(day2).getByText("A")).toBeTruthy();
+    expect(within(day2).getByText("B")).toBeTruthy();
+    expect(within(within(list).getByRole("group", { name: "Dia 3" })).getByText("C")).toBeTruthy();
+  });
+});
+
 describe("Conciliação V4 — conta (2026-12-06)", () => {
   it("«Fechar mês» fecha só os extratos que terminam no mês; «Continuar» nos meses por conciliar", async () => {
     const month = (m: number, rec: number, reconcilable = 10) => ({ year: 2026, month: m, statementImported: true, status: rec === reconcilable ? "reconciled" : "partial", totalMovements: 20, reconcilableMovements: reconcilable, reconciledMovements: rec, reconciledPercent: null, inflowCents: 100, outflowCents: 50, netCents: 50, openingBalanceCents: null, closingBalanceCents: null });

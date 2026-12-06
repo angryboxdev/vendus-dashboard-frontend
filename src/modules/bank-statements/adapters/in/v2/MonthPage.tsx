@@ -88,7 +88,11 @@ export function MonthPage() {
       ) : rows.length === 0 ? (
         <EmptyState title={tab === "pending" ? "Nada por conciliar" : tab === "suggested" ? "Sem sugestões" : "Nada conciliado ainda"} description={tab === "pending" ? "Este mês está em dia." : "Mude o filtro ou a pesquisa."} />
       ) : (
-        rows.map((m) => {
+        // Blocos por dia (2026-12-06): os movimentos do mesmo dia juntos; um pequeno espaço entre dias.
+        visible.map((d, di) => (
+          <div key={d.date} role="group" aria-label={`Dia ${+d.date.slice(8, 10)}`}>
+            {di > 0 && <div aria-hidden className="h-2 border-y border-line-subtle bg-surface-soft/60" />}
+            {d.movements.map((m) => {
           const sug = m.isResolved ? null : suggestionFor(m.id, r.suggestions, justLabel);
           const active = r.classifying?.id === m.id;
           const debit = m.movementType === "debit";
@@ -115,7 +119,9 @@ export function MonthPage() {
               </span>
             </div>
           );
-        })
+            })}
+          </div>
+        ))
       )}
     </section>
   );
