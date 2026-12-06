@@ -1,6 +1,6 @@
 import { apiDeleteNoContent, apiGet, apiPatch, apiPatchNoContent, apiPost, apiPostFormData, apiPut } from "../../../../lib/api.ts";
 import type { FinanceInvoice, InvoiceEvent, InvoiceLine, OriginChannel, QrVatRow, ReadSource } from "../../domain/entities/invoice.ts";
-import type { ReceivedDocument, ReceivedDocumentStatus } from "../../domain/entities/received-document.ts";
+import { isStillWorking, type ReceivedDocument, type ReceivedDocumentStatus } from "../../domain/entities/received-document.ts";
 import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
 import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
@@ -191,7 +191,7 @@ export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter imp
 // ── Fila de documentos recebidos (fase 3) ──
 
 interface InboxDto {
-  recent: Array<{ id: string; channel: "upload" | "photo"; filename: string; status: ReceivedDocumentStatus; retrying: boolean; attempts: number; invoiceId: string | null; autoConfirmed: boolean; message: string | null; receivedAt: string; readingSince?: string | null; errorCode?: string | null }>;
+  recent: Array<{ id: string; channel: "upload" | "photo"; filename: string; status: ReceivedDocumentStatus; retrying: boolean; attempts: number; invoiceId: string | null; autoConfirmed: boolean; message: string | null; receivedAt: string; readingSince?: string | null; errorCode?: string | null; linesPending?: boolean }>;
 }
 
 const BATCH = 20;
@@ -221,7 +221,10 @@ export class HttpLiveIntakeAdapter implements DocumentIntakePort {
 
   async list(): Promise<ReceivedDocument[]> {
     const r = await apiGet<InboxDto>(`/api/invoices/inbox`);
-    return r.recent.map(toReceived);
+    const docs = r.recent.map(toReceived);
+    // Ao abrir a página com trabalho ainda no servidor (ex.: linhas por ler), acompanha-se também.
+    if (docs.some(isStillWorking)) this.poll();
+    return docs;
   }
 
   async retry(documentId: string): Promise<void> {
@@ -240,16 +243,25 @@ export class HttpLiveIntakeAdapter implements DocumentIntakePort {
     throw new Error("Lançar à mão ainda não está disponível no novo ecrã: use a página anterior de Faturas.");
   }
 
-  /** Enquanto houver documentos a ler, pergunta ao servidor a cada 4 s; quando acabar, recarrega as faturas. */
+  /**
+   * Enquanto houver trabalho no servidor, pergunta a cada 4 s. Recarrega as faturas quando os documentos
+   * ficam lidos (já estão em «Por rever», pelo QR) e de novo quando chegam as linhas lidas em segundo plano.
+   */
   private poll() {
     if (this.timer) return;
+    let reading = Number.POSITIVE_INFINITY;
+    let pendingLines = Number.POSITIVE_INFINITY;
     this.timer = setInterval(async () => {
       const docs = await this.list().catch(() => []);
       this.emit();
-      if (!docs.some((d) => d.status === "received" || d.status === "reading")) {
+      const nowReading = docs.filter((d) => d.status === "received" || d.status === "reading").length;
+      const nowPending = docs.filter((d) => d.status === "ready" && d.linesPending).length;
+      if (nowReading < reading || nowPending < pendingLines) this.src.invalidate();
+      reading = nowReading;
+      pendingLines = nowPending;
+      if (!docs.some(isStillWorking)) {
         clearInterval(this.timer!);
         this.timer = null;
-        this.src.invalidate();
       }
     }, 4000);
   }
@@ -282,6 +294,7 @@ function toReceived(d: InboxDto["recent"][number]): ReceivedDocument {
     receivedAt: d.receivedAt,
     readingSince: d.readingSince ?? null,
     errorCode: d.errorCode ?? null,
+    ...(d.linesPending && { linesPending: true }),
   };
 }
 
