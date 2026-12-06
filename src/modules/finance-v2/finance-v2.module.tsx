@@ -61,7 +61,7 @@ import type {
 } from "./domain/ports/in/finance.ports.ts";
 import type { IncomingFile } from "./domain/ports/out/document-intake.port.ts";
 import { LIVE_PATHS, PROTOTYPE_PATHS, type FinancePaths } from "./adapters/in/routes.ts";
-import { HttpLiveBankSuggestionsAdapter, HttpLiveFinanceSource, HttpLiveIntakeAdapter, HttpLiveInvoiceApiAdapter, HttpLiveSettingsAdapter, HttpScreenSwitchAdapter } from "./adapters/out/http-live-finance.adapters.ts";
+import { HttpLiveBankSuggestionsAdapter, HttpLivePayablesAdapter, HttpLiveFinanceSource, HttpLiveIntakeAdapter, HttpLiveInvoiceApiAdapter, HttpLiveSettingsAdapter, HttpScreenSwitchAdapter } from "./adapters/out/http-live-finance.adapters.ts";
 import { GetScreenSwitchUseCase, SetScreenSwitchUseCase } from "./application/use-cases/screen-switch.use-cases.ts";
 import type { GetScreenSwitchPort, SetScreenSwitchPort } from "./domain/ports/in/finance.ports.ts";
 
@@ -143,7 +143,7 @@ export function buildLiveFinanceV2Module(): FinanceV2Module {
   const src = new HttpLiveFinanceSource();
   const intake = new HttpLiveIntakeAdapter(src);
   // A UI ouve a fila (a ler / lida) E as faturas: o subscribe da fila já inclui o das faturas.
-  return { ...compose("live", intake, new HttpLiveInvoiceApiAdapter(src), new HttpLiveSettingsAdapter(), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpReadOnlyPayablesAdapter(src), new HttpLiveBankSuggestionsAdapter(src), new HttpHolidaysAdapter(), (l) => intake.subscribe(l), LIVE_PATHS), revalidate: () => src.revalidate() };
+  return { ...compose("live", intake, new HttpLiveInvoiceApiAdapter(src), new HttpLiveSettingsAdapter(), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpLivePayablesAdapter(src, today), new HttpLiveBankSuggestionsAdapter(src), new HttpHolidaysAdapter(), (l) => intake.subscribe(l), LIVE_PATHS), revalidate: () => src.revalidate() };
 }
 
 /** Interruptor do novo ecrã por empresa (piloto): lido antes de montar o ecrã. */

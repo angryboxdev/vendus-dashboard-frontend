@@ -9,7 +9,10 @@ import type { CategorySuggestion, ConfirmOptions, DeleteDraftOptions, InvoiceApi
 import { StockReviewRemovalRequiredError } from "../../domain/entities/errors.ts";
 import type { ScreenSwitchPort } from "../../domain/ports/out/screen-switch.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
-import { HttpReadOnlyBankSuggestionsAdapter, HttpReadOnlyFinanceSource, HttpReadOnlyInvoiceApiAdapter, toFinanceInvoice, type InvoiceDto, type LineDto } from "./http-readonly-finance.adapters.ts";
+import { HttpReadOnlyBankSuggestionsAdapter, HttpReadOnlyFinanceSource, HttpReadOnlyInvoiceApiAdapter, HttpReadOnlyPayablesAdapter, toFinanceInvoice, type InvoiceDto, type LineDto } from "./http-readonly-finance.adapters.ts";
+import { fetchRecurrenceObligations } from "./http-recurrence-obligations.ts";
+import { PayablesValidationError, type Obligation } from "../../domain/entities/obligation.ts";
+import type { BatchPlan } from "../../domain/services/batch-payment.ts";
 
 /**
  * Ecrã de Faturas A SÉRIO (fase 4 do plano `.scratch/faturas-v2-principal`): lê tudo da API e grava
@@ -366,6 +369,61 @@ export class HttpLiveSettingsAdapter implements FinanceSettingsPort {
 }
 
 // ── Sugestões do banco: confirmar concilia a sério ──
+
+/**
+ * «A pagar» do ecrã a sério com as recorrências (2026-12-06): as ocorrências vêm do servidor (lidas uma
+ * vez e outra vez quando os dados mudam), mais os compromissos locais do protótipo. Se falhar, o
+ * calendário continua só com as faturas.
+ */
+export class HttpLivePayablesAdapter extends HttpReadOnlyPayablesAdapter {
+  private occurrences: Promise<Obligation[]> | null = null;
+  private readonly today: () => string;
+  private readonly live: HttpLiveFinanceSource;
+  constructor(src: HttpLiveFinanceSource, today: () => string) {
+    super(src);
+    this.today = today;
+    this.live = src;
+    src.subscribe(() => {
+      this.occurrences = null;
+    });
+  }
+  override async listObligations(): Promise<Obligation[]> {
+    this.occurrences ??= fetchRecurrenceObligations(this.today()).catch(() => []);
+    return [...(await this.occurrences), ...(await super.listObligations())];
+  }
+  /**
+   * Grava o pagamento no servidor (2026-12-06: antes só ficava no browser, «não gravado», e perdia-se ao
+   * recarregar). Faturas: `PATCH /api/invoices/:id/paid` com o meio e o valor (parcial incluído).
+   * Ocorrências de recorrência: `PATCH …/occurrences/:id/pay` (o servidor só regista pagas por inteiro).
+   * O que o servidor não sabe fazer é recusado ANTES de gravar alguma coisa (tudo ou nada).
+   */
+  override async applyBatchPayment(plan: BatchPlan, payment: { method: PaymentMethod; date: string; mode: "single" | "each" }): Promise<void> {
+    const problems: string[] = [];
+    if (plan.credits.length > 0 || plan.lines.some((l) => l.compensatedCents > 0)) problems.push("Compensar com notas de crédito ainda não se grava aqui — registe o pagamento na ficha de cada fatura.");
+    if (plan.lines.some((l) => l.kind === "commitment")) problems.push("Os compromissos ainda não se gravam no servidor.");
+    if (plan.lines.some((l) => l.kind === "occurrence" && !l.settlesAll)) problems.push("Uma recorrência só se marca paga pelo valor todo.");
+    if (problems.length) throw new PayablesValidationError(problems);
+    try {
+      for (const line of plan.lines) {
+        if (line.kind === "invoice") {
+          await apiPatch(`/api/invoices/${encodeURIComponent(line.sourceId)}/paid`, {
+            paidAt: payment.date,
+            channel: payment.method,
+            ...(line.settlesAll ? {} : { amountCents: line.moneyCents }),
+          });
+        } else {
+          await apiPatch(`/api/payable-recurrences/occurrences/${encodeURIComponent(line.sourceId)}/pay`, {
+            paidAt: payment.date,
+            paymentMethod: payment.method === "off_bank" ? "cash" : "transfer",
+          });
+        }
+      }
+    } finally {
+      // O que já foi gravado aparece logo (mesmo que uma linha a meio falhe).
+      this.live.invalidate();
+    }
+  }
+}
 
 export class HttpLiveBankSuggestionsAdapter extends HttpReadOnlyBankSuggestionsAdapter implements BankSuggestionsPort {
   private readonly live: HttpLiveFinanceSource;

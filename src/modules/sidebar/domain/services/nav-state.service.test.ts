@@ -18,7 +18,7 @@ describe("buildTree", () => {
     expect(tree.map((e) => (e.kind === "item" ? e.label : e.label))).toEqual([
       "Mapa de rentabilidade", "Gestão de Stock", "Recursos Humanos", "CRM", "Financeiro", "Operação", "Configurações",
     ]);
-    expect(settings("manager").map((i) => i.label)).toEqual(["Empresa e Estrutura", "Integrações"]);
+    expect(settings("manager").map((i) => i.label)).toEqual(["Empresa e Estrutura", "Categorias", "Integrações"]);
   });
 
   it("para o Admin: Utilizadores e permissões; Integrações é um só destino (sem terceiro nível)", () => {
@@ -26,6 +26,7 @@ describe("buildTree", () => {
     expect(items.map((i) => [i.label, i.path, i.subgroup ?? null])).toEqual([
       ["Empresa e Estrutura", "/empresa", null],
       ["Utilizadores e permissões", "/admin/users", null],
+      ["Categorias", "/financial/cost-centers", null],
       ["Integrações", "/configuracoes/integracoes", null],
     ]);
   });
@@ -38,7 +39,7 @@ describe("buildTree", () => {
     };
     expect(group("stock")).toContain("Fichas técnicas");
     expect(tree.some((e) => e.kind === "item" && e.label === "Fichas técnicas")).toBe(false);
-    expect(group("financial")).toEqual(["Categorias", "Fornecedores", "Faturas", "Recorrências", "Conciliação bancária", "Fluxo de caixa", "Conferência de vendas", "Plataformas de delivery", "Contabilidade"]);
+    expect(group("financial")).toEqual(["Fornecedores", "Faturas", "Recorrências", "Conciliação bancária", "Fluxo de caixa", "Conferência de vendas", "Plataformas de delivery", "Contabilidade"]);
     expect(group("operations")).toEqual(["Fechos de Caixa", "Declaração de Vendas", "Air Menu", "Vendus", "Análise de Vendas"]);
     const paths = tree.flatMap((e) => (e.kind === "item" ? [e.path] : e.items.map((i) => i.path)));
     expect(paths).not.toContain("/dre/receita-bruta");
@@ -71,7 +72,8 @@ describe("resolveActiveGroup", () => {
     ["/hr/calendar", "hr"],
     ["/crm", "crm"],
     ["/crm/customers", "crm"],
-    ["/financial/cost-centers", "financial"],
+    // Categorias passou para Configurações (2026-12-06).
+    ["/financial/cost-centers", "settings"],
     ["/financial/suppliers", "financial"],
     ["/financial/invoices", "financial"],
     ["/financial/payable-entries", "financial"],

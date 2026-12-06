@@ -254,6 +254,15 @@ vencia está pago: ✓ verde (`allPaid`) e o painel abre com a lista dos pagos. 
 o rato; na semana, por escrito) e no painel do dia; vêm do calendário da empresa (`HolidaysPort` →
 `GET /api/calendar?kinds=holiday`, o mesmo do RH), nunca impedem o calendário (falha = sem feriados).
 
+**Recorrências no calendário e pagamentos gravados (2026-12-06).** `HttpLivePayablesAdapter` lê
+`GET /api/payable-recurrences` e as ocorrências de 6 meses para trás e 3 para a frente
+(`/occurrences?period=`, um pedido por mês, em paralelo, guardado até os dados mudarem) e transforma-as em
+obrigações (`occurrenceToObligation`): com fatura associada conta a fatura (nunca a dobrar); paga sem banco
+→ pagamento manual. No calendário têm um ícone de repetição e abrem a página de Recorrências. «Registar
+pagamento» do calendário/lote passa a gravar no servidor (antes ficava só no browser): faturas
+`PATCH /invoices/:id/paid` (parcial incluído), ocorrências `PATCH …/occurrences/:id/pay` (só inteiras);
+compensar notas de crédito e compromissos são recusados antes de gravar (sem endpoint ainda).
+
 **Rapidez (2026-12-06, «rápido, claro e fluido»).** Medido: cada entrada em Faturas lia tudo de novo e,
 na lista, pedia os movimentos do banco de cada fatura conciliada (95 pedidos em 16 rondas na Angry Box).
 Agora: (1) a lista não traz movimentos (`eagerBankMovements = false` no ecrã a sério) — a ficha pede o

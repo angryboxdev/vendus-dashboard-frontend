@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { AppIcon, Button } from "../../../../../components/ui/index.ts";
+import { AppIcon, Button, IconRepeat } from "../../../../../components/ui/index.ts";
 import type { Holiday } from "../../../domain/entities/holiday.ts";
 import type { CalendarDay, PaymentCalendar } from "../../../domain/services/payment-calendar.ts";
 import type { PayableItem } from "../../../domain/services/payables.ts";
@@ -26,6 +26,7 @@ export function ItemChip({ item, onClick, late = false }: { item: PayableItem; o
       className={`flex w-full min-w-0 items-center gap-1 rounded-md border border-line-subtle bg-white/70 px-1.5 py-0.5 text-left text-[11px] leading-4 hover:border-brand-500 ${item.estimated ? "fv2-estimated" : ""}`}
     >
       {late && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500" aria-hidden />}
+      {item.kind === "occurrence" && <IconRepeat size={10} className="shrink-0 text-ink-muted" aria-label="Recorrência" />}
       <span className="min-w-0 flex-1 truncate text-ink">{item.payeeName}</span>
       <span className="shrink-0 tabular-nums text-ink-secondary">{item.estimated ? "≈" : ""}{shortEur(item.openCents)}</span>
     </button>
@@ -107,7 +108,10 @@ function PanelRows({ items, selection, onOpen, selectable = true }: { items: Pay
             {selectable && i.openCents > 0 && <input type="checkbox" aria-label={`Selecionar ${i.reference}`} checked={selection.isSelected(i.key)} onChange={() => selection.toggle(i.key)} />}
           </span>
           <button type="button" onClick={() => onOpen(i)} className="min-w-0 text-left">
-            <span className="block truncate font-medium text-navy-900 hover:underline" title={i.payeeName}>{i.payeeName}</span>
+            <span className="flex min-w-0 items-center gap-1.5 font-medium text-navy-900 hover:underline" title={i.payeeName}>
+              {i.kind === "occurrence" && <IconRepeat size={12} className="shrink-0 text-ink-muted" aria-label="Recorrência" />}
+              <span className="truncate">{i.payeeName}</span>
+            </span>
             <span className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-ink-secondary">
               <span className="truncate">{i.reference}{i.estimated ? " · previsto" : ""}</span>
               <PaymentStateBadge state={i.state} />
