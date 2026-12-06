@@ -160,6 +160,11 @@ export interface ReadInvoiceLinesPort {
   execute(invoiceId: string): Promise<FinanceInvoice>;
 }
 
+/** Apagar uma fatura por rever (2026-12-06). Confirmadas não: mexem na DRE e nos pagamentos. */
+export interface DeleteDraftInvoicePort {
+  execute(invoiceId: string, options: { reason: string | null; confirmRemoveStockReview?: boolean }): Promise<void>;
+}
+
 export interface SuggestCategoriesPort {
   execute(invoiceId: string): Promise<Array<{ lineId: string; categoryId: string }>>;
 }

@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
@@ -69,6 +69,34 @@ describe("Revisão em ecrã inteiro", () => {
     expect(await screen.findByText(/Já existe «Adega Vale Verde» com este NIF/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Usar este" }));
     expect(screen.queryByText(/Já existe «Adega Vale Verde»/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Apagar uma fatura repetida (2026-12-06)", () => {
+  it("diz qual é a outra, «Apagar esta» pede confirmação, apaga e passa à seguinte da fila", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    const original = store.invoices.find((i) => i.id === "inv-r3")!;
+    store.invoices = [...store.invoices, { ...original, id: "inv-r3-bis", entryNumber: 999, origin: { ...original.origin, at: "2026-12-01T10:00:00Z" } }];
+    renderAt(`${REVIEW_PATH}/inv-r3-bis`, store);
+    expect(await screen.findByText("Fatura repetida")).toBeInTheDocument();
+    expect(screen.getByText(/Falta: apagar a repetida ou corrigir o número/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Apagar esta" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Apagar esta fatura?");
+    expect(screen.getByDisplayValue("Fatura repetida")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Apagar" }));
+    await waitFor(() => expect(store.invoices.some((i) => i.id === "inv-r3-bis")).toBe(false));
+    // A original deixa de estar marcada e a revisão segue (ou volta à lista).
+    await waitFor(() => expect(screen.queryByText("Fatura repetida")).not.toBeInTheDocument());
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("uma fatura confirmada não mostra «Apagar»", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    const confirmed = store.invoices.find((i) => i.reviewStatus === "confirmed")!;
+    renderAt(`${REVIEW_PATH}/${confirmed.id}`, store);
+    expect(await screen.findByText("Fatura confirmada")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Apagar" })).not.toBeInTheDocument();
   });
 });
 

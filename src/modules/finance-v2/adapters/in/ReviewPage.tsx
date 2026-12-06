@@ -2,7 +2,7 @@ import { hasOnlyQrBaseLines } from "../../domain/services/review.ts";
 import { useEffect, useState, type ReactNode } from "react";
 import logo from "./assets/mezza-logo.png";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { AlertBanner, Button, IconChevronLeft, Skeleton } from "../../../../components/ui/index.ts";
+import { AlertBanner, Button, IconChevronLeft, IconTrash, Skeleton } from "../../../../components/ui/index.ts";
 import { READ_SOURCE_LABEL } from "./format.ts";
 import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
@@ -12,6 +12,7 @@ import { useReviewDraft } from "./use-review-draft.ts";
 import { useLineCheck } from "./use-line-check.ts";
 import { LineCheckBar } from "./LineCheckBar.tsx";
 import { SplitPane } from "./SplitPane.tsx";
+import { DeleteDraftDialog } from "./DeleteDraftDialog.tsx";
 import { GLASS_BACKDROP, GLASS_BAR, GLASS_PANEL } from "./glass.ts";
 
 
@@ -28,6 +29,7 @@ export function ReviewPage() {
   const PATHS = mod.paths;
   const check = useLineCheck(r.draft?.lines ?? []);
   const [doc, setDoc] = useState<{ id: string; value: InvoiceDocument | null } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
     void mod.openDocument.execute(id).then((d) => alive && setDoc({ id, value: d }));
@@ -56,6 +58,16 @@ export function ReviewPage() {
     if (next === false) return;
     navigate(next ? PATHS.review(next) : PATHS.invoices);
   };
+  // Apagada: segue para a seguinte da fila (como «Confirmar e seguinte») ou volta à lista.
+  const remove = async (reason: string | null, confirmStock: boolean): Promise<"stock" | "done"> => {
+    const next = await r.remove(reason, confirmStock);
+    if (next === "stock") return "stock";
+    if (next === false) return "done";
+    setDeleting(null);
+    navigate(next ? PATHS.review(next) : PATHS.invoices, { replace: true });
+    return "done";
+  };
+  const canDelete = !r.isConfirmed;
   const saveAndExit = async () => {
     await r.save();
     navigate(PATHS.invoices);
@@ -95,7 +107,12 @@ export function ReviewPage() {
         // key: os campos com texto local (valores) recomeçam ao passar à fatura seguinte.
         <div key={draft.id} className={`h-full min-h-0 overflow-y-auto border-l border-white/60 ${GLASS_PANEL}`}>
           <div className="mx-auto max-w-xl space-y-5 p-4 sm:p-6">
-            <DuplicateWarning draft={draft} />
+            <DuplicateWarning
+              draft={draft}
+              partner={r.duplicatePartner}
+              partnerHref={r.duplicatePartner ? (r.duplicatePartner.reviewStatus === "confirmed" ? PATHS.sheet(r.duplicatePartner.id) : PATHS.review(r.duplicatePartner.id)) : null}
+              onDelete={canDelete ? () => setDeleting(draft.id) : undefined}
+            />
             {r.error && <AlertBanner tone="danger" title="Ainda não dá para confirmar">{r.error}</AlertBanner>}
             <Section title="Essencial">
               <EssentialFields draft={draft} issues={r.issues} categories={r.categories} suppliers={r.suppliers} update={r.update} />
@@ -130,12 +147,18 @@ export function ReviewPage() {
       />
 
       <footer className={`flex flex-wrap items-center gap-3 border-t px-4 py-3 sm:px-6 ${GLASS_BAR}`}>
+        {canDelete && (
+          <Button variant="danger" icon={<IconTrash size={16} />} onClick={() => setDeleting(draft.id)} disabled={r.busy}>
+            Apagar
+          </Button>
+        )}
         <IssuesSummary issues={r.issues} />
         {!r.isConfirmed && <Button variant="secondary" onClick={() => void saveAndExit()} disabled={r.busy}>Guardar e sair</Button>}
         <Button variant="primary" onClick={() => void confirm()} disabled={r.blocking.length > 0} loading={r.busy}>
           {r.isConfirmed ? "Guardar alterações" : r.position.nextId ? "Confirmar e seguinte" : "Confirmar"}
         </Button>
       </footer>
+      {deleting === draft.id && <DeleteDraftDialog draft={draft} onClose={() => setDeleting(null)} onDelete={remove} />}
     </FullScreen>
   );
 }

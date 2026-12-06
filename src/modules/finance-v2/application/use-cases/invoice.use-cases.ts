@@ -12,6 +12,7 @@ import type {
   ListReferenceDataPort,
   SaveInvoiceDraftPort,
   ReadInvoiceLinesPort,
+  DeleteDraftInvoicePort,
 } from "../../domain/ports/in/finance.ports.ts";
 import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
 
@@ -108,6 +109,21 @@ export class SuggestCategoriesUseCase {
   }
   async execute(invoiceId: string): Promise<Array<{ lineId: string; categoryId: string }>> {
     return this.api.suggestCategories(invoiceId).catch(() => []);
+  }
+}
+
+/** Apagar uma fatura por rever (2026-12-06): só rascunhos; uma confirmada não se apaga aqui. */
+export class DeleteDraftInvoiceUseCase implements DeleteDraftInvoicePort {
+  private readonly api: InvoiceApiPort;
+  constructor(api: InvoiceApiPort) {
+    this.api = api;
+  }
+  async execute(invoiceId: string, options: { reason: string | null; confirmRemoveStockReview?: boolean }): Promise<void> {
+    const inv = await this.api.get(invoiceId);
+    if (!inv) return; // já não existe: nada a fazer
+    if (inv.reviewStatus !== "to_review") throw new Error("Só se apagam faturas por rever. Uma fatura confirmada já conta na DRE e nos pagamentos.");
+    const reason = options.reason?.trim() || null;
+    await this.api.deleteDraft(invoiceId, { reason, ...(options.confirmRemoveStockReview ? { confirmRemoveStockReview: true } : {}) });
   }
 }
 

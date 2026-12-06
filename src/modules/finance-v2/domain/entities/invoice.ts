@@ -64,6 +64,11 @@ export interface FinanceInvoice {
   sendToStock: boolean | null;
   /** Outra fatura com o mesmo fornecedor, data e total mas outro número. */
   possibleDuplicateOf: string | null;
+  /**
+   * Outra fatura do mesmo fornecedor com o MESMO número: a mesma fatura carregada duas vezes
+   * (2026-12-06, Nº 204/207). Ausente = nenhuma.
+   */
+  duplicateOf?: string | null;
   /** Soma dos movimentos bancários associados (= soma de `bankMovements`). */
   bankMatchedCents: number;
   manualPayment: ManualPayment | null;

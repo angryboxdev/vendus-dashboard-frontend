@@ -6,3 +6,11 @@ export class InvoiceNotConfirmableError extends Error {
     this.reasons = reasons;
   }
 }
+
+/** Apagar a fatura também apaga a compra por rever que já está no Stock: o servidor pede confirmação. */
+export class StockReviewRemovalRequiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "StockReviewRemovalRequiredError";
+  }
+}

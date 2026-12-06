@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { GlassSegmented } from "./GlassSegmented.tsx";
 import { AlertBanner, Button, FIELD, IconChevronDown, IconPlus, IconTrash, LABEL } from "../../../../components/ui/index.ts";
 import type { Category, FinanceInvoice, InvoiceField, InvoiceLine, Supplier } from "../../domain/entities/invoice.ts";
@@ -77,7 +78,7 @@ export function IssuesSummary({ issues }: { issues: ReviewIssue[] }) {
   return (
     <p className="min-w-0 flex-1 text-sm" aria-live="polite">
       {blocking.length > 0 ? (
-        <span className="text-red-700">Falta: {blocking.map((b) => (b.kind === "mismatch" ? "acertar as linhas (ver Detalhe)" : b.field === "lines" ? "descrever e classificar a linha acrescentada" : b.message.replace(" em falta", "").toLowerCase())).join(", ")}</span>
+        <span className="text-red-700">Falta: {blocking.map((b) => (b.kind === "mismatch" ? "acertar as linhas (ver Detalhe)" : b.kind === "duplicate" ? "apagar a repetida ou corrigir o número" : b.field === "lines" ? "descrever e classificar a linha acrescentada" : b.message.replace(" em falta", "").toLowerCase())).join(", ")}</span>
       ) : issues.length > 0 ? (
         <span className="text-amber-700">{issues.length} {issues.length === 1 ? "aviso" : "avisos"} — confirme se está tudo certo</span>
       ) : (
@@ -87,11 +88,35 @@ export function IssuesSummary({ issues }: { issues: ReviewIssue[] }) {
   );
 }
 
-export function DuplicateWarning({ draft }: { draft: FinanceInvoice }) {
-  if (!draft.possibleDuplicateOf) return null;
+/**
+ * Duplicada (mesmo número) ou possível duplicada (mesma data e total, outro número): diz QUAL é a
+ * outra, abre-a e deixa apagar esta (2026-12-06).
+ */
+export function DuplicateWarning({ draft, partner, partnerHref, onDelete }: { draft: FinanceInvoice; partner: FinanceInvoice | null; partnerHref: string | null; onDelete?: (() => void) | undefined }) {
+  const same = !!draft.duplicateOf;
+  if (!same && !draft.possibleDuplicateOf) return null;
+  const other = partner ? `a fatura${partner.entryNumber != null ? ` Nº ${partner.entryNumber}` : ""}${partner.reviewStatus === "confirmed" ? " (já confirmada)" : " (também por rever)"}` : "outra fatura";
   return (
-    <AlertBanner tone="warning" title="Possível duplicada">
-      Há outra fatura deste fornecedor com a mesma data e o mesmo total, mas com outro número. Confirme que não é a mesma.
+    <AlertBanner tone={same ? "danger" : "warning"} title={same ? "Fatura repetida" : "Possível duplicada"}>
+      <p>
+        {same
+          ? `É a mesma que ${other}: mesmo fornecedor e mesmo número (${draft.number}). Só uma pode ficar.`
+          : `Há ${other} deste fornecedor com a mesma data e o mesmo total, mas com outro número. Confirme que não é a mesma.`}
+      </p>
+      {(partnerHref || onDelete) && (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          {partnerHref && partner && (
+            <Link to={partnerHref} className="text-sm font-semibold text-brand-600 hover:underline">
+              Abrir {partner.entryNumber != null ? `a Nº ${partner.entryNumber}` : "a outra"}
+            </Link>
+          )}
+          {onDelete && (
+            <Button size="sm" variant="danger" icon={<IconTrash size={14} />} onClick={onDelete}>
+              Apagar esta
+            </Button>
+          )}
+        </div>
+      )}
     </AlertBanner>
   );
 }
