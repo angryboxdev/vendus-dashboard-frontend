@@ -6,9 +6,13 @@ import type { InMemoryFinanceStore } from "./in-memory-finance.adapters.ts";
 const SEED: RecurrenceContract[] = [
   { id: "rec-renda", name: "Renda da loja", supplierId: "sup-imob", payeeName: "Imobiliária Central", categoryId: "cat-renda", kind: "fixed_contract", estimatedCents: 180_000, dayOfMonth: 8, status: "active", startDate: "2025-01-01", endDate: null, requiresInvoice: true },
   { id: "rec-energia", name: "Eletricidade", supplierId: "sup-energia", payeeName: "Energia Exemplo, S.A.", categoryId: "cat-energia", kind: "variable_invoice", estimatedCents: 60_000, dayOfMonth: 10, status: "active", startDate: "2025-01-01", endDate: null, requiresInvoice: true },
-  { id: "rec-contas", name: "Contabilidade", supplierId: "sup-contas", payeeName: "Gabinete de Contas Ribeiro", categoryId: "cat-servicos", kind: "recurring_service", estimatedCents: 36_900, dayOfMonth: 30, status: "active", startDate: "2025-01-01", endDate: null, requiresInvoice: true },
+  // Termina a 31/12 (aviso «termina em N dias»).
+  { id: "rec-contas", name: "Contabilidade", supplierId: "sup-contas", payeeName: "Gabinete de Contas Ribeiro", categoryId: "cat-servicos", kind: "recurring_service", estimatedCents: 36_900, dayOfMonth: 30, status: "active", startDate: "2025-01-01", endDate: "2026-12-31", requiresInvoice: true },
+  // Dois salários ativos (agrupam-se numa linha): um «Pessoal», outro antigo «Contrato fixo» com colaborador.
+  { id: "rec-sal-ana", name: "Salário — Ana Exemplo", supplierId: null, payeeName: "Ana Exemplo", categoryId: null, kind: "payroll", estimatedCents: 95_000, dayOfMonth: 5, status: "active", startDate: "2025-01-01", endDate: null, requiresInvoice: false, employeeId: "emp-1" },
+  { id: "rec-sal-bruno", name: "Salário — Bruno Fictício", supplierId: null, payeeName: "Bruno Fictício", categoryId: null, kind: "fixed_contract", estimatedCents: 90_000, dayOfMonth: 5, status: "active", startDate: "2025-01-01", endDate: null, requiresInvoice: false, employeeId: "emp-2" },
   // Salário antigo: «Contrato fixo» com colaborador e uma categoria que não está na lista (caso-limite da edição).
-  { id: "rec-salario", name: "Salário — Bruno Fictício", supplierId: null, payeeName: "Bruno Fictício", categoryId: "cat-fora-da-lista", kind: "fixed_contract", estimatedCents: 95_000, dayOfMonth: 5, status: "paused", startDate: "2025-01-01", endDate: "2026-11-30", requiresInvoice: false, employeeId: "emp-2" },
+  { id: "rec-salario", name: "Salário — Carla Antiga", supplierId: null, payeeName: "Carla Antiga", categoryId: "cat-fora-da-lista", kind: "fixed_contract", estimatedCents: 85_000, dayOfMonth: 5, status: "paused", startDate: "2025-01-01", endDate: "2026-11-30", requiresInvoice: false, employeeId: "emp-3" },
   { id: "rec-seguro", name: "Seguro multirriscos", supplierId: null, payeeName: "Seguradora", categoryId: null, kind: "bank_auto", estimatedCents: 9_500, dayOfMonth: 15, status: "paused", startDate: "2025-03-01", endDate: "2026-09-30", requiresInvoice: false },
 ];
 
@@ -39,7 +43,8 @@ export class InMemoryRecurrencesAdapter implements RecurrencesPort {
         period,
         dueDate: `${period}-${String(day).padStart(2, "0")}`,
         estimatedCents: c.estimatedCents,
-        realCents: paid ? c.estimatedCents : null,
+        // A eletricidade tem vindo 15 % acima do previsto (sugestão «ajustar o previsto»).
+        realCents: paid ? (c.id === "rec-energia" ? 69_000 : c.estimatedCents) : null,
         status: paid ? "paid" : c.requiresInvoice ? "awaiting_invoice" : "forecast",
         invoiceId: null,
         paidAt: paid ? `${period}-${String(day).padStart(2, "0")}` : null,
@@ -84,6 +89,12 @@ export class InMemoryRecurrencesAdapter implements RecurrencesPort {
   async uploadDocument(id: string, file: File): Promise<void> {
     void id;
     void file;
+  }
+  async listContractOccurrences(id: string): Promise<RecurrenceOccurrence[]> {
+    // Os últimos 6 meses até ao atual, desta recorrência.
+    const current = this.today().slice(0, 7);
+    const months = [0, 1, 2, 3, 4, 5].map((k) => new Date(Date.UTC(+current.slice(0, 4), +current.slice(5, 7) - 1 - k, 1)).toISOString().slice(0, 7));
+    return (await Promise.all(months.map((p) => this.listOccurrences(p)))).flat().filter((o) => o.recurrenceId === id);
   }
   async listEmployees(): Promise<RecurrenceEmployee[]> {
     return [

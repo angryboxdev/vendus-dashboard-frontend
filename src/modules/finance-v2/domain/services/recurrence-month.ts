@@ -1,5 +1,6 @@
 import type { FinanceInvoice } from "../entities/invoice.ts";
 import type { RecurrenceContract, RecurrenceOccurrence } from "../entities/recurrence.ts";
+import type { EstimateSuggestion, RecurrenceAlert } from "./recurrence-insights.ts";
 
 /**
  * «Este mês» das Recorrências (fase 1, 2026-12-06): cada pagamento recorrente do mês como uma tarefa —
@@ -23,6 +24,9 @@ export interface RecurrenceMonth {
   period: string;
   rows: RecurrenceMonthRow[];
   progress: { paid: number; total: number; paidCents: number; totalCents: number };
+  /** Fase 3: avisos e sugestões de valor previsto (preenchidos pelo caso de uso). */
+  alerts?: RecurrenceAlert[];
+  estimates?: EstimateSuggestion[];
 }
 
 const DAY = 86_400_000;

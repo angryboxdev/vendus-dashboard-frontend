@@ -114,6 +114,9 @@ export class HttpRecurrencesAdapter implements RecurrencesPort {
     await apiPostFormData(`/api/payable-recurrences/${encodeURIComponent(id)}/document`, form);
     this.src.invalidate();
   }
+  async listContractOccurrences(id: string): Promise<RecurrenceOccurrence[]> {
+    return (await apiGet<OccurrenceDto[]>(`/api/payable-recurrences/${encodeURIComponent(id)}/occurrences`)).map(toOccurrence);
+  }
   async listEmployees(): Promise<RecurrenceEmployee[]> {
     const list = await apiGet<Array<{ id: string; fullName: string; status: "active" | "inactive" }>>(`/api/payable-recurrences/employees`);
     return list.map((e) => ({ id: e.id, name: e.fullName, active: e.status === "active" }));

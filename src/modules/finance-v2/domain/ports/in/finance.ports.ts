@@ -1,5 +1,5 @@
 import type { Holiday } from "../../entities/holiday.ts";
-import type { RecurrenceContract, RecurrenceDraft, RecurrenceEmployee } from "../../entities/recurrence.ts";
+import type { RecurrenceContract, RecurrenceDraft, RecurrenceEmployee, RecurrenceOccurrence } from "../../entities/recurrence.ts";
 import type { RecurrenceMonth } from "../../services/recurrence-month.ts";
 import type { BankBalance } from "../../services/payment-calendar.ts";
 import type { BankPaymentSuggestion } from "../out/bank-suggestions.port.ts";
@@ -179,6 +179,10 @@ export interface SaveRecurrencePort {
 }
 export interface ChangeRecurrenceStatusPort {
   execute(id: string, action: "pause" | "resume" | "close", closedAt?: string): Promise<void>;
+}
+/** Fase 3: histórico de pagamentos de uma recorrência (mais recentes primeiro). */
+export interface GetRecurrenceHistoryPort {
+  execute(id: string): Promise<RecurrenceOccurrence[]>;
 }
 export interface ListRecurrenceEmployeesPort {
   execute(): Promise<RecurrenceEmployee[]>;

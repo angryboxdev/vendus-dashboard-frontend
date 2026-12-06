@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { AlertBanner, Button, Drawer, FIELD, LABEL } from "../../../../components/ui/index.ts";
+import { AlertBanner, Button, Drawer, FIELD, LABEL, StatusBadge, type StatusTone } from "../../../../components/ui/index.ts";
 import {
+  OCCURRENCE_STATUS_LABEL,
+  type OccurrenceStatus,
+  type RecurrenceOccurrence,
   RECURRENCE_KIND_LABEL,
   RECURRENCE_PAYMENT_LABEL,
   RECURRENCE_STATUS_LABEL,
@@ -14,7 +17,7 @@ import {
 } from "../../domain/entities/recurrence.ts";
 import { isSalaryDraft, validateRecurrenceDraft } from "../../domain/services/recurrence-form.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
-import { centsToInput, parseEuro, todayYmd } from "./format.ts";
+import { centsToInput, eur, parseEuro, todayYmd } from "./format.ts";
 import { GlassSegmented } from "./GlassSegmented.tsx";
 import { LEGACY_RECURRENCES } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
@@ -138,7 +141,7 @@ export function RecurrenceFormDrawer({
       onClose={busy ? () => {} : onClose}
       footer={
         <div className="flex w-full flex-wrap items-center gap-2">
-          {contract && <Link to={LEGACY_RECURRENCES.detail(contract.id)} className="mr-auto text-xs font-medium text-ink-secondary hover:underline">Ver pagamentos (página anterior)</Link>}
+          {contract && <Link to={LEGACY_RECURRENCES.detail(contract.id)} className="mr-auto text-xs font-medium text-ink-secondary hover:underline">Página anterior</Link>}
           <Button variant="secondary" onClick={onClose} disabled={busy}>Cancelar</Button>
           {!editingClosed && <Button variant="primary" onClick={() => void save()} loading={busy}>{contract ? "Guardar alterações" : "Criar recorrência"}</Button>}
         </div>
@@ -295,6 +298,8 @@ export function RecurrenceFormDrawer({
           </label>
         </fieldset>
 
+        {contract && <PaymentHistory contractId={contract.id} />}
+
         {contract && !editingClosed && (
           <section className="space-y-2 border-t border-line-subtle pt-4" aria-label="Estado da recorrência">
             <p className="text-xs font-medium text-ink-secondary">Estado: {RECURRENCE_STATUS_LABEL[contract.status]}</p>
@@ -334,5 +339,44 @@ function MoneyField({ cents, onChange }: { cents: number; onChange: (cents: numb
         onChange(parseEuro(e.target.value) ?? 0);
       }}
     />
+  );
+}
+
+const MONTHS_SHORT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+const HISTORY_ROW = "grid grid-cols-[72px_minmax(0,1fr)_minmax(0,1fr)_130px] items-center divide-x divide-line-subtle/70";
+const STATUS_TONE: Record<OccurrenceStatus, StatusTone> = { forecast: "neutral", awaiting_invoice: "warning", invoice_linked: "neutral", paid: "success", cancelled: "neutral" };
+
+/** Fase 3: os pagamentos desta recorrência (últimos 12 meses) — antes só na página anterior. */
+function PaymentHistory({ contractId }: { contractId: string }) {
+  const mod = useFinanceV2Module();
+  const [list, setList] = useState<RecurrenceOccurrence[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void mod.getRecurrenceHistory.execute(contractId).then((l) => alive && setList(l), () => alive && setList([]));
+    return () => {
+      alive = false;
+    };
+  }, [mod, contractId]);
+  const shown = (list ?? []).slice(0, 12);
+  return (
+    <section className="space-y-2 border-t border-line-subtle pt-4" aria-label="Pagamentos">
+      <p className="text-xs font-medium text-ink-secondary">Pagamentos</p>
+      {list === null ? (
+        <p className="text-xs text-ink-muted">A carregar…</p>
+      ) : shown.length === 0 ? (
+        <p className="text-xs text-ink-muted">Ainda sem pagamentos.</p>
+      ) : (
+        <ul className="divide-y divide-line-subtle rounded-xl border border-line-subtle bg-white/50 text-sm">
+          {shown.map((o) => (
+            <li key={o.id} className={`${HISTORY_ROW} ${o.status === "cancelled" ? "opacity-50" : ""}`}>
+              <span className="px-3 py-1.5 tabular-nums text-navy-900">{MONTHS_SHORT[+o.period.slice(5, 7) - 1]} {o.period.slice(2, 4)}</span>
+              <span className="px-3 py-1.5 text-right tabular-nums text-ink-secondary">{eur(o.estimatedCents)}</span>
+              <span className="px-3 py-1.5 text-right font-semibold tabular-nums text-navy-900">{o.realCents === null ? "—" : eur(o.realCents)}</span>
+              <span className="px-3 py-1.5"><StatusBadge tone={STATUS_TONE[o.status]}>{OCCURRENCE_STATUS_LABEL[o.status]}</StatusBadge></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

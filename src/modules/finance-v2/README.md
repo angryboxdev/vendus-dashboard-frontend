@@ -264,6 +264,14 @@ a de valor mais próximo só se for claramente a melhor; a mesma nunca a duas oc
 (o botão «Nova recorrência» atual entra por `renderNew` e avisa a página nova para reler). Portas:
 `RecurrencesPort` (`HttpRecurrencesAdapter`, `InMemoryRecurrencesAdapter`).
 
+**Recorrências — fase 3 (2026-12-06).** `recurrence-insights.ts`: **ajustar o previsto**
+(`estimateSuggestion`: os últimos 3 meses com valor real, TODOS ≥10 % no mesmo sentido → a média ao euro; «Atualizar
+previsto» grava, «Agora não» esconde na sessão; a vista do mês lê os 4 meses anteriores para isto), **avisos**
+(`recurrenceAlerts`: «aguarda fatura há N dias» das vencidas sem fatura; «termina em N dias» das ativas a ≤30 dias do
+fim) e **salários agrupados** (`groupSalaries`: ≥2 salários — «Pessoal» ou com colaborador — numa linha «Salários (n)»
+que abre). A ficha da recorrência mostra os pagamentos (últimos 12 meses, `GET /:id/occurrences`). Verificado nos dados
+reais: 4 salários agrupados, 2 avisos de fatura em dezembro, nenhuma sugestão ainda (não há 3 meses com valor real).
+
 **Recorrências — fase 2 (2026-12-06).** Criar e editar no novo desenho (`RecurrenceFormDrawer`): nome, tipo,
 categoria, fornecedor (ou «Outro», por escrito) / colaborador nos salários, valor previsto, IVA (sem / incluído /
 acresce, 6–13–23 %), dia, início (só ao criar) e fim, meio de pagamento, «refere-se ao mês» (salários → anterior

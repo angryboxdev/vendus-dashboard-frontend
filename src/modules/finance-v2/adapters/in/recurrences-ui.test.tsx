@@ -33,7 +33,7 @@ describe("Recorrências no novo desenho — fase 1 (2026-12-06)", () => {
     const list = await screen.findByLabelText("Pagamentos recorrentes do mês");
     expect(within(list).getByText("Renda da loja")).toBeTruthy();
     expect(within(list).getByText("Eletricidade")).toBeTruthy();
-    expect(screen.getByLabelText("Progresso do mês")).toHaveTextContent("0 de 3 pagas");
+    expect(screen.getByLabelText("Progresso do mês")).toHaveTextContent("0 de 5 pagas");
   });
 
   it("novembro: a fatura da eletricidade chegou → «Associar» com um clique; a linha passa a ter a fatura", async () => {
@@ -118,11 +118,49 @@ describe("Recorrências — criar e editar no novo desenho (fase 2, 2026-12-06)"
   it("salário antigo («Contrato fixo» com colaborador, categoria fora da lista): ao editar, o colaborador fica", async () => {
     renderPage();
     await userEvent.click(await screen.findByRole("tab", { name: "Todas" }));
-    await userEvent.click(within(await screen.findByLabelText("Todas as recorrências")).getByText("Salário — Bruno Fictício"));
+    await userEvent.click(within(await screen.findByLabelText("Todas as recorrências")).getByText("Salário — Carla Antiga"));
     const edit = await screen.findByRole("dialog", { name: "Editar recorrência" });
     const who = await within(edit).findByLabelText("Colaborador");
-    await within(edit).findByRole("option", { name: "Bruno Fictício" });
-    expect(who).toHaveValue("emp-2");
+    // Colaboradora inativa: aparece na mesma (é a associada), marcada «(inativo)».
+    await within(edit).findByRole("option", { name: "Carla Antiga (inativo)" });
+    expect(who).toHaveValue("emp-3");
     expect(within(edit).queryByLabelText("Fornecedor")).toBeNull();
+  });
+});
+
+describe("Recorrências — fase 3: sugestões, avisos, salários e histórico (2026-12-06)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-04T10:00:00"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("sugere ajustar o previsto da eletricidade e, ao atualizar, a sugestão sai; avisa o fim da contabilidade", async () => {
+    renderPage();
+    const box = await screen.findByLabelText("Avisos e sugestões");
+    expect(box).toHaveTextContent("Eletricidade tem vindo 15 % acima do previsto nos últimos 3 meses");
+    expect(box).toHaveTextContent("690,00 €");
+    expect(box).toHaveTextContent("Contabilidade termina em 27 dias (31/12/2026)");
+    await userEvent.click(within(box).getByRole("button", { name: "Atualizar previsto" }));
+    await vi.waitFor(() => expect(screen.getByLabelText("Avisos e sugestões")).not.toHaveTextContent("tem vindo"));
+  });
+
+  it("os salários ficam numa linha que abre os dois", async () => {
+    renderPage();
+    const list = await screen.findByLabelText("Pagamentos recorrentes do mês");
+    const group = within(list).getByRole("button", { name: /Salários \(2\)/ });
+    expect(within(list).queryByText("Salário — Ana Exemplo")).toBeNull();
+    await userEvent.click(group);
+    expect(within(list).getByText("Salário — Ana Exemplo")).toBeTruthy();
+    expect(within(list).getByText("Salário — Bruno Fictício")).toBeTruthy();
+  });
+
+  it("a ficha mostra os pagamentos da recorrência", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: "Todas" }));
+    await userEvent.click(within(await screen.findByLabelText("Todas as recorrências")).getByText("Renda da loja"));
+    const history = await within(await screen.findByRole("dialog")).findByLabelText("Pagamentos");
+    expect(await within(history).findByText("dez 26")).toBeTruthy();
+    expect(within(history).getAllByText("Pago").length).toBeGreaterThan(0);
   });
 });
