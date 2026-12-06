@@ -31,7 +31,12 @@ export interface ReceivedDocument {
   readingSince?: string | null;
   /** Porque não foi lida (ex.: `no_qr` = sem QR da AT). */
   errorCode?: string | null;
+  /** Já em «Por rever» (lida pelo QR); as linhas ainda se estão a ler em segundo plano (2026-12-06). */
+  linesPending?: boolean;
 }
+
+/** Ainda há trabalho no servidor: a ler o documento, ou já pronta mas com as linhas por ler. */
+export const isStillWorking = (d: Pick<ReceivedDocument, "status" | "linesPending">) => d.status === "received" || d.status === "reading" || (d.status === "ready" && !!d.linesPending);
 
 /** «É fatura — ler com IA»: só num documento recusado por não ter QR da AT (decisão B, 2026-12-05). */
 export const canReadWithAi = (d: Pick<ReceivedDocument, "status" | "errorCode">) => d.status === "not_invoice" && d.errorCode === "no_qr";

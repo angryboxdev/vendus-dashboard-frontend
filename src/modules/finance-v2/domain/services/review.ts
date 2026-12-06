@@ -32,6 +32,15 @@ export function linesTotalCents(invoice: FinanceInvoice): number {
   return invoice.lines.reduce((sum, l) => sum + l.totalCents, 0);
 }
 
+/**
+ * O que as linhas têm de somar. As linhas guardam os valores do documento sem sinal; o sinal vem do tipo
+ * (convenção do servidor: numa nota de crédito o total é negativo e as linhas positivas). Por isso, numa
+ * nota de crédito, as linhas comparam-se com o total em valor absoluto (2026-12-06, Nº 165).
+ */
+export function linesTargetCents(invoice: Pick<FinanceInvoice, "documentType" | "totalCents">): number {
+  return invoice.documentType === "credit_note" ? Math.abs(invoice.totalCents) : invoice.totalCents;
+}
+
 function categoryCovered(invoice: FinanceInvoice): boolean {
   const readLines = invoice.lines.filter((l) => !l.addedToReconcile);
   if (invoice.categoryId) return true;
@@ -55,8 +64,9 @@ export function reviewIssues(invoice: FinanceInvoice): ReviewIssue[] {
 
   if (invoice.lines.length > 0) {
     const sum = linesTotalCents(invoice);
-    if (sum !== invoice.totalCents) {
-      issues.push({ field: "lines", kind: "mismatch", message: `As linhas somam ${eur(sum)}, o total é ${eur(invoice.totalCents)}`, blocking: true });
+    const target = linesTargetCents(invoice);
+    if (sum !== target) {
+      issues.push({ field: "lines", kind: "mismatch", message: `As linhas somam ${eur(sum)}, o total é ${eur(target)}`, blocking: true });
     }
   }
 

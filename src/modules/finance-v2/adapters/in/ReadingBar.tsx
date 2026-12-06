@@ -55,7 +55,11 @@ export function ReadingBar({ documents }: { documents: ReceivedDocument[] }) {
             {finished ? completionMessage(progress) : `A ler ${progress.done + 1 > progress.total ? progress.total : progress.done + 1} de ${progress.total} ${progress.total === 1 ? "documento" : "documentos"}…`}
           </p>
           <p className="mt-0.5 text-xs text-ink-secondary">
-            {finished ? "Pode continuar a trabalhar — fica tudo em «Por rever»." : "Pode sair desta página: a leitura continua no servidor."}
+            {finished
+              ? tracked.some((d) => d.status === "ready" && d.linesPending)
+                ? "Já pode rever. As linhas ainda se estão a ler e aparecem sozinhas."
+                : "Pode continuar a trabalhar — fica tudo em «Por rever»."
+              : "Pode sair desta página: a leitura continua no servidor."}
           </p>
           {!finished && (
             <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-soft" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}>
@@ -91,6 +95,7 @@ export function ReadingBar({ documents }: { documents: ReceivedDocument[] }) {
                   {d.autoConfirmed ? "Confirmada automaticamente" : RECEIVED_STATUS_LABEL[d.status]}
                   {d.status === "reading" && d.attempts > 1 ? ` (tentativa ${d.attempts})` : ""}
                   {isSlowReading(d, new Date()) ? " · a demorar mais do que o habitual" : ""}
+                  {d.status === "ready" && d.linesPending ? " · a ler as linhas…" : ""}
                   {d.channel === "email" ? " · por email" : ""}
                 </p>
               </div>

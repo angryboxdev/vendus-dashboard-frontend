@@ -153,3 +153,53 @@ describe("«O QR da AT manda» no ecrã (2026-12-05)", () => {
     expect(fresh.id).toBe("i1");
   });
 });
+
+describe("«Linhas por ler» em segundo plano (2026-12-06)", () => {
+  const doc = (over: Record<string, unknown>) => ({ id: "d1", channel: "upload", filename: "makro.pdf", status: "ready", retrying: false, attempts: 1, invoiceId: "i1", autoConfirmed: false, message: null, receivedAt: "2026-12-06T10:00:00Z", ...over });
+
+  it("recarrega as faturas quando o documento fica lido e de novo quando as linhas chegam; depois para", async () => {
+    const answers = [
+      { recent: [doc({ status: "reading" })] },
+      { recent: [doc({ linesPending: true })] },
+      { recent: [doc({ linesPending: true })] },
+      { recent: [doc({})] },
+    ];
+    let calls = 0;
+    api.apiGet.mockImplementation(async (path: string) => {
+      if (path === "/api/invoices/inbox") return answers[Math.min(calls++, answers.length - 1)];
+      throw new Error(`GET inesperado ${path}`);
+    });
+    const src = new HttpLiveFinanceSource();
+    const invalidate = vi.spyOn(src, "invalidate").mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      const intake = new HttpLiveIntakeAdapter(src);
+      const first = await intake.list();
+      expect(first[0]!.status).toBe("reading");
+      await vi.advanceTimersByTimeAsync(4000); // lida pelo QR, linhas por ler
+      const afterRead = invalidate.mock.calls.length;
+      expect(afterRead).toBeGreaterThanOrEqual(1);
+      await vi.advanceTimersByTimeAsync(4000); // ainda por ler: nada de novo
+      expect(invalidate.mock.calls.length).toBe(afterRead);
+      await vi.advanceTimersByTimeAsync(4000); // linhas chegaram
+      expect(invalidate.mock.calls.length).toBe(afterRead + 1);
+      const asked = calls;
+      await vi.advanceTimersByTimeAsync(12_000); // já não pergunta
+      expect(calls).toBe(asked);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("o documento traz a marca para o ecrã", async () => {
+    api.apiGet.mockResolvedValue({ recent: [doc({ linesPending: true })] });
+    vi.useFakeTimers();
+    try {
+      const [d] = await new HttpLiveIntakeAdapter(new HttpLiveFinanceSource()).list();
+      expect(d).toMatchObject({ status: "ready", linesPending: true });
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+});
