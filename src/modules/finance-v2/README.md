@@ -242,6 +242,37 @@ Ainda fora (planos à parte): «A pagar», as Categorias e o resto de Configura�
 - Domínio/use cases + UI: `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=teste-ficticio npx vitest run src/modules/finance-v2`
 - Abrir: `/prototipo/financeiro/faturas`, `/prototipo/financeiro/a-pagar` e `/prototipo/configuracoes` (Admin).
 
+**Arrumação (2026-12-06).** Sem a faixa do piloto no topo (o interruptor por empresa continua no servidor;
+desligar é pelo script). «Por rever» mostra a origem de cada documento (`OriginIcon`: carta = email,
+câmara = fotografia, download = importada, lápis = à mão). A barra de «Todas» ficou em duas linhas: período,
+pesquisa e Lista/Calendário em cima; por baixo, leve, Todas/Por pagar/Pagas e «Período pela …» num menu.
+O calendário deixou de mostrar o saldo previsto e o limite (num restaurante o dinheiro entra todos os dias,
+sem entradas programadas) e os contornos vermelhos; o painel do dia usa linhas compactas (`PanelRows`). Os atrasados
+aparecem pelo nome no dia em que venceram (ponto vermelho, sem contorno) e a faixa «Em atraso» mostra só os
+do período à vista, com o dia de cada um; os de antes ficam contados («+ N de antes»). Dia em que tudo o que
+vencia está pago: ✓ verde (`allPaid`) e o painel abre com a lista dos pagos. Feriados: bandeirinha no dia (nome ao passar
+o rato; na semana, por escrito) e no painel do dia; vêm do calendário da empresa (`HolidaysPort` →
+`GET /api/calendar?kinds=holiday`, o mesmo do RH), nunca impedem o calendário (falha = sem feriados).
+
+**Recorrências — novo desenho, fase 1 (2026-12-06).** `/financial/recurrences` passa por
+`RecurrencesScreenGate` (o mesmo interruptor por empresa das Faturas; desligado → a página atual). `RecurrencesPage`:
+«Este mês» (`buildRecurrenceMonth`: por dia, progresso «6 de 10 pagas · X € de Y €», atrasadas, «Pagar» com o
+`PayDialog`) e «Todas» (contratos, ativos primeiro). **Associar a fatura com um clique**: `suggestInvoice` propõe a
+fatura confirmada do mesmo fornecedor, ±40 dias do vencimento e ±50 % do previsto, ainda não associada; com várias,
+a de valor mais próximo só se for claramente a melhor; a mesma nunca a duas ocorrências →
+`PATCH …/occurrences/:id/link-invoice`. Criar/editar e o detalhe continuam na página anterior até à fase 2
+(o botão «Nova recorrência» atual entra por `renderNew` e avisa a página nova para reler). Portas:
+`RecurrencesPort` (`HttpRecurrencesAdapter`, `InMemoryRecurrencesAdapter`).
+
+**Recorrências no calendário e pagamentos gravados (2026-12-06).** `HttpLivePayablesAdapter` lê
+`GET /api/payable-recurrences` e as ocorrências de 6 meses para trás e 3 para a frente
+(`/occurrences?period=`, um pedido por mês, em paralelo, guardado até os dados mudarem) e transforma-as em
+obrigações (`occurrenceToObligation`): com fatura associada conta a fatura (nunca a dobrar); paga sem banco
+→ pagamento manual. No calendário têm um ícone de repetição e abrem a página de Recorrências. «Registar
+pagamento» do calendário/lote passa a gravar no servidor (antes ficava só no browser): faturas
+`PATCH /invoices/:id/paid` (parcial incluído), ocorrências `PATCH …/occurrences/:id/pay` (só inteiras);
+compensar notas de crédito e compromissos são recusados antes de gravar (sem endpoint ainda).
+
 **Rapidez (2026-12-06, «rápido, claro e fluido»).** Medido: cada entrada em Faturas lia tudo de novo e,
 na lista, pedia os movimentos do banco de cada fatura conciliada (95 pedidos em 16 rondas na Angry Box).
 Agora: (1) a lista não traz movimentos (`eagerBankMovements = false` no ecrã a sério) — a ficha pede o

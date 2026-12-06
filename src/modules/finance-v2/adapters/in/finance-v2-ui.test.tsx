@@ -92,6 +92,22 @@ describe("Apagar uma fatura repetida (2026-12-06)", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
+  it("«Por rever» mostra de onde veio cada documento (email, fotografia, importada)", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    const mod = buildFinanceV2Module(store);
+    render(
+      <FinanceV2Provider module={mod}>
+        <MemoryRouter initialEntries={[`${INVOICES_PATH}?tab=por-rever`]}>
+          <Routes>
+            <Route path={INVOICES_PATH} element={<PeriodProvider><InvoicesPage /></PeriodProvider>} />
+          </Routes>
+        </MemoryRouter>
+      </FinanceV2Provider>,
+    );
+    expect((await screen.findAllByTitle("Recebida por email")).length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle("Importada (ficheiro carregado)").length).toBeGreaterThan(0);
+  });
+
   it("uma fatura confirmada não mostra «Apagar»", async () => {
     const store = new InMemoryFinanceStore(manualClock().timing);
     const confirmed = store.invoices.find((i) => i.reviewStatus === "confirmed")!;

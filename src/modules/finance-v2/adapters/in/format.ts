@@ -33,3 +33,20 @@ export function parseEuro(text: string): number | null {
 export function centsToInput(cents: number): string {
   return (cents / 100).toFixed(2).replace(".", ",");
 }
+
+const DOW_LOWER = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const MONTH_SHORT = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+/** «qui» (ou «qui · out» quando a lista cobre vários meses) para pôr por baixo do dia. */
+export function weekdayShort(ymd: string, withMonth = false): string {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  return `${DOW_LOWER[d.getUTCDay()]}${withMonth ? ` · ${MONTH_SHORT[d.getUTCMonth()]}` : ""}`;
+}
+
+/**
+ * Nome curto numa só linha (2026-12-06): as primeiras `words` palavras e «…». O nome inteiro vai no
+ * `title`. Ex.: «MAKRO CASH & CARRY PORTUGAL, S.A.» → «MAKRO CASH &…».
+ */
+export function shortName(name: string, words = 3): string {
+  const parts = name.trim().split(/\s+/);
+  return parts.length <= words ? name.trim() : `${parts.slice(0, words).join(" ").replace(/[,;.\-–]+$/, "")}…`;
+}

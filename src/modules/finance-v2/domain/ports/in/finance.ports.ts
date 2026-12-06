@@ -1,3 +1,6 @@
+import type { Holiday } from "../../entities/holiday.ts";
+import type { RecurrenceContract } from "../../entities/recurrence.ts";
+import type { RecurrenceMonth } from "../../services/recurrence-month.ts";
 import type { BankBalance } from "../../services/payment-calendar.ts";
 import type { BankPaymentSuggestion } from "../out/bank-suggestions.port.ts";
 import type { Category, FinanceInvoice, Supplier } from "../../entities/invoice.ts";
@@ -158,6 +161,22 @@ export interface ReadWithAiPort {
 
 export interface ReadInvoiceLinesPort {
   execute(invoiceId: string): Promise<FinanceInvoice>;
+}
+
+/** Recorrências no novo desenho (fase 1, 2026-12-06). */
+export interface GetRecurrenceMonthPort {
+  execute(period: string): Promise<RecurrenceMonth>;
+}
+export interface ListRecurrencesPort {
+  execute(): Promise<RecurrenceContract[]>;
+}
+export interface LinkOccurrenceInvoicePort {
+  execute(occurrenceId: string, invoiceId: string): Promise<void>;
+}
+
+/** Feriados da empresa para o calendário de pagamentos (2026-12-06). Nunca falha (lista vazia). */
+export interface ListHolidaysPort {
+  execute(from: string, to: string): Promise<Holiday[]>;
 }
 
 /** «Confirmar as prontas» (2026-12-06): preparar o lote (sugere categorias e revê) e confirmar. */
