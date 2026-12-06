@@ -69,6 +69,8 @@ export type DataMode = "fake" | "real" | "live";
 
 export interface FinanceV2Module {
   dataMode: DataMode;
+  /** Ecrã a sério: volta a ler em segundo plano sem esvaziar (ao voltar a Faturas com o ecrã guardado). */
+  revalidate?: () => void;
   /** Onde vivem as páginas (protótipo ou ecrã a sério). */
   paths: FinancePaths;
   submitDocuments: SubmitDocumentsPort;
@@ -136,7 +138,7 @@ export function buildLiveFinanceV2Module(): FinanceV2Module {
   const src = new HttpLiveFinanceSource();
   const intake = new HttpLiveIntakeAdapter(src);
   // A UI ouve a fila (a ler / lida) E as faturas: o subscribe da fila já inclui o das faturas.
-  return compose("live", intake, new HttpLiveInvoiceApiAdapter(src), new HttpLiveSettingsAdapter(), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpReadOnlyPayablesAdapter(src), new HttpLiveBankSuggestionsAdapter(src), (l) => intake.subscribe(l), LIVE_PATHS);
+  return { ...compose("live", intake, new HttpLiveInvoiceApiAdapter(src), new HttpLiveSettingsAdapter(), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpReadOnlyPayablesAdapter(src), new HttpLiveBankSuggestionsAdapter(src), (l) => intake.subscribe(l), LIVE_PATHS), revalidate: () => src.revalidate() };
 }
 
 /** Interruptor do novo ecrã por empresa (piloto): lido antes de montar o ecrã. */

@@ -1,22 +1,19 @@
 import { useEffect, useState } from "react";
 import { Button, Dialog, Skeleton } from "../../../../components/ui/index.ts";
 import type { Category, FinanceInvoice } from "../../domain/entities/invoice.ts";
-import type { BatchConfirmResult } from "../../domain/ports/in/finance.ports.ts";
 import { categoryBreakdown } from "../../domain/services/batch-confirm.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { eur } from "./format.ts";
 
 /**
  * «Confirmar as prontas» (2026-12-06): prepara o lote (sugere as categorias das linhas e revê), mostra
- * o que vai ser confirmado — com a repartição por categoria de cada fatura — e confirma de uma vez. As
- * outras ficam em «Por rever».
+ * o que vai ser confirmado — com a repartição por categoria de cada fatura. «Confirmar» entrega o lote
+ * a `useBatchRun` (segundo plano) e fecha. As outras ficam em «Por rever».
  */
-export function BatchConfirmDialog({ pendingLines, categories, onClose }: { pendingLines: ReadonlySet<string>; categories: readonly Category[]; onClose: () => void }) {
+export function BatchConfirmDialog({ pendingLines, categories, onClose, onConfirm }: { pendingLines: ReadonlySet<string>; categories: readonly Category[]; onClose: () => void; onConfirm: (ids: string[]) => void }) {
   const mod = useFinanceV2Module();
   const [prepared, setPrepared] = useState<{ ready: FinanceInvoice[]; heldBack: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<BatchConfirmResult | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -35,46 +32,18 @@ export function BatchConfirmDialog({ pendingLines, categories, onClose }: { pend
   const ready = prepared?.ready ?? [];
   const total = ready.reduce((s, i) => s + i.totalCents, 0);
 
-  const run = async () => {
-    setBusy(true);
-    try {
-      setResult(await mod.batchConfirm.execute(ready.map((i) => i.id), pendingLines));
-    } catch {
-      setError("A confirmação parou a meio. As que já foram confirmadas ficam; as outras continuam por rever.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (result) {
-    const label = (id: string) => {
-      const i = ready.find((x) => x.id === id);
-      return i ? `Nº ${i.entryNumber ?? "—"} ${i.supplier.name}` : id;
-    };
-    return (
-      <Dialog open size="md" title={`${result.confirmed.length} ${result.confirmed.length === 1 ? "fatura confirmada" : "faturas confirmadas"}`} onClose={onClose} actions={<Button variant="primary" onClick={onClose}>Fechar</Button>}>
-        <div className="space-y-2 text-sm">
-          {result.skipped.length > 0 && <p className="text-ink-secondary">{result.skipped.length} mudaram entretanto e ficaram por rever.</p>}
-          {result.failed.map((f) => (
-            <p key={f.id} className="text-red-700">{label(f.id)}: {f.message}</p>
-          ))}
-          {result.skipped.length === 0 && result.failed.length === 0 && <p className="text-ink-secondary">Pode abrir qualquer uma e corrigir; fica no histórico.</p>}
-        </div>
-      </Dialog>
-    );
-  }
-
   return (
     <Dialog
       open
       size="md"
       title="Confirmar as prontas"
       description="Só as lidas pelo QR da AT, de fornecedores conhecidos, com todas as linhas classificadas e sem avisos. As outras ficam em «Por rever»."
-      onClose={busy ? () => {} : onClose}
+      onClose={onClose}
       actions={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={busy}>Cancelar</Button>
-          <Button variant="primary" onClick={() => void run()} loading={busy} disabled={!prepared || ready.length === 0}>
+          <Button variant="secondary" onClick={onClose}>Cancelar</Button>
+          {/* Confirma em segundo plano: a janela fecha logo e a lista atualiza-se sozinha. */}
+          <Button variant="primary" onClick={() => onConfirm(ready.map((i) => i.id))} disabled={!prepared || ready.length === 0}>
             {ready.length > 0 ? `Confirmar ${ready.length === 1 ? "1 fatura" : `as ${ready.length}`}` : "Confirmar"}
           </Button>
         </>

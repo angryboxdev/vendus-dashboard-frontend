@@ -12,6 +12,14 @@ export interface CategorySuggestion {
   categoryId: string;
 }
 
+export interface ConfirmOptions {
+  /**
+   * `false` = não voltar a ler tudo depois de confirmar (o lote confirma várias e lê uma vez no fim —
+   * antes eram duas leituras completas por fatura, 2026-12-06). Devolve a fatura dada, confirmada.
+   */
+  refresh?: boolean;
+}
+
 export interface DeleteDraftOptions {
   reason: string | null;
   confirmRemoveStockReview?: boolean;
@@ -26,7 +34,9 @@ export interface InvoiceApiPort {
    * Confirma. Fornecedor novo (`supplier.id === null`) só é criado aqui e só se tudo passar; um NIF já
    * existente reutiliza esse fornecedor (regra do servidor, espelhada no protótipo).
    */
-  confirm(invoice: FinanceInvoice): Promise<FinanceInvoice>;
+  confirm(invoice: FinanceInvoice, options?: ConfirmOptions): Promise<FinanceInvoice>;
+  /** Volta a ler as faturas e avisa a UI (depois de um lote confirmado com `refresh: false`). */
+  refresh(): void;
   /** Regista o pagamento manual (meio + data). O servidor recusa se não houver valor em dívida. */
   registerPayment(command: RegisterPaymentCommand): Promise<FinanceInvoice>;
   /** «Ler linhas»: a IA lê as linhas de uma fatura lida só pelo QR (rascunho). Devolve a fatura com as linhas. */

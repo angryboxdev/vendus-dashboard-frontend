@@ -60,6 +60,18 @@ function InvoiceSheet({ id }: { id: string }) {
   const nav = neighbours(listIds, id);
   const go = (target: string | null) => target && navigate(mod.paths.sheet(target), { state: location.state, replace: true });
 
+  // Histórico e movimentos do banco desta fatura: pedidos só aqui (a lista não os traz, para ser rápida).
+  const [detail, setDetail] = useState<{ id: string; at: FinanceInvoice | null; value: Pick<FinanceInvoice, "history" | "bankMovements"> } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void mod.getInvoice.execute(id).then((d) => alive && d && setDetail({ id, at: invoice, value: { history: d.history, bankMovements: d.bankMovements } }));
+    return () => {
+      alive = false;
+    };
+    // Volta a pedir quando a fatura muda (ex.: pagamento registado).
+  }, [id, mod, invoice]);
+  const shown = invoice && detail?.id === id ? { ...invoice, ...detail.value } : invoice;
+
   useEffect(() => {
     let alive = true;
     void mod.openDocument.execute(id).then((d) => alive && setDoc(d));
@@ -154,7 +166,7 @@ function InvoiceSheet({ id }: { id: string }) {
               </div>
             </div>
           ) : (
-            <Summary invoice={invoice} categoryName={r.categories.find((c) => c.id === invoice.categoryId)?.name ?? null} state={state} today={today} onPay={payable ? () => setPaying(true) : null} onLocate={check.focus}
+            <Summary invoice={shown!} categoryName={r.categories.find((c) => c.id === invoice.categoryId)?.name ?? null} state={state} today={today} onPay={payable ? () => setPaying(true) : null} onLocate={check.focus}
               onHover={check.hover} activeLineId={check.focused?.id ?? null} checkedIds={check.checked}
               categories={r.categories}
               bankSuggestions={<BankSuggestions invoice={invoice} today={today} />}

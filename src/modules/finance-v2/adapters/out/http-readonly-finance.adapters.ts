@@ -158,6 +158,11 @@ export class HttpReadOnlyFinanceSource {
   /** Faturas apagadas no protótipo (só escondidas no browser). */
   readonly removed = new Set<string>();
   private readonly listeners = new Set<() => void>();
+  /**
+   * Movimentos do banco de cada fatura conciliada já na lista (um pedido por fatura). O ecrã a sério
+   * desliga: pede-os só ao abrir a ficha (2026-12-06: eram 95 pedidos, 16 rondas, por cada entrada).
+   */
+  protected eagerBankMovements = true;
 
   constructor(from: string, to: string) {
     this.from = from;
@@ -175,6 +180,26 @@ export class HttpReadOnlyFinanceSource {
   load() {
     this.cache ??= this.fetchAll();
     return this.cache;
+  }
+
+  /**
+   * Volta a ler em segundo plano SEM esvaziar: a UI continua a mostrar o que tem e troca quando chega
+   * (ao voltar a Faturas com o ecrã guardado). Uma escrita entretanto (`invalidate`) ganha.
+   */
+  revalidate(): void {
+    if (!this.cache) return;
+    const before = this.cache;
+    const next = this.fetchAll();
+    void next.then(
+      () => {
+        if (this.cache !== before) return;
+        this.cache = next;
+        this.overlay.clear();
+        this.removed.clear();
+        this.emit();
+      },
+      () => undefined,
+    );
   }
 
   /** Volta a ler tudo na próxima leitura (depois de uma escrita no servidor) e avisa a UI. */
@@ -227,7 +252,7 @@ export class HttpReadOnlyFinanceSource {
     const invoices = linkDuplicates(dtos.map((i) => this.mapInvoice(i, linesBy.get(i.id) ?? [], open[i.id], senders)));
 
     // Movimentos do banco só das que têm alguma coisa conciliada.
-    const reconciled = invoices.filter((i) => i.bankMatchedCents !== 0);
+    const reconciled = this.eagerBankMovements ? invoices.filter((i) => i.bankMatchedCents !== 0) : [];
     await inBatches(reconciled, 6, async (inv) => {
       const movs = await apiGet<MovementDto[]>(`/api/bank-statements/invoices/${encodeURIComponent(inv.id)}/movements`).catch(() => []);
       inv.bankMovements = movs.map((m) => ({ date: m.bookingDate, account: "Banco", description: m.description, amountCents: m.allocatedAmountCents }));
@@ -297,6 +322,9 @@ export class HttpReadOnlyInvoiceApiAdapter implements InvoiceApiPort {
   async readLines(invoiceId: string): Promise<FinanceInvoice> {
     void invoiceId;
     throw new Error("Com dados reais o protótipo é só de leitura.");
+  }
+  refresh(): void {
+    this.src.emit();
   }
   /** Só no browser: a fatura fica escondida até recarregar. */
   async deleteDraft(invoiceId: string, options: DeleteDraftOptions): Promise<void> {

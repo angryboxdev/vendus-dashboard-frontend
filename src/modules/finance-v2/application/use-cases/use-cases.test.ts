@@ -185,3 +185,26 @@ describe("«Confirmar as prontas» (2026-12-06)", () => {
     expect(store.invoices.filter((i) => i.reviewStatus === "to_review")).toHaveLength(heldBack + 1);
   });
 });
+
+describe("«Confirmar as prontas» — rápido (2026-12-06)", () => {
+  it("lê as faturas uma vez, confirma sem reler a cada fatura, relê uma vez no fim e informa o progresso", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    const api = new InMemoryInvoiceApiAdapter(store);
+    const calls = { list: 0, refresh: 0, confirmOptions: [] as unknown[] };
+    const spy: typeof api = Object.assign(Object.create(api) as typeof api, {
+      list: () => (calls.list++, api.list()),
+      refresh: () => (calls.refresh++, api.refresh()),
+      confirm: (inv: Parameters<typeof api.confirm>[0], options?: unknown) => (calls.confirmOptions.push(options), api.confirm(inv)),
+    });
+    const uc = new BatchConfirmUseCase(spy, new ConfirmInvoiceUseCase(spy));
+    const { ready } = await uc.prepare(new Set());
+    calls.list = 0;
+    const progress: number[] = [];
+    const r = await uc.execute(ready.map((i) => i.id), new Set(), (done) => progress.push(done));
+    expect(calls.list).toBe(1);
+    expect(calls.refresh).toBe(1);
+    expect(calls.confirmOptions.every((o) => (o as { refresh?: boolean }).refresh === false)).toBe(true);
+    expect(r.confirmed).toEqual(ready.map((i) => i.id));
+    expect(progress).toEqual(ready.map((_, k) => k + 1));
+  });
+});

@@ -241,3 +241,73 @@ describe("Apagar um rascunho (2026-12-06)", () => {
     expect(list.map((i) => [i.id, i.duplicateOf])).toEqual([["i1", "i2"], ["i2", "i1"]]);
   });
 });
+
+describe("Confirmar num lote (2026-12-06)", () => {
+  it("refresh:false → só o POST /confirm, sem voltar a ler tudo; refresh() relê na vez seguinte", async () => {
+    routeGets([dto({ status: "draft_ai" })]);
+    api.apiPost.mockResolvedValue({});
+    const src = new HttpLiveFinanceSource();
+    const adapter = new HttpLiveInvoiceApiAdapter(src);
+    const [inv] = await adapter.list();
+    const gets = api.apiGet.mock.calls.length;
+    const out = await adapter.confirm(inv!, { refresh: false });
+    expect(api.apiPost).toHaveBeenCalledWith("/api/invoices/i1/confirm", expect.objectContaining({ supplierId: "s1" }));
+    expect(out.reviewStatus).toBe("confirmed");
+    expect(api.apiGet.mock.calls.slice(gets).some(([p]) => p === "/api/invoices" || String(p).endsWith("/history"))).toBe(false);
+    adapter.refresh();
+    await adapter.list();
+    expect(api.apiGet.mock.calls.some(([p], k) => k >= gets && p === "/api/invoices")).toBe(true);
+  });
+});
+
+describe("Lista rápida (2026-12-06)", () => {
+  function routeReconciled() {
+    api.apiGet.mockImplementation(async (path: string) => {
+      if (path === "/api/invoices") return [dto({ id: "i1" })];
+      if (path === "/api/invoices/lines") return [];
+      if (path.startsWith("/api/financial-base/cost-center-groups")) return [];
+      if (path.startsWith("/api/financial-base/cost-center-categories")) return [];
+      if (path.startsWith("/api/financial-base/suppliers")) return [];
+      if (path.startsWith("/api/invoices/email-intake")) return null;
+      if (path.startsWith("/api/bank-statements/invoices/open-balances")) return { i1: 2_300 }; // 100,00 € conciliados
+      if (path.endsWith("/movements")) return [{ movementId: "m1", bookingDate: "2026-11-12", description: "TRF FORNECEDOR", allocatedAmountCents: 10_000 }];
+      if (path.endsWith("/history")) return [];
+      throw new Error(`GET inesperado ${path}`);
+    });
+  }
+
+  it("a lista não pede os movimentos do banco; a ficha (get) pede-os só dessa fatura", async () => {
+    routeReconciled();
+    const adapter = new HttpLiveInvoiceApiAdapter(new HttpLiveFinanceSource());
+    const [inv] = await adapter.list();
+    expect(inv!.bankMatchedCents).toBe(10_000);
+    expect(api.apiGet.mock.calls.some(([p]) => String(p).endsWith("/movements"))).toBe(false);
+    const detail = await adapter.get("i1");
+    expect(api.apiGet).toHaveBeenCalledWith("/api/bank-statements/invoices/i1/movements");
+    expect(detail!.bankMovements).toEqual([{ date: "2026-11-12", account: "Banco", description: "TRF FORNECEDOR", amountCents: 10_000 }]);
+  });
+
+  it("revalidate: mostra o que tinha até chegar a leitura nova, depois troca e avisa", async () => {
+    routeReconciled();
+    const src = new HttpLiveFinanceSource();
+    const adapter = new HttpLiveInvoiceApiAdapter(src);
+    await adapter.list();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const original = api.apiGet.getMockImplementation()!;
+    api.apiGet.mockImplementation(async (path: string) => {
+      if (path === "/api/invoices") {
+        await gate;
+        return [dto({ id: "i1", supplierName: "Nome Novo" })];
+      }
+      return original(path);
+    });
+    let notified = 0;
+    src.subscribe(() => notified++);
+    src.revalidate();
+    expect((await adapter.list())[0]!.supplier.name).toBe("Fornecedor Exemplo");
+    release();
+    await vi.waitFor(() => expect(notified).toBe(1));
+    expect((await adapter.list())[0]!.supplier.name).toBe("Nome Novo");
+  });
+});

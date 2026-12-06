@@ -47,8 +47,8 @@ export interface SaveInvoiceDraftPort {
 }
 
 export interface ConfirmInvoicePort {
-  /** Recusa (InvoiceNotConfirmableError) se houver problemas que bloqueiam. */
-  execute(invoice: FinanceInvoice): Promise<FinanceInvoice>;
+  /** Recusa (InvoiceNotConfirmableError) se houver problemas que bloqueiam. `refresh: false` = sem reler tudo (lotes). */
+  execute(invoice: FinanceInvoice, options?: { refresh?: boolean }): Promise<FinanceInvoice>;
 }
 
 export interface RegisterPaymentPort {
@@ -163,7 +163,7 @@ export interface ReadInvoiceLinesPort {
 /** «Confirmar as prontas» (2026-12-06): preparar o lote (sugere categorias e revê) e confirmar. */
 export interface BatchConfirmPort {
   prepare(pendingLines: ReadonlySet<string>): Promise<{ ready: FinanceInvoice[]; heldBack: number }>;
-  execute(ids: readonly string[], pendingLines: ReadonlySet<string>): Promise<BatchConfirmResult>;
+  execute(ids: readonly string[], pendingLines: ReadonlySet<string>, onProgress?: (done: number, total: number) => void): Promise<BatchConfirmResult>;
 }
 export interface BatchConfirmResult {
   confirmed: string[];

@@ -5,7 +5,7 @@ import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
 import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
 import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
-import type { CategorySuggestion, DeleteDraftOptions, InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
+import type { CategorySuggestion, ConfirmOptions, DeleteDraftOptions, InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
 import { StockReviewRemovalRequiredError } from "../../domain/entities/errors.ts";
 import type { ScreenSwitchPort } from "../../domain/ports/out/screen-switch.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
@@ -55,6 +55,7 @@ export function toLiveInvoice(i: LiveInvoiceDto, lines: LineDto[], openCents: nu
 export class HttpLiveFinanceSource extends HttpReadOnlyFinanceSource {
   constructor() {
     super("0000-01-01", "9999-12-31");
+    this.eagerBankMovements = false;
   }
   protected override async fetchInvoiceDtos(): Promise<InvoiceDto[]> {
     return apiGet<InvoiceDto[]>(`/api/invoices`);
@@ -116,8 +117,18 @@ export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter imp
   override async get(id: string): Promise<FinanceInvoice | null> {
     const inv = await super.get(id);
     if (!inv) return null;
-    const events = await apiGet<Array<{ at: string; label: string; by: string | null }>>(`/api/invoices/${encodeURIComponent(id)}/history`).catch(() => null);
-    return events ? { ...inv, history: events.map<InvoiceEvent>((e) => ({ at: e.at, label: e.label, by: e.by })) } : inv;
+    // Histórico e movimentos do banco só desta fatura (a lista não os traz — é o que a torna rápida).
+    const [events, movs] = await Promise.all([
+      apiGet<Array<{ at: string; label: string; by: string | null }>>(`/api/invoices/${encodeURIComponent(id)}/history`).catch(() => null),
+      inv.bankMatchedCents !== 0
+        ? apiGet<Array<{ bookingDate: string; description: string; allocatedAmountCents: number }>>(`/api/bank-statements/invoices/${encodeURIComponent(id)}/movements`).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+    return {
+      ...inv,
+      bankMovements: movs.map((m) => ({ date: m.bookingDate, account: "Banco", description: m.description, amountCents: m.allocatedAmountCents })),
+      ...(events ? { history: events.map<InvoiceEvent>((e) => ({ at: e.at, label: e.label, by: e.by })) } : {}),
+    };
   }
 
   override async saveDraft(invoice: FinanceInvoice): Promise<FinanceInvoice> {
@@ -131,7 +142,7 @@ export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter imp
     return this.afterWrite(invoice.id);
   }
 
-  override async confirm(invoice: FinanceInvoice): Promise<FinanceInvoice> {
+  override async confirm(invoice: FinanceInvoice, options: ConfirmOptions = {}): Promise<FinanceInvoice> {
     const groupOf = await this.groupOf();
     const fields = invoiceFields(invoice, groupOf);
     if (invoice.reviewStatus === "to_review") {
@@ -145,6 +156,7 @@ export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter imp
         lines: invoice.lines.map(toPayloadLine),
         ...(invoice.supplier.id ? { supplierId: invoice.supplier.id } : { newSupplier: { name: invoice.supplier.name.trim(), nif: invoice.supplier.nif?.trim() || null } }),
       });
+      if (options.refresh === false) return { ...invoice, reviewStatus: "confirmed" };
       return this.afterWrite(invoice.id);
     }
     // Fatura já lançada: o mesmo caminho da edição da página atual.
@@ -186,6 +198,10 @@ export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter imp
     const r = await apiPost<{ suggestions: CategorySuggestion[] }>(`/api/invoices/${encodeURIComponent(invoiceId)}/suggest-categories`, {});
     if (r.suggestions.length) this.live.invalidate();
     return r.suggestions;
+  }
+
+  override refresh(): void {
+    this.live.invalidate();
   }
 
   /** Apagar um rascunho: o servidor apaga linhas e ficheiro, liberta o número e regista o motivo. */
