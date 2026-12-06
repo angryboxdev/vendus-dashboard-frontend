@@ -39,8 +39,10 @@ describe("Faturas: interruptor do novo ecrã (fase 4)", () => {
 
   it("ligado → o novo ecrã; /anterior → sempre a página atual", async () => {
     renderAt("/financial/invoices", true);
-    expect(await screen.findByText("Novo ecrã de Faturas")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Desligar o novo ecrã" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Faturas" })).toBeTruthy();
+    // Sem a faixa do piloto (2026-12-06: o novo ecrã é o único).
+    expect(screen.queryByText("Novo ecrã de Faturas")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Desligar o novo ecrã" })).toBeNull();
     expect(screen.queryByText("Página atual de faturas")).toBeNull();
   });
 

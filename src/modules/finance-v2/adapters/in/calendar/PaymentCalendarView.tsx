@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { Button, FIELD, IconChevronLeft, IconChevronRight } from "../../../../../components/ui/index.ts";
-import { buildPaymentCalendar, calendarTitle, shiftAnchor, type BankBalance, type CalendarScope } from "../../../domain/services/payment-calendar.ts";
+import { Button, IconChevronLeft, IconChevronRight } from "../../../../../components/ui/index.ts";
+import { buildPaymentCalendar, calendarTitle, shiftAnchor, type CalendarScope } from "../../../domain/services/payment-calendar.ts";
 import type { PayableItem } from "../../../domain/services/payables.ts";
 import { eur } from "../format.ts";
 import { GLASS_CARD } from "../glass.ts";
@@ -8,34 +8,16 @@ import { GlassSegmented } from "../GlassSegmented.tsx";
 import { CalendarGrid } from "./CalendarGrid.tsx";
 import { DayPanel, OverdueBand, PeriodSummary, type Selection } from "./calendar-parts.tsx";
 
-const THRESHOLD_SLOT = "finance-v2.calendarThreshold";
-
-function storedNumber(key: string): number {
-  try {
-    const n = Number(sessionStorage.getItem(key));
-    return Number.isFinite(n) && n >= 0 ? n : 0;
-  } catch {
-    return 0;
-  }
-}
-function remember(key: string, value: string) {
-  try {
-    sessionStorage.setItem(key, value);
-  } catch {
-    /* sem armazenamento */
-  }
-}
-
 /**
  * Calendário de pagamentos: outra forma de ver «A pagar» e as faturas («Lista | Calendário»).
  * Faixa «Em atraso» no topo, mês ou semana, painel do dia, seleção e pagamento em lote pelo mesmo
- * diálogo da lista, saldo previsto com limite e carga do dia. Desenho escolhido: grelha (protótipo A,
- * 2026-12-04; o fluxo de caixa e o mapa + semana foram experimentados e retirados).
+ * diálogo da lista e carga do dia. Desenho escolhido: grelha (protótipo A, 2026-12-04; o fluxo de caixa
+ * e o mapa + semana foram experimentados e retirados). Sem saldo previsto (2026-12-06, decisão do
+ * utilizador: num restaurante o dinheiro entra todos os dias, sem entradas programadas — só as saídas).
  */
-export function PaymentCalendarView({ items, today, balance, onOpen, onPay }: {
+export function PaymentCalendarView({ items, today, onOpen, onPay }: {
   items: PayableItem[];
   today: string;
-  balance: BankBalance | null;
   onOpen: (i: PayableItem) => void;
   onPay: (items: PayableItem[]) => void;
 }) {
@@ -43,11 +25,10 @@ export function PaymentCalendarView({ items, today, balance, onOpen, onPay }: {
   const [anchor, setAnchor] = useState(today);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [showPaid, setShowPaid] = useState(false);
-  const [threshold, setThreshold] = useState<number>(() => storedNumber(THRESHOLD_SLOT));
   const [selected, setSelected] = useState<string[]>([]);
 
   const effectiveScope = scope;
-  const cal = useMemo(() => buildPaymentCalendar(items, { scope: effectiveScope, anchor, today, balance, thresholdCents: threshold }), [items, effectiveScope, anchor, today, balance, threshold]);
+  const cal = useMemo(() => buildPaymentCalendar(items, { scope: effectiveScope, anchor, today, balance: null, thresholdCents: 0 }), [items, effectiveScope, anchor, today]);
   const selection: Selection = {
     isSelected: (k) => selected.includes(k),
     toggle: (k) => setSelected(selected.includes(k) ? selected.filter((x) => x !== k) : [...selected, k]),
@@ -76,26 +57,12 @@ export function PaymentCalendarView({ items, today, balance, onOpen, onPay }: {
         <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
           <input type="checkbox" checked={showPaid} onChange={(e) => setShowPaid(e.target.checked)} /> Mostrar pagas
         </label>
-        <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
-          Alerta se o saldo ficar abaixo de
-          <select
-            aria-label="Limite do saldo"
-            className={`${FIELD} w-28 py-1 text-xs`}
-            value={threshold}
-            onChange={(e) => {
-              setThreshold(Number(e.target.value));
-              remember(THRESHOLD_SLOT, e.target.value);
-            }}
-          >
-            {[0, 100_000, 250_000, 500_000, 1_000_000].map((v) => <option key={v} value={v}>{eur(v)}</option>)}
-          </select>
-        </label>
       </div>
 
-      <PeriodSummary cal={cal} balanceAsOf={balance?.asOf ?? null} thresholdCents={threshold} />
+      <PeriodSummary cal={cal} />
       <OverdueBand cal={cal} selection={selection} onOpen={onOpen} />
 
-      <div className={day ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_420px]" : "space-y-4"}>
+      <div className={day ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_440px]" : "space-y-4"}>
         <CalendarGrid cal={cal} selectedDay={selectedDay} onSelectDay={setSelectedDay} showPaid={showPaid} onOpen={onOpen} />
         {day && <DayPanel key={day.date} day={day} selection={selection} onOpen={onOpen} onClose={() => setSelectedDay(null)} onPayDay={pay} />}
       </div>

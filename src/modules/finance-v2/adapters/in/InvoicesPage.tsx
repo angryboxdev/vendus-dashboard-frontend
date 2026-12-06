@@ -7,8 +7,11 @@ import {
   AlertBanner,
   AppIcon,
   Button,
+  DropdownMenu,
   EmptyState,
+  IconCalendar,
   IconCheck,
+  IconChevronDown,
   PageShell,
   SearchInput,
   Skeleton,
@@ -26,6 +29,7 @@ import { needsAttention, RECEIVED_STATUS_LABEL, ACCEPTED_TYPES, type ReceivedDoc
 import { reviewIssues } from "../../domain/services/review.ts";
 import { batchExclusion } from "../../domain/services/batch-confirm.ts";
 import { BatchConfirmDialog } from "./BatchConfirmDialog.tsx";
+import { OriginIcon } from "./OriginIcon.tsx";
 import { useBatchRun, type BatchRunState } from "./use-batch-run.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { READ_SOURCE_LABEL, dmy, eur, todayYmd } from "./format.ts";
@@ -200,33 +204,64 @@ export function InvoicesPage() {
 
         {tab === "all" && (
           <section className={GLASS_CARD}>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle p-4">
-              {display === "list" ? <PeriodSelector /> : <span className="text-sm text-ink-secondary">Faturas pelo vencimento</span>}
-              <div className="flex flex-wrap items-center gap-2">
-                <GlassSegmented<Display> label="Mostrar como" size="sm" value={display} onChange={setDisplay} items={[{ key: "list", label: "Lista" }, { key: "calendar", label: "Calendário" }]} />
-                {display === "list" && <GlassSegmented<PaymentFilter>
-                  label="Pagamento"
-                  size="sm"
-                  value={paymentFilter}
-                  onChange={setPaymentFilter}
-                  items={[
-                    { key: "all", label: "Todas" },
-                    { key: "open", label: "Por pagar" },
-                    { key: "paid", label: "Pagas" },
-                  ]}
-                />}
-                {display === "list" && <GlassSegmented<PeriodBasis>
-                  label="Período pela"
-                  size="sm"
-                  value={basis}
-                  onChange={setBasis}
-                  items={[
-                    { key: "issue", label: "Data da fatura" },
-                    { key: "launched", label: "Data de lançamento" },
-                  ]}
-                />}
-                <SearchInput label="Pesquisar fornecedor, número ou NIF" className="w-64" value={search} onChange={(e) => setSearch(e.target.value)} />
+            {/*
+              Barra reorganizada (2026-12-06, «tem muita informação»): em cima o período, a pesquisa e a
+              forma de ver; por baixo, leve, o filtro de pagamento e a data que conta para o período (num
+              menu, porque raramente muda).
+            */}
+            <div className="space-y-3 border-b border-line-subtle p-4">
+              <div className="flex flex-wrap items-center gap-3">
+                {display === "list" ? <PeriodSelector /> : <span className="text-sm text-ink-secondary">Faturas pelo vencimento</span>}
+                <div className="ml-auto flex flex-wrap items-center gap-2">
+                  <SearchInput label="Pesquisar fornecedor, número ou NIF" className="w-56" value={search} onChange={(e) => setSearch(e.target.value)} />
+                  <GlassSegmented<Display>
+                    label="Mostrar como"
+                    size="sm"
+                    value={display}
+                    onChange={setDisplay}
+                    items={[
+                      { key: "list", label: <span className="inline-flex items-center gap-1.5" title="Lista"><AppIcon name="list" size={14} />Lista</span> },
+                      { key: "calendar", label: <span className="inline-flex items-center gap-1.5" title="Calendário"><IconCalendar size={14} />Calendário</span> },
+                    ]}
+                  />
+                </div>
               </div>
+              {display === "list" && (
+                <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
+                  <div role="tablist" aria-label="Pagamento" className="flex items-center gap-1">
+                    {([
+                      { key: "all", label: "Todas" },
+                      { key: "open", label: "Por pagar" },
+                      { key: "paid", label: "Pagas" },
+                    ] as const).map((f) => (
+                      <button
+                        key={f.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={paymentFilter === f.key}
+                        onClick={() => setPaymentFilter(f.key)}
+                        className={`rounded-lg px-2.5 py-1 text-sm transition-colors ${paymentFilter === f.key ? "bg-navy-900/5 font-semibold text-navy-900" : "text-ink-secondary hover:text-navy-900"}`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                  <DropdownMenu
+                    label="Período pela"
+                    className="ml-auto"
+                    items={[
+                      { label: "Data da fatura", onSelect: () => setBasis("issue"), ...(basis === "issue" ? { icon: <IconCheck size={14} /> } : {}) },
+                      { label: "Data de lançamento", onSelect: () => setBasis("launched"), ...(basis === "launched" ? { icon: <IconCheck size={14} /> } : {}) },
+                    ]}
+                    trigger={({ open, toggle }) => (
+                      <button type="button" onClick={toggle} aria-expanded={open} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-ink-secondary hover:text-navy-900">
+                        Período pela <span className="font-medium text-navy-900">{basis === "issue" ? "data da fatura" : "data de lançamento"}</span>
+                        <IconChevronDown size={12} />
+                      </button>
+                    )}
+                  />
+                </div>
+              )}
             </div>
             {display === "calendar" ? (
               <div className="p-4">
@@ -234,7 +269,6 @@ export function InvoicesPage() {
                   <PaymentCalendarView
                     items={payables.items.filter((i) => i.kind === "invoice" && (!search.trim() || `${i.payeeName} ${i.reference}`.toLowerCase().includes(search.trim().toLowerCase())))}
                     today={payables.today}
-                    balance={payables.balance}
                     onOpen={(i) => navigate(mod.paths.sheet(i.sourceId))}
                     onPay={setPaying}
                   />
@@ -427,7 +461,11 @@ function ReviewInbox({
                     {/* Nº de lançamento: o mesmo antes e depois de confirmar (decisão de 2026-12-05). */}
                     <span className="w-10 shrink-0 text-sm tabular-nums text-ink-muted" title="Número de lançamento">{i.entryNumber ?? "—"}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-medium text-navy-900">{i.supplier.name || "Fornecedor por identificar"}{i.supplier.id === null && i.supplier.name ? <span className="ml-2 text-xs font-normal text-ink-muted">novo</span> : null}</p>
+                      <p className="flex min-w-0 items-center gap-2 text-sm font-medium text-navy-900">
+                        <OriginIcon channel={i.origin.channel} />
+                        <span className="truncate">{i.supplier.name || "Fornecedor por identificar"}</span>
+                        {i.supplier.id === null && i.supplier.name ? <span className="shrink-0 text-xs font-normal text-ink-muted">novo</span> : null}
+                      </p>
                       <p className="text-xs text-ink-secondary">{i.number || "sem número"} · {dmy(i.issueDate)} · {categoryName(i.categoryId, i.lines)} · <DueLabel dueDate={i.dueDate} today={todayYmd()} /></p>
                     </div>
                     <span className="hidden rounded-md bg-surface-soft px-2 py-0.5 text-xs text-ink-secondary sm:inline">{READ_SOURCE_LABEL[i.readSource]}</span>

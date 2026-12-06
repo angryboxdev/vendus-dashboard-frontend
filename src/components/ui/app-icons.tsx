@@ -1,5 +1,6 @@
 import type { LucideIcon, LucideProps } from "lucide-react";
 import {
+  List,
   ZoomIn,
   ZoomOut,
   Maximize2,
@@ -102,6 +103,9 @@ export const APP_ICONS = {
   reports: wrap(ChartColumn),
   personAdd: wrap(UserPlus),
   invite: wrap(Mail),
+  /** Origem «recebida por email» (finance-v2). */
+  mail: wrap(Mail),
+  list: wrap(List),
   download: wrap(Download),
   upload: wrap(Upload),
   columns: wrap(Columns3),

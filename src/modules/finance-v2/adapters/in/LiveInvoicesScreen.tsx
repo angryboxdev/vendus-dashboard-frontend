@@ -1,10 +1,9 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import { Button, Skeleton } from "../../../../components/ui/index.ts";
 import { isAppearance, useAppearance } from "../../../../lib/appearance.ts";
 import { buildLiveFinanceV2Module, buildScreenSwitch, FinanceV2Provider, type FinanceV2Module } from "../../finance-v2.module.tsx";
 import { useOptionalAuth } from "../../../../contexts/AuthContext.tsx";
-import logo from "./assets/mezza-logo.png";
 import "./finance-v2-themes.css";
 import { InvoiceSheetPage } from "./InvoiceSheetPage.tsx";
 import { InvoicesPage } from "./InvoicesPage.tsx";
@@ -73,7 +72,6 @@ export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
     setRound((n) => n + 1);
   };
 
-  const change = async (next: boolean) => setEnabled(keep.rememberSwitch(await screenSwitch.set.execute(next)));
 
   if (enabled === null) return <div className="p-6"><Skeleton className="h-64 w-full" /></div>;
 
@@ -109,7 +107,7 @@ export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
           </>
         }
       />
-      <Route element={<LiveLayout keep={keep} onDisable={() => void change(false)} />}>
+      <Route element={<LiveLayout keep={keep} />}>
         <Route index element={<InvoicesPage />} />
         <Route path="rever/:id" element={<ReviewPage />} />
         <Route path=":id" element={<InvoiceSheetPage />} />
@@ -129,7 +127,7 @@ function SwitchBanner({ text, action, to }: { text: string; action: string; to: 
 }
 
 /** Moldura do ecrã a sério: o módulo «live», o período, a barra de leitura e o tema (sem a barra do protótipo). */
-function LiveLayout({ keep, onDisable }: { keep: Kept; onDisable: () => void }) {
+function LiveLayout({ keep }: { keep: Kept }) {
   // Guardado enquanto a app estiver aberta: voltar a Faturas mostra logo o que já havia e atualiza por
   // trás (antes, cada entrada lia tudo de novo, com o esqueleto à vista).
   const [mod] = useState(() => keep.module());
@@ -139,25 +137,21 @@ function LiveLayout({ keep, onDisable }: { keep: Kept; onDisable: () => void }) 
   return (
     <FinanceV2Provider module={mod.value}>
       <PeriodProvider>
-        <LiveFrame onDisable={onDisable} />
+        <LiveFrame />
       </PeriodProvider>
     </FinanceV2Provider>
   );
 }
 
-function LiveFrame({ onDisable }: { onDisable: () => void }) {
+/**
+ * Sem a faixa do piloto (2026-12-06: «a nova página será a única»). O interruptor por empresa continua
+ * no servidor (as empresas ainda desligadas veem a página anterior); desligar é pelo script do backend.
+ */
+function LiveFrame() {
   const { documents } = useFinanceData();
   const [theme] = useAppearance();
   return (
     <div data-fv2-theme={isAppearance(theme) ? theme : undefined} className="fv2-backdrop flex min-h-full flex-col">
-      <div className="fv2-bar flex flex-wrap items-center gap-3 border-b px-4 py-2 sm:px-6">
-        <img src={logo} alt="Mezza" className="fv2-logo h-7 w-auto" />
-        <p className="min-w-0 flex-1 text-xs text-ink-secondary">
-          <span className="font-semibold text-navy-900">Novo ecrã de Faturas</span> · piloto. Os dados são os mesmos da página anterior.
-        </p>
-        <Link to={LIVE_PATHS.previous!} className="text-xs font-medium text-ink-secondary hover:text-navy-900 hover:underline">Página anterior</Link>
-        <Button size="sm" variant="tertiary" onClick={onDisable}>Desligar o novo ecrã</Button>
-      </div>
       <div className="flex-1">
         <Outlet />
       </div>

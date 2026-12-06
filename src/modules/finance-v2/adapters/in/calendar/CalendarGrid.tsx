@@ -6,8 +6,7 @@ import { DOW_SHORT, dayNum, shortEur } from "./calendar-format.ts";
 
 /**
  * Calendário em grelha (o desenho escolhido): o calendário clássico. Cada dia é uma célula com a cor da carga, até 3
- * pagamentos (nome e valor), «+n», as pagas recolhidas e, em baixo, o saldo previsto (vermelho
- * abaixo do limite). Na semana, as células crescem e mostram tudo.
+ * pagamentos (nome e valor), «+n» e as pagas recolhidas. Na semana, as células crescem e mostram tudo.
  */
 export function CalendarGrid({ cal, selectedDay, onSelectDay, showPaid, onOpen }: { cal: PaymentCalendar; selectedDay: string | null; onSelectDay: (d: string) => void; showPaid: boolean; onOpen: (i: PayableItem) => void }) {
   const week = cal.scope === "week";
@@ -38,7 +37,6 @@ export function CalendarGrid({ cal, selectedDay, onSelectDay, showPaid, onOpen }
                 k >= 7 ? "border-t" : "",
                 d.load ? `fv2-heat-${d.load}` : "",
                 d.inScope ? "" : "opacity-45",
-                d.belowThreshold ? "fv2-low-ring" : "",
                 selectedDay === d.date ? "ring-2 ring-inset ring-brand-500" : "hover:bg-white/40",
               ].join(" ")}
             >
@@ -54,11 +52,6 @@ export function CalendarGrid({ cal, selectedDay, onSelectDay, showPaid, onOpen }
                 {extra > 0 && <span className="px-1 text-[11px] text-ink-secondary">+{extra} mais</span>}
                 {showPaid && d.paid.length > 0 && <span className="px-1 text-[11px] text-emerald-700">✓ {d.paid.length} {d.paid.length === 1 ? "paga" : "pagas"}</span>}
               </div>
-              {d.balanceCents !== null && d.inScope && (
-                <span className={`mt-auto text-right text-[10px] tabular-nums ${d.belowThreshold ? "fv2-low font-semibold" : "text-ink-muted"}`} title="Saldo previsto ao fim do dia">
-                  saldo {shortEur(d.balanceCents)}
-                </span>
-              )}
             </div>
           );
         })}

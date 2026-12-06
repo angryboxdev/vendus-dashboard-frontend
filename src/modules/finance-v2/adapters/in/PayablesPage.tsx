@@ -138,7 +138,7 @@ export function PayablesPage() {
       {filter.supplierKey && tab === "open" && <SupplierBand items={items} name={supplierOptions.find(([k]) => k === filter.supplierKey)?.[1] ?? ""} />}
 
       {tab === "open" && display === "calendar" ? (
-        <PaymentCalendarView items={items} today={today} balance={view.balance} onOpen={openRow} onPay={setPaying} />
+        <PaymentCalendarView items={items} today={today} onOpen={openRow} onPay={setPaying} />
       ) : tab === "bank" ? (
         <AwaitingBank items={awaiting} statementsCoverUntil={view.statementsCoverUntil} onOpen={openRow} />
       ) : open.length === 0 ? (

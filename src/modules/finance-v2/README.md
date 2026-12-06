@@ -242,6 +242,13 @@ Ainda fora (planos à parte): «A pagar», as Categorias e o resto de Configura�
 - Domínio/use cases + UI: `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=teste-ficticio npx vitest run src/modules/finance-v2`
 - Abrir: `/prototipo/financeiro/faturas`, `/prototipo/financeiro/a-pagar` e `/prototipo/configuracoes` (Admin).
 
+**Arrumação (2026-12-06).** Sem a faixa do piloto no topo (o interruptor por empresa continua no servidor;
+desligar é pelo script). «Por rever» mostra a origem de cada documento (`OriginIcon`: carta = email,
+câmara = fotografia, download = importada, lápis = à mão). A barra de «Todas» ficou em duas linhas: período,
+pesquisa e Lista/Calendário em cima; por baixo, leve, Todas/Por pagar/Pagas e «Período pela …» num menu.
+O calendário deixou de mostrar o saldo previsto e o limite (num restaurante o dinheiro entra todos os dias,
+sem entradas programadas) e os contornos vermelhos; o painel do dia usa linhas compactas (`PanelRows`).
+
 **Rapidez (2026-12-06, «rápido, claro e fluido»).** Medido: cada entrada em Faturas lia tudo de novo e,
 na lista, pedia os movimentos do banco de cada fatura conciliada (95 pedidos em 16 rondas na Angry Box).
 Agora: (1) a lista não traz movimentos (`eagerBankMovements = false` no ecrã a sério) — a ficha pede o

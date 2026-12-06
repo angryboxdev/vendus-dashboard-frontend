@@ -72,7 +72,35 @@ export function OverdueBand({ cal, selection, onOpen }: { cal: PaymentCalendar; 
   );
 }
 
-/** Painel do dia escolhido: o que vence, saldo ao fim do dia e os já pagos (recolhidos). */
+/**
+ * Linhas do painel do dia (estreito): ☐ | fornecedor e, por baixo, referência + estado | valor. O nome
+ * fica com a largura toda (2026-12-06: nas colunas largas da lista não se via nada).
+ */
+const PANEL_ROW = "grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-2";
+
+function PanelRows({ items, selection, onOpen, selectable = true }: { items: PayableItem[]; selection: Selection; onOpen: (i: PayableItem) => void; selectable?: boolean }) {
+  return (
+    <ul className="divide-y divide-line-subtle rounded-xl border border-line-subtle bg-white/50">
+      {items.map((i) => (
+        <li key={i.key} className={`${PANEL_ROW} py-2 pr-3 text-sm ${i.estimated ? "fv2-estimated" : ""}`}>
+          <span className="flex justify-center">
+            {selectable && i.openCents > 0 && <input type="checkbox" aria-label={`Selecionar ${i.reference}`} checked={selection.isSelected(i.key)} onChange={() => selection.toggle(i.key)} />}
+          </span>
+          <button type="button" onClick={() => onOpen(i)} className="min-w-0 text-left">
+            <span className="block truncate font-medium text-navy-900 hover:underline" title={i.payeeName}>{i.payeeName}</span>
+            <span className="mt-0.5 flex min-w-0 items-center gap-2 text-xs text-ink-secondary">
+              <span className="truncate">{i.reference}{i.estimated ? " · previsto" : ""}</span>
+              <PaymentStateBadge state={i.state} />
+            </span>
+          </button>
+          <span className="text-right font-semibold tabular-nums text-ink">{money(i)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Painel do dia escolhido: o que vence e os já pagos (recolhidos). */
 export function DayPanel({ day, selection, onOpen, onClose, onPayDay }: { day: CalendarDay; selection: Selection; onOpen: (i: PayableItem) => void; onClose: () => void; onPayDay: (items: PayableItem[]) => void }) {
   const [showPaid, setShowPaid] = useState(false);
   return (
@@ -87,16 +115,10 @@ export function DayPanel({ day, selection, onOpen, onClose, onPayDay }: { day: C
         </div>
         <Button size="sm" variant="tertiary" onClick={onClose}>Fechar</Button>
       </div>
-      {day.balanceCents !== null && (
-        <p className={`rounded-lg bg-surface-soft/60 px-3 py-2 text-sm ${day.belowThreshold ? "fv2-low font-semibold" : "text-ink"}`}>
-          Saldo previsto ao fim do dia: <span className="tabular-nums">{eur(day.balanceCents)}</span>
-          {day.belowThreshold && " — abaixo do limite"}
-        </p>
-      )}
       {day.overdueMarks > 0 && <p className="text-xs text-red-700">{day.overdueMarks} {day.overdueMarks === 1 ? "pagamento vencido" : "pagamentos vencidos"} neste dia — estão na faixa «Em atraso».</p>}
       {day.due.length > 0 && (
         <>
-          <ItemRows items={day.due} selection={selection} onOpen={onOpen} />
+          <PanelRows items={day.due} selection={selection} onOpen={onOpen} />
           <Button size="sm" variant="secondary" onClick={() => onPayDay(day.due)}>Pagar tudo deste dia</Button>
         </>
       )}
@@ -105,35 +127,23 @@ export function DayPanel({ day, selection, onOpen, onClose, onPayDay }: { day: C
           <button type="button" className="text-xs font-medium text-ink-secondary hover:underline" onClick={() => setShowPaid(!showPaid)}>
             {showPaid ? "Esconder" : "Ver"} {day.paid.length} {day.paid.length === 1 ? "paga" : "pagas"}
           </button>
-          {showPaid && <div className="mt-2"><ItemRows items={day.paid} selection={selection} onOpen={onOpen} selectable={false} /></div>}
+          {showPaid && <div className="mt-2"><PanelRows items={day.paid} selection={selection} onOpen={onOpen} selectable={false} /></div>}
         </div>
       )}
     </aside>
   );
 }
 
-/** Resumo do período: a pagar, previsto e saldo previsto no fim (com o primeiro dia abaixo do limite). */
-export function PeriodSummary({ cal, balanceAsOf, thresholdCents }: { cal: PaymentCalendar; balanceAsOf: string | null; thresholdCents: number }) {
+/** Resumo do período: a pagar (e previsto) e em atraso. Sem saldo previsto (2026-12-06). */
+export function PeriodSummary({ cal }: { cal: PaymentCalendar }) {
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Resumo do período">
+    <div className="grid grid-cols-2 gap-3" aria-label="Resumo do período">
       <Stat label="A pagar no período" value={eur(cal.totalCents - cal.estimatedCents)} note={cal.estimatedCents ? `+ ≈ ${eur(cal.estimatedCents)} previsto` : undefined} />
       <Stat
         label="Em atraso"
         value={eur(cal.overdue.totalCents - cal.overdue.estimatedCents)}
         tone={cal.overdue.totalCents ? "danger" : undefined}
         note={[cal.overdue.estimatedCents ? `+ ≈ ${eur(cal.overdue.estimatedCents)} previsto` : "", cal.noDue.length ? `${cal.noDue.length} sem vencimento` : ""].filter(Boolean).join(" · ") || undefined}
-      />
-      <Stat
-        label="Saldo previsto no fim"
-        value={cal.endBalanceCents === null ? "—" : eur(cal.endBalanceCents)}
-        tone={cal.endBalanceCents !== null && cal.endBalanceCents < thresholdCents ? "danger" : undefined}
-        note={balanceAsOf ? `a partir do extrato de ${dmy(balanceAsOf)}${cal.estimatedInBalanceCents ? ` · inclui ≈ ${eur(cal.estimatedInBalanceCents)} estimados` : ""}` : "sem extratos importados"}
-      />
-      <Stat
-        label="Abaixo do limite"
-        value={cal.firstBelow ? dmy(cal.firstBelow) : "Não"}
-        tone={cal.firstBelow ? "danger" : undefined}
-        note={`limite: ${eur(thresholdCents)}`}
       />
     </div>
   );
