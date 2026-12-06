@@ -20,7 +20,7 @@ import {
 } from "./application/use-cases/payables.use-cases.ts";
 import { GetCategoryCatalogUseCase, RemoveSubcategoryUseCase, SaveCategoryGroupUseCase, SaveSubcategoryUseCase } from "./application/use-cases/category-catalog.use-cases.ts";
 import { ListReceivedDocumentsUseCase, ReadWithAiUseCase, RetryReadingUseCase, StartManualEntryUseCase, SubmitDocumentsUseCase } from "./application/use-cases/intake.use-cases.ts";
-import { ConfirmInvoiceUseCase, DeleteDraftInvoiceUseCase, ReadInvoiceLinesUseCase, SuggestCategoriesUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
+import { BatchConfirmUseCase, ConfirmInvoiceUseCase, DeleteDraftInvoiceUseCase, ReadInvoiceLinesUseCase, SuggestCategoriesUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
 import { GetFinanceSettingsUseCase, UpdateFinanceSettingsUseCase } from "./application/use-cases/settings.use-cases.ts";
 import type {
   ConfirmBankSuggestionPort,
@@ -49,6 +49,7 @@ import type {
   ReadInvoiceLinesPort,
   SuggestCategoriesPort,
   DeleteDraftInvoicePort,
+  BatchConfirmPort,
   SaveInvoiceDraftPort,
   StartManualEntryPort,
   SubmitDocumentsPort,
@@ -77,6 +78,7 @@ export interface FinanceV2Module {
   readInvoiceLines: ReadInvoiceLinesPort;
   suggestCategories: SuggestCategoriesPort;
   deleteDraftInvoice: DeleteDraftInvoicePort;
+  batchConfirm: BatchConfirmPort;
   startManualEntry: StartManualEntryPort;
   listInvoices: ListInvoicesPort;
   getInvoice: GetInvoicePort;
@@ -166,6 +168,7 @@ function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApi
     getInvoice: new GetInvoiceUseCase(api),
     saveInvoiceDraft: new SaveInvoiceDraftUseCase(api),
     confirmInvoice: new ConfirmInvoiceUseCase(api),
+    batchConfirm: new BatchConfirmUseCase(api, new ConfirmInvoiceUseCase(api)),
     listReferenceData: new ListReferenceDataUseCase(api),
     registerPayment: new RegisterPaymentUseCase(api, () => new Date().toISOString().slice(0, 10)),
     openDocument: new OpenDocumentUseCase(api),

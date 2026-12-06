@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryDocumentIntakeAdapter, InMemoryFinanceStore, InMemoryInvoiceApiAdapter, type FakeTiming } from "../../adapters/out/in-memory-finance.adapters.ts";
 import { InvoiceNotConfirmableError } from "../../domain/entities/errors.ts";
-import { ConfirmInvoiceUseCase, DeleteDraftInvoiceUseCase } from "./invoice.use-cases.ts";
+import { BatchConfirmUseCase, ConfirmInvoiceUseCase, DeleteDraftInvoiceUseCase } from "./invoice.use-cases.ts";
 import { SubmitDocumentsUseCase } from "./intake.use-cases.ts";
 
 // Dados fictícios. Relógio manual: cada `tick()` corre o que estava agendado.
@@ -163,5 +163,25 @@ describe("Apagar uma fatura por rever (2026-12-06)", () => {
     await expect(uc.execute(confirmed.id, { reason: null })).rejects.toThrow(/Só se apagam faturas por rever/);
     expect(store.invoices.some((i) => i.id === confirmed.id)).toBe(true);
     await expect(uc.execute("ja-nao-existe", { reason: null })).resolves.toBeUndefined();
+  });
+});
+
+describe("«Confirmar as prontas» (2026-12-06)", () => {
+  it("prepara só as que cumprem a regra, confirma-as e deixa as outras por rever", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    const api = new InMemoryInvoiceApiAdapter(store);
+    const uc = new BatchConfirmUseCase(api, new ConfirmInvoiceUseCase(api));
+    const toReviewBefore = store.invoices.filter((i) => i.reviewStatus === "to_review").length;
+    const { ready, heldBack } = await uc.prepare(new Set());
+    expect(ready.length).toBeGreaterThan(0);
+    expect(ready.every((i) => i.readSource === "qr_at" && i.supplier.id)).toBe(true);
+    expect(ready.length + heldBack).toBe(toReviewBefore);
+    // A que tem linhas a ler fica de fora, mesmo que cumpra o resto.
+    const [first, ...rest] = ready;
+    const r = await uc.execute(ready.map((i) => i.id), new Set([first!.id]));
+    expect(r.skipped).toEqual([first!.id]);
+    expect(r.confirmed).toEqual(rest.map((i) => i.id));
+    expect(store.invoices.find((i) => i.id === first!.id)!.reviewStatus).toBe("to_review");
+    expect(store.invoices.filter((i) => i.reviewStatus === "to_review")).toHaveLength(heldBack + 1);
   });
 });

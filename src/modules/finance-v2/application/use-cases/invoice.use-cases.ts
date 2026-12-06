@@ -1,6 +1,7 @@
 import { InvoiceNotConfirmableError } from "../../domain/entities/errors.ts";
 import type { Category, FinanceInvoice, Supplier } from "../../domain/entities/invoice.ts";
-import { reviewIssues, supplierWithSameNif } from "../../domain/services/review.ts";
+import { hasLinesToCategorize, reviewIssues, supplierWithSameNif } from "../../domain/services/review.ts";
+import { batchExclusion } from "../../domain/services/batch-confirm.ts";
 import { canRegisterPayment, PaymentNotAllowedError, type RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
 import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import type {
@@ -13,6 +14,8 @@ import type {
   SaveInvoiceDraftPort,
   ReadInvoiceLinesPort,
   DeleteDraftInvoicePort,
+  BatchConfirmPort,
+  BatchConfirmResult,
 } from "../../domain/ports/in/finance.ports.ts";
 import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
 
@@ -109,6 +112,49 @@ export class SuggestCategoriesUseCase {
   }
   async execute(invoiceId: string): Promise<Array<{ lineId: string; categoryId: string }>> {
     return this.api.suggestCategories(invoiceId).catch(() => []);
+  }
+}
+
+/**
+ * «Confirmar as prontas» (2026-12-06). `prepare` pede ao servidor as categorias das linhas vazias das
+ * candidatas (como ao abrir a revisão) e devolve só as que cumprem `batchExclusion`; `execute` volta a
+ * ler e a verificar CADA uma antes de a confirmar (pode ter mudado) e segue mesmo que uma falhe.
+ */
+export class BatchConfirmUseCase implements BatchConfirmPort {
+  private readonly api: InvoiceApiPort;
+  private readonly confirm: ConfirmInvoicePort;
+  constructor(api: InvoiceApiPort, confirm: ConfirmInvoicePort) {
+    this.api = api;
+    this.confirm = confirm;
+  }
+
+  async prepare(pendingLines: ReadonlySet<string>): Promise<{ ready: FinanceInvoice[]; heldBack: number }> {
+    const before = await this.api.list();
+    const worthSuggesting = before.filter((i) => hasLinesToCategorize(i) && i.readSource === "qr_at" && i.supplier.id && !pendingLines.has(i.id));
+    for (const inv of worthSuggesting) await this.api.suggestCategories(inv.id).catch(() => []);
+    const all = await this.api.list();
+    const toReview = all.filter((i) => i.reviewStatus === "to_review");
+    const ready = toReview.filter((i) => batchExclusion(i, { pendingLines, all }) === null);
+    return { ready, heldBack: toReview.length - ready.length };
+  }
+
+  async execute(ids: readonly string[], pendingLines: ReadonlySet<string>): Promise<BatchConfirmResult> {
+    const result: BatchConfirmResult = { confirmed: [], skipped: [], failed: [] };
+    for (const id of ids) {
+      const all = await this.api.list();
+      const inv = all.find((i) => i.id === id);
+      if (!inv || batchExclusion(inv, { pendingLines, all }) !== null) {
+        result.skipped.push(id);
+        continue;
+      }
+      try {
+        await this.confirm.execute(inv);
+        result.confirmed.push(id);
+      } catch (e) {
+        result.failed.push({ id, message: e instanceof InvoiceNotConfirmableError ? e.reasons.join(" · ") : e instanceof Error ? e.message : "Não foi possível confirmar." });
+      }
+    }
+    return result;
   }
 }
 

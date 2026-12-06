@@ -6,6 +6,7 @@ import { InMemoryFinanceStore, type FakeTiming } from "../out/in-memory-finance.
 import { buildFinanceV2Module, FinanceV2Provider } from "../../finance-v2.module.tsx";
 import { ReadingBar } from "./ReadingBar.tsx";
 import { ReviewPage } from "./ReviewPage.tsx";
+import { InvoicesPage } from "./InvoicesPage.tsx";
 import { PeriodProvider } from "./period-context.tsx";
 import { InvoiceSheetPage } from "./InvoiceSheetPage.tsx";
 import { useFinanceData } from "./use-finance-data.ts";
@@ -97,6 +98,33 @@ describe("Apagar uma fatura repetida (2026-12-06)", () => {
     renderAt(`${REVIEW_PATH}/${confirmed.id}`, store);
     expect(await screen.findByText("Fatura confirmada")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apagar" })).not.toBeInTheDocument();
+  });
+});
+
+describe("«Confirmar as prontas» na lista (2026-12-06)", () => {
+  it("mostra o lote com a repartição por categoria, confirma e as outras ficam por rever", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    const mod = buildFinanceV2Module(store);
+    render(
+      <FinanceV2Provider module={mod}>
+        <MemoryRouter initialEntries={[`${INVOICES_PATH}?tab=por-rever`]}>
+          <Routes>
+            <Route path={INVOICES_PATH} element={<PeriodProvider><InvoicesPage /></PeriodProvider>} />
+          </Routes>
+        </MemoryRouter>
+      </FinanceV2Provider>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Confirmar as prontas" }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = await within(dialog).findByRole("button", { name: /^Confirmar (1 fatura|as \d+)$/ });
+    expect(dialog).toHaveTextContent(/ficam para rever/);
+    expect(dialog).toHaveTextContent(/Total/);
+    const before = store.invoices.filter((i) => i.reviewStatus === "to_review").length;
+    await userEvent.click(confirm);
+    expect(await within(await screen.findByRole("dialog")).findByText(/faturas? confirmadas?/)).toBeInTheDocument();
+    const after = store.invoices.filter((i) => i.reviewStatus === "to_review").length;
+    expect(after).toBeLessThan(before);
+    expect(after).toBeGreaterThan(0);
   });
 });
 
