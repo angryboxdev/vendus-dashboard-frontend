@@ -32,7 +32,7 @@ import { BatchConfirmDialog } from "./BatchConfirmDialog.tsx";
 import { OriginIcon } from "./OriginIcon.tsx";
 import { useBatchRun, type BatchRunState } from "./use-batch-run.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
-import { READ_SOURCE_LABEL, dmy, eur, todayYmd } from "./format.ts";
+import { READ_SOURCE_LABEL, dmy, eur, shortName, todayYmd, weekdayShort } from "./format.ts";
 import { PaymentStateBadge } from "./PaymentStateBadge.tsx";
 import { DueLabel } from "./DueLabel.tsx";
 import { dueLabel, dueUrgency } from "../../domain/entities/due-date.ts";
@@ -289,10 +289,10 @@ export function InvoicesPage() {
                 <table className={TABLE}>
                   <thead className={THEAD}>
                     <tr>
+                      <SortTh label="Data" col="issueDate" sort={sort} onSort={sortBy} />
                       <SortTh label="Nº" col="launched" sort={sort} onSort={sortBy} title="Número de lançamento — a ordem em que as faturas entraram na app" />
                       <SortTh label="Fornecedor" col="supplier" sort={sort} onSort={sortBy} />
                       <SortTh label="Número" col="number" sort={sort} onSort={sortBy} />
-                      <SortTh label="Data" col="issueDate" sort={sort} onSort={sortBy} />
                       <SortTh label="Vencimento" col="dueDate" sort={sort} onSort={sortBy} />
                       <th className={TH}>Categoria</th>
                       <SortTh label="Total" col="total" sort={sort} onSort={sortBy} align="right" />
@@ -302,15 +302,20 @@ export function InvoicesPage() {
                   <tbody>
                     {sorted.map(({ invoice: i, state }) => (
                       <tr key={i.id} className={`${TR} cursor-pointer`} onClick={() => navigate(mod.paths.sheet(i.id), { state: { ids: sorted.map((x) => x.invoice.id) } })}>
-                        <td className={`${TD} w-16 whitespace-nowrap tabular-nums text-ink-muted`} title={`Lançada a ${dmy(i.origin.at.slice(0, 10))} às ${i.origin.at.slice(11, 16)}`}>
+                        {/* Data à frente: o dia em destaque e, pequeno, o dia da semana (2026-12-06). */}
+                        <td className={`${TD} w-16 text-center`} title={dmy(i.issueDate)}>
+                          <span className="block text-base font-semibold leading-5 tabular-nums text-navy-900">{+i.issueDate.slice(8, 10)}</span>
+                          <span className="block whitespace-nowrap text-[11px] leading-4 text-ink-muted">{weekdayShort(i.issueDate, period.kind !== "month")}</span>
+                        </td>
+                        <td className={`${TD} w-14 whitespace-nowrap tabular-nums text-ink-muted`} title={`Lançada a ${dmy(i.origin.at.slice(0, 10))} às ${i.origin.at.slice(11, 16)}`}>
                           {i.entryNumber ?? "—"}
                         </td>
-                        <td className={TD}>
-                          <span className="font-medium text-navy-900">{i.supplier.name}</span>
-                          {i.documentType === "credit_note" && <span className="ml-2 rounded-md bg-surface-soft px-1.5 py-0.5 text-xs text-ink-secondary">Nota de crédito</span>}
+                        {/* Uma só linha: as 3 primeiras palavras e «…»; o nome inteiro ao passar o rato. */}
+                        <td className={`${TD} whitespace-nowrap`} title={i.supplier.name}>
+                          <span className="font-medium text-navy-900">{shortName(i.supplier.name)}</span>
+                          {i.documentType === "credit_note" && <span className="ml-2 rounded-md bg-surface-soft px-1.5 py-0.5 text-[11px] font-medium text-ink-secondary" title="Nota de crédito">NC</span>}
                         </td>
-                        <td className={`${TD} tabular-nums`}>{i.number}</td>
-                        <td className={`${TD} tabular-nums`}>{dmy(i.issueDate)}</td>
+                        <td className={`${TD} whitespace-nowrap tabular-nums`}>{i.number}</td>
                         <td className={`${TD} tabular-nums`}>
                           {outstandingCents(state) > 0 && dueLabel(dueUrgency(i.dueDate, today)) ? (
                             <span className="flex flex-col"><span>{dmy(i.dueDate)}</span><span className="text-xs"><DueLabel dueDate={i.dueDate} today={today} /></span></span>
