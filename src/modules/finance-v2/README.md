@@ -247,7 +247,10 @@ desligar é pelo script). «Por rever» mostra a origem de cada documento (`Orig
 câmara = fotografia, download = importada, lápis = à mão). A barra de «Todas» ficou em duas linhas: período,
 pesquisa e Lista/Calendário em cima; por baixo, leve, Todas/Por pagar/Pagas e «Período pela …» num menu.
 O calendário deixou de mostrar o saldo previsto e o limite (num restaurante o dinheiro entra todos os dias,
-sem entradas programadas) e os contornos vermelhos; o painel do dia usa linhas compactas (`PanelRows`).
+sem entradas programadas) e os contornos vermelhos; o painel do dia usa linhas compactas (`PanelRows`). Os atrasados
+aparecem pelo nome no dia em que venceram (ponto vermelho, sem contorno) e a faixa «Em atraso» mostra só os
+do período à vista, com o dia de cada um; os de antes ficam contados («+ N de antes»). Dia em que tudo o que
+vencia está pago: ✓ verde (`allPaid`) e o painel abre com a lista dos pagos.
 
 **Rapidez (2026-12-06, «rápido, claro e fluido»).** Medido: cada entrada em Faturas lia tudo de novo e,
 na lista, pedia os movimentos do banco de cada fatura conciliada (95 pedidos em 16 rondas na Angry Box).

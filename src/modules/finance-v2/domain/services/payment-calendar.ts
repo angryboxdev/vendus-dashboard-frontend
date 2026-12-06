@@ -8,8 +8,10 @@ import { isOpen } from "./payables.ts";
  * Decisões (recomendações aceites pelo utilizador):
  * - mês (semanas completas, segunda a domingo) e semana;
  * - em cada dia, o que vence nesse dia; os já pagos ficam à parte («3 pagas»);
- * - os atrasados NÃO se espalham pelos dias passados: vão para a faixa «Em atraso» (o dia original
- *   só guarda uma marca discreta);
+ * - os atrasados aparecem no dia em que venceram, pelo nome (2026-12-06: a bolinha sozinha não dizia
+ *   nada), e na faixa «Em atraso» — que mostra só os do período à vista; os de antes ficam contados
+ *   (`overdue.earlier`) para não se perderem;
+ * - um dia em que tudo o que vencia está pago fica «tudo pago» (`allPaid`);
  * - «carga do dia»: 0–4 pela quantia a pagar, relativa ao dia mais pesado do intervalo;
  * - saldo previsto: o saldo do último extrato menos as saídas previstas, dia a dia, a partir de hoje
  *   (os atrasados contam hoje — são para pagar já); inclui as estimativas, e diz quanto delas.
@@ -33,8 +35,13 @@ export interface CalendarDay {
   due: PayableItem[];
   /** Já pagos (ou a confirmar no banco) com vencimento neste dia. */
   paid: PayableItem[];
-  /** Atrasados cujo vencimento original foi neste dia (marca discreta). */
+  /** Em aberto, vencidos neste dia (dia passado): aparecem pelo nome, a vermelho discreto. */
+  overdue: PayableItem[];
+  /** = `overdue.length` (compatibilidade). */
   overdueMarks: number;
+  overdueCents: number;
+  /** Venciam pagamentos neste dia e estão todos pagos (nada em aberto). */
+  allPaid: boolean;
   totalCents: number;
   estimatedCents: number;
   /** 0 = nada; 1–4 = carga relativa. */
@@ -50,7 +57,8 @@ export interface PaymentCalendar {
   from: string;
   to: string;
   days: CalendarDay[];
-  overdue: { items: PayableItem[]; totalCents: number; estimatedCents: number };
+  /** Atrasados com vencimento no período à vista (+ quantos e quanto de antes dele). */
+  overdue: { items: PayableItem[]; totalCents: number; estimatedCents: number; earlier: { count: number; totalCents: number } };
   noDue: PayableItem[];
   totalCents: number;
   estimatedCents: number;
@@ -111,14 +119,19 @@ export function buildPaymentCalendar(
   for (let d = range.from; d <= range.to; d = addDays(d, 1)) {
     const onDay = items.filter((i) => i.dueDate === d && i.kind !== "credit_note");
     const due = d >= today ? onDay.filter(isOpen) : [];
+    const late = d < today ? onDay.filter(isOpen) : [];
+    const paid = onDay.filter((i) => !isOpen(i));
     days.push({
       date: d,
       inScope: d >= range.scopeFrom && d <= range.scopeTo,
       isToday: d === today,
       isPast: d < today,
       due,
-      paid: onDay.filter((i) => !isOpen(i)),
-      overdueMarks: d < today ? onDay.filter(isOpen).length : 0,
+      paid,
+      overdue: late,
+      overdueMarks: late.length,
+      overdueCents: late.reduce((s, i) => s + i.openCents, 0),
+      allPaid: paid.length > 0 && due.length === 0 && late.length === 0,
       totalCents: sum(due, false) + sum(due, true),
       estimatedCents: sum(due, true),
       load: 0,
@@ -157,12 +170,20 @@ export function buildPaymentCalendar(
   }
 
   const inScopeDays = days.filter((d) => d.inScope);
+  // A faixa mostra os atrasados do período à vista; os de antes só contados.
+  const inView = overdueItems.filter((i) => i.dueDate! >= range.scopeFrom && i.dueDate! <= range.scopeTo);
+  const earlier = overdueItems.filter((i) => i.dueDate! < range.scopeFrom);
   return {
     scope,
     from: range.from,
     to: range.to,
     days,
-    overdue: { items: overdueItems, totalCents: overdueItems.reduce((s, i) => s + i.openCents, 0), estimatedCents: sum(overdueItems, true) },
+    overdue: {
+      items: inView,
+      totalCents: inView.reduce((s, i) => s + i.openCents, 0),
+      estimatedCents: sum(inView, true),
+      earlier: { count: earlier.length, totalCents: earlier.reduce((s, i) => s + i.openCents, 0) },
+    },
     noDue,
     totalCents: inScopeDays.reduce((s, d) => s + d.totalCents, 0),
     estimatedCents: inScopeDays.reduce((s, d) => s + d.estimatedCents, 0),

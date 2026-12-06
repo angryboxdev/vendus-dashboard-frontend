@@ -1,5 +1,6 @@
 import type { PaymentCalendar } from "../../../domain/services/payment-calendar.ts";
 import type { PayableItem } from "../../../domain/services/payables.ts";
+import { IconCheck } from "../../../../../components/ui/index.ts";
 import { GLASS_CARD } from "../glass.ts";
 import { ItemChip } from "./calendar-parts.tsx";
 import { DOW_SHORT, dayNum, shortEur } from "./calendar-format.ts";
@@ -20,7 +21,7 @@ export function CalendarGrid({ cal, selectedDay, onSelectDay, showPaid, onOpen }
       </div>
       <div className="grid grid-cols-7">
         {cal.days.map((d, k) => {
-          const extra = d.due.length - max;
+          const extra = d.overdue.length + d.due.length - max;
           return (
             <div
               key={d.date}
@@ -42,12 +43,18 @@ export function CalendarGrid({ cal, selectedDay, onSelectDay, showPaid, onOpen }
             >
               <div className="flex items-center gap-1">
                 <span className={`grid h-6 w-6 place-items-center rounded-full text-xs tabular-nums ${d.isToday ? "bg-brand-600 font-semibold text-white" : d.isPast ? "text-ink-muted" : "text-navy-900"}`}>{dayNum(d.date)}</span>
-                {d.overdueMarks > 0 && <span className="h-1.5 w-1.5 rounded-full bg-red-500" title="Venceu e está em atraso" aria-hidden />}
-                {d.totalCents > 0 && <span className="ml-auto text-[11px] font-semibold tabular-nums text-navy-900">{shortEur(d.totalCents)}</span>}
+                {d.allPaid && (
+                  <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-emerald-50 text-emerald-600" title="Todos os pagamentos deste dia estão pagos">
+                    <IconCheck size={11} />
+                    <span className="sr-only">Tudo pago</span>
+                  </span>
+                )}
+                {d.totalCents + d.overdueCents > 0 && <span className="ml-auto text-[11px] font-semibold tabular-nums text-navy-900">{shortEur(d.totalCents + d.overdueCents)}</span>}
               </div>
               <div className="flex min-w-0 flex-col gap-0.5">
-                {d.due.slice(0, max).map((i) => (
-                  <ItemChip key={i.key} item={i} onClick={() => onOpen(i)} />
+                {/* Atrasados pelo nome no dia em que venceram (antes só uma bolinha), depois os a vencer. */}
+                {[...d.overdue, ...d.due].slice(0, max).map((i) => (
+                  <ItemChip key={i.key} item={i} late={d.overdue.includes(i)} onClick={() => onOpen(i)} />
                 ))}
                 {extra > 0 && <span className="px-1 text-[11px] text-ink-secondary">+{extra} mais</span>}
                 {showPaid && d.paid.length > 0 && <span className="px-1 text-[11px] text-emerald-700">✓ {d.paid.length} {d.paid.length === 1 ? "paga" : "pagas"}</span>}
