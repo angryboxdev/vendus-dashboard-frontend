@@ -40,6 +40,9 @@ describe("Calendário de pagamentos", () => {
     const panel = screen.getByLabelText(/^Dia \d{2}\/12\/2026$/);
     expect(within(panel).getByText("Imobiliária Central")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Pagar tudo deste dia" })).toBeTruthy();
+    // Feriado na grelha (bandeirinha com o nome) e no painel do dia (8 de dezembro, nos dados fictícios).
+    expect(await within(grid).findByTitle("Feriado: Imaculada Conceição")).toBeTruthy();
+    expect(within(panel).getByText(/Feriado: Imaculada Conceição/)).toBeTruthy();
     // Sem saldo previsto (2026-12-06): nem no resumo, nem nas células, nem no painel, nem o limite.
     expect(screen.queryByText(/saldo/i)).toBeNull();
     expect(screen.queryByLabelText("Limite do saldo")).toBeNull();

@@ -1,5 +1,6 @@
 import type { LucideIcon, LucideProps } from "lucide-react";
 import {
+  Flag,
   List,
   ZoomIn,
   ZoomOut,
@@ -106,6 +107,8 @@ export const APP_ICONS = {
   /** Origem «recebida por email» (finance-v2). */
   mail: wrap(Mail),
   list: wrap(List),
+  /** Feriado (calendário de pagamentos). */
+  holiday: wrap(Flag),
   download: wrap(Download),
   upload: wrap(Upload),
   columns: wrap(Columns3),

@@ -250,7 +250,9 @@ O calendário deixou de mostrar o saldo previsto e o limite (num restaurante o d
 sem entradas programadas) e os contornos vermelhos; o painel do dia usa linhas compactas (`PanelRows`). Os atrasados
 aparecem pelo nome no dia em que venceram (ponto vermelho, sem contorno) e a faixa «Em atraso» mostra só os
 do período à vista, com o dia de cada um; os de antes ficam contados («+ N de antes»). Dia em que tudo o que
-vencia está pago: ✓ verde (`allPaid`) e o painel abre com a lista dos pagos.
+vencia está pago: ✓ verde (`allPaid`) e o painel abre com a lista dos pagos. Feriados: bandeirinha no dia (nome ao passar
+o rato; na semana, por escrito) e no painel do dia; vêm do calendário da empresa (`HolidaysPort` →
+`GET /api/calendar?kinds=holiday`, o mesmo do RH), nunca impedem o calendário (falha = sem feriados).
 
 **Rapidez (2026-12-06, «rápido, claro e fluido»).** Medido: cada entrada em Faturas lia tudo de novo e,
 na lista, pedia os movimentos do banco de cada fatura conciliada (95 pedidos em 16 rondas na Angry Box).

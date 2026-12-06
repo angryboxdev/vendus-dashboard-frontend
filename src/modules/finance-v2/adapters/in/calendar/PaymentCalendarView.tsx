@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import type { Holiday } from "../../../domain/entities/holiday.ts";
+import { useFinanceV2Module } from "../../../finance-v2.module.tsx";
 import { Button, IconChevronLeft, IconChevronRight } from "../../../../../components/ui/index.ts";
 import { buildPaymentCalendar, calendarTitle, shiftAnchor, type CalendarScope } from "../../../domain/services/payment-calendar.ts";
 import type { PayableItem } from "../../../domain/services/payables.ts";
@@ -27,8 +29,20 @@ export function PaymentCalendarView({ items, today, onOpen, onPay }: {
   const [showPaid, setShowPaid] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
 
+  const mod = useFinanceV2Module();
   const effectiveScope = scope;
   const cal = useMemo(() => buildPaymentCalendar(items, { scope: effectiveScope, anchor, today, balance: null, thresholdCents: 0 }), [items, effectiveScope, anchor, today]);
+  // Feriados da empresa nos dias da grelha (só informação: sem eles, o calendário funciona igual).
+  const [holidays, setHolidays] = useState<{ key: string; byDay: ReadonlyMap<string, Holiday> }>({ key: "", byDay: new Map() });
+  const rangeKey = `${cal.from}|${cal.to}`;
+  useEffect(() => {
+    let alive = true;
+    void mod.listHolidays.execute(cal.from, cal.to).then((list) => alive && setHolidays({ key: rangeKey, byDay: new Map(list.map((h) => [h.date, h])) }));
+    return () => {
+      alive = false;
+    };
+  }, [mod, cal.from, cal.to, rangeKey]);
+  const holidayByDay = holidays.key === rangeKey ? holidays.byDay : new Map<string, Holiday>();
   const selection: Selection = {
     isSelected: (k) => selected.includes(k),
     toggle: (k) => setSelected(selected.includes(k) ? selected.filter((x) => x !== k) : [...selected, k]),
@@ -63,8 +77,8 @@ export function PaymentCalendarView({ items, today, onOpen, onPay }: {
       <OverdueBand cal={cal} selection={selection} onOpen={onOpen} />
 
       <div className={day ? "grid gap-4 xl:grid-cols-[minmax(0,1fr)_440px]" : "space-y-4"}>
-        <CalendarGrid cal={cal} selectedDay={selectedDay} onSelectDay={setSelectedDay} showPaid={showPaid} onOpen={onOpen} />
-        {day && <DayPanel key={day.date} day={day} selection={selection} onOpen={onOpen} onClose={() => setSelectedDay(null)} onPayDay={pay} />}
+        <CalendarGrid cal={cal} holidays={holidayByDay} selectedDay={selectedDay} onSelectDay={setSelectedDay} showPaid={showPaid} onOpen={onOpen} />
+        {day && <DayPanel key={day.date} day={day} holiday={holidayByDay.get(day.date) ?? null} selection={selection} onOpen={onOpen} onClose={() => setSelectedDay(null)} onPayDay={pay} />}
       </div>
 
       {selectedItems.length > 0 && (

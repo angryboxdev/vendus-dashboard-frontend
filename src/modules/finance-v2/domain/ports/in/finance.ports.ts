@@ -1,3 +1,4 @@
+import type { Holiday } from "../../entities/holiday.ts";
 import type { BankBalance } from "../../services/payment-calendar.ts";
 import type { BankPaymentSuggestion } from "../out/bank-suggestions.port.ts";
 import type { Category, FinanceInvoice, Supplier } from "../../entities/invoice.ts";
@@ -158,6 +159,11 @@ export interface ReadWithAiPort {
 
 export interface ReadInvoiceLinesPort {
   execute(invoiceId: string): Promise<FinanceInvoice>;
+}
+
+/** Feriados da empresa para o calendário de pagamentos (2026-12-06). Nunca falha (lista vazia). */
+export interface ListHolidaysPort {
+  execute(from: string, to: string): Promise<Holiday[]>;
 }
 
 /** «Confirmar as prontas» (2026-12-06): preparar o lote (sugere categorias e revê) e confirmar. */

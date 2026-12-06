@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Button } from "../../../../../components/ui/index.ts";
+import { AppIcon, Button } from "../../../../../components/ui/index.ts";
+import type { Holiday } from "../../../domain/entities/holiday.ts";
 import type { CalendarDay, PaymentCalendar } from "../../../domain/services/payment-calendar.ts";
 import type { PayableItem } from "../../../domain/services/payables.ts";
 import { dmy, eur } from "../format.ts";
@@ -120,7 +121,7 @@ function PanelRows({ items, selection, onOpen, selectable = true }: { items: Pay
 }
 
 /** Painel do dia escolhido: o que vence e os já pagos (recolhidos). */
-export function DayPanel({ day, selection, onOpen, onClose, onPayDay }: { day: CalendarDay; selection: Selection; onOpen: (i: PayableItem) => void; onClose: () => void; onPayDay: (items: PayableItem[]) => void }) {
+export function DayPanel({ day, holiday = null, selection, onOpen, onClose, onPayDay }: { day: CalendarDay; holiday?: Holiday | null; selection: Selection; onOpen: (i: PayableItem) => void; onClose: () => void; onPayDay: (items: PayableItem[]) => void }) {
   // Dia «tudo pago»: abre já com a lista dos pagos (é o que se quer ver ao clicar).
   const [showPaid, setShowPaid] = useState(day.allPaid);
   return (
@@ -128,6 +129,11 @@ export function DayPanel({ day, selection, onOpen, onClose, onPayDay }: { day: C
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <p className="font-semibold text-navy-900">{longDay(day.date)}</p>
+          {holiday && (
+            <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-brand-600">
+              <AppIcon name="holiday" size={12} /> Feriado: {holiday.name}
+            </p>
+          )}
           <p className="text-xs text-ink-secondary">
             {day.allPaid
               ? `Tudo pago · ${day.paid.length} ${day.paid.length === 1 ? "pagamento" : "pagamentos"}`
