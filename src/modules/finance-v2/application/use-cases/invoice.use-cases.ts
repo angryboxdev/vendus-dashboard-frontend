@@ -100,6 +100,17 @@ export class OpenDocumentUseCase implements OpenDocumentPort {
   }
 }
 
+/** Sugerir categorias às linhas sem categoria de uma fatura por rever (2026-12-06). Nunca falha a revisão. */
+export class SuggestCategoriesUseCase {
+  private readonly api: InvoiceApiPort;
+  constructor(api: InvoiceApiPort) {
+    this.api = api;
+  }
+  async execute(invoiceId: string): Promise<Array<{ lineId: string; categoryId: string }>> {
+    return this.api.suggestCategories(invoiceId).catch(() => []);
+  }
+}
+
 /** «Ler linhas» (decisão A, 2026-12-05): só numa fatura por rever. */
 export class ReadInvoiceLinesUseCase implements ReadInvoiceLinesPort {
   private readonly api: InvoiceApiPort;

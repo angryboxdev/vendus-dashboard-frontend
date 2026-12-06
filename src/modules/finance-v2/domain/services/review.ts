@@ -28,6 +28,28 @@ const FIELD_LABEL: Record<InvoiceField, string> = {
 const eur = (cents: number) =>
   (cents / 100).toLocaleString("pt-PT", { style: "currency", currency: "EUR" });
 
+/** Há linhas lidas sem categoria (as acrescentadas para acertar o total são do utilizador)? */
+export function hasLinesToCategorize(invoice: Pick<FinanceInvoice, "lines" | "reviewStatus">): boolean {
+  return invoice.reviewStatus === "to_review" && invoice.lines.some((l) => l.categoryId === null && !l.addedToReconcile && l.description.trim() !== "");
+}
+
+/**
+ * Junta as categorias sugeridas pelo servidor ao rascunho local: só nas linhas que continuam sem
+ * categoria — o que o utilizador entretanto escolheu fica (2026-12-06).
+ */
+export function mergeSuggestedCategories<T extends Pick<FinanceInvoice, "lines">>(invoice: T, suggestions: ReadonlyArray<{ lineId: string; categoryId: string }>): T {
+  if (!suggestions.length) return invoice;
+  const by = new Map(suggestions.map((s) => [s.lineId, s.categoryId]));
+  let changed = false;
+  const lines = invoice.lines.map((l) => {
+    const cat = by.get(l.id);
+    if (!cat || l.categoryId !== null) return l;
+    changed = true;
+    return { ...l, categoryId: cat };
+  });
+  return changed ? { ...invoice, lines } : invoice;
+}
+
 export function linesTotalCents(invoice: FinanceInvoice): number {
   return invoice.lines.reduce((sum, l) => sum + l.totalCents, 0);
 }

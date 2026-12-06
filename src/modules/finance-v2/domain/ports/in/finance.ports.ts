@@ -159,3 +159,7 @@ export interface ReadWithAiPort {
 export interface ReadInvoiceLinesPort {
   execute(invoiceId: string): Promise<FinanceInvoice>;
 }
+
+export interface SuggestCategoriesPort {
+  execute(invoiceId: string): Promise<Array<{ lineId: string; categoryId: string }>>;
+}

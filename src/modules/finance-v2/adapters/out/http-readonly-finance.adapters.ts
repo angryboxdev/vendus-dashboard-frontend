@@ -12,7 +12,7 @@ import { mergeManualPayment, usageOf } from "./in-memory-finance.adapters.ts";
 import type { CommitmentDraft, Obligation } from "../../domain/entities/obligation.ts";
 import type { PayablesPort } from "../../domain/ports/out/payables.port.ts";
 import type { BatchPlan } from "../../domain/services/batch-payment.ts";
-import type { InvoiceApiPort, InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
+import type { CategorySuggestion, InvoiceApiPort, InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
 import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
 
@@ -291,6 +291,11 @@ export class HttpReadOnlyInvoiceApiAdapter implements InvoiceApiPort {
   async readLines(invoiceId: string): Promise<FinanceInvoice> {
     void invoiceId;
     throw new Error("Com dados reais o protótipo é só de leitura.");
+  }
+  /** Só de leitura: não grava sugestões. */
+  async suggestCategories(invoiceId: string): Promise<CategorySuggestion[]> {
+    void invoiceId;
+    return [];
   }
   async openDocument(invoiceId: string): Promise<InvoiceDocument | null> {
     const inv = await this.get(invoiceId);
