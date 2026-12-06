@@ -1,3 +1,7 @@
+import { HttpRecurrencesAdapter } from "./adapters/out/http-recurrences.adapter.ts";
+import { InMemoryRecurrencesAdapter } from "./adapters/out/in-memory-recurrences.adapter.ts";
+import { GetRecurrenceMonthUseCase, LinkOccurrenceInvoiceUseCase, ListRecurrencesUseCase } from "./application/use-cases/recurrence.use-cases.ts";
+import type { RecurrencesPort } from "./domain/ports/out/recurrences.port.ts";
 import { FakeHolidaysAdapter, HttpHolidaysAdapter } from "./adapters/out/http-holidays.adapter.ts";
 import { ListHolidaysUseCase } from "./application/use-cases/holiday.use-cases.ts";
 import type { HolidaysPort } from "./domain/ports/out/holidays.port.ts";
@@ -54,6 +58,9 @@ import type {
   DeleteDraftInvoicePort,
   BatchConfirmPort,
   ListHolidaysPort,
+  GetRecurrenceMonthPort,
+  ListRecurrencesPort,
+  LinkOccurrenceInvoicePort,
   SaveInvoiceDraftPort,
   StartManualEntryPort,
   SubmitDocumentsPort,
@@ -86,6 +93,11 @@ export interface FinanceV2Module {
   deleteDraftInvoice: DeleteDraftInvoicePort;
   batchConfirm: BatchConfirmPort;
   listHolidays: ListHolidaysPort;
+  getRecurrenceMonth: GetRecurrenceMonthPort;
+  listRecurrences: ListRecurrencesPort;
+  linkOccurrenceInvoice: LinkOccurrenceInvoicePort;
+  /** Ouvir as recorrências (associar fatura, dados relidos). */
+  subscribeRecurrences: (listener: () => void) => () => void;
   startManualEntry: StartManualEntryPort;
   listInvoices: ListInvoicesPort;
   getInvoice: GetInvoicePort;
@@ -124,14 +136,14 @@ function previewUrl(file: IncomingFile): string | null {
  */
 // eslint-disable-next-line react-refresh/only-export-components
 export function buildFinanceV2Module(store = new InMemoryFinanceStore({}, previewUrl)): FinanceV2Module {
-  return compose("fake", new InMemoryDocumentIntakeAdapter(store), new InMemoryInvoiceApiAdapter(store), new InMemoryFinanceSettingsAdapter(store), new InMemoryCategoryCatalogAdapter(store), new InMemoryPayablesAdapter(store), new InMemoryBankSuggestionsAdapter(store, today), new FakeHolidaysAdapter(), (l) => store.subscribe(l));
+  return compose("fake", new InMemoryDocumentIntakeAdapter(store), new InMemoryInvoiceApiAdapter(store), new InMemoryFinanceSettingsAdapter(store), new InMemoryCategoryCatalogAdapter(store), new InMemoryPayablesAdapter(store), new InMemoryBankSuggestionsAdapter(store, today), new FakeHolidaysAdapter(), new InMemoryRecurrencesAdapter(store, today), (l) => store.subscribe(l));
 }
 
 /** Dados reais do mês de referência (novembro de 2026), só de leitura. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function buildRealFinanceV2Module(from = "2026-11-01", to = "2026-11-30"): FinanceV2Module {
   const src = new HttpReadOnlyFinanceSource(from, to);
-  return compose("real", new HttpReadOnlyIntakeAdapter(src), new HttpReadOnlyInvoiceApiAdapter(src), new HttpReadOnlySettingsAdapter(src), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpReadOnlyPayablesAdapter(src), new HttpReadOnlyBankSuggestionsAdapter(src), new HttpHolidaysAdapter(), (l) => src.subscribe(l));
+  return compose("real", new HttpReadOnlyIntakeAdapter(src), new HttpReadOnlyInvoiceApiAdapter(src), new HttpReadOnlySettingsAdapter(src), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpReadOnlyPayablesAdapter(src), new HttpReadOnlyBankSuggestionsAdapter(src), new HttpHolidaysAdapter(), new HttpRecurrencesAdapter(src), (l) => src.subscribe(l));
 }
 
 /**
@@ -143,7 +155,7 @@ export function buildLiveFinanceV2Module(): FinanceV2Module {
   const src = new HttpLiveFinanceSource();
   const intake = new HttpLiveIntakeAdapter(src);
   // A UI ouve a fila (a ler / lida) E as faturas: o subscribe da fila já inclui o das faturas.
-  return { ...compose("live", intake, new HttpLiveInvoiceApiAdapter(src), new HttpLiveSettingsAdapter(), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpLivePayablesAdapter(src, today), new HttpLiveBankSuggestionsAdapter(src), new HttpHolidaysAdapter(), (l) => intake.subscribe(l), LIVE_PATHS), revalidate: () => src.revalidate() };
+  return { ...compose("live", intake, new HttpLiveInvoiceApiAdapter(src), new HttpLiveSettingsAdapter(), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpLivePayablesAdapter(src, today), new HttpLiveBankSuggestionsAdapter(src), new HttpHolidaysAdapter(), new HttpRecurrencesAdapter(src), (l) => intake.subscribe(l), LIVE_PATHS), revalidate: () => src.revalidate() };
 }
 
 /** Interruptor do novo ecrã por empresa (piloto): lido antes de montar o ecrã. */
@@ -159,7 +171,7 @@ const today = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApiPort, settings: FinanceSettingsPort, catalog: CategoryCatalogPort, payables: PayablesPort, bank: BankSuggestionsPort, holidays: HolidaysPort, subscribe: (l: () => void) => () => void, paths: FinancePaths = PROTOTYPE_PATHS): FinanceV2Module {
+function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApiPort, settings: FinanceSettingsPort, catalog: CategoryCatalogPort, payables: PayablesPort, bank: BankSuggestionsPort, holidays: HolidaysPort, recurrences: RecurrencesPort, subscribe: (l: () => void) => () => void, paths: FinancePaths = PROTOTYPE_PATHS): FinanceV2Module {
   return {
     dataMode,
     paths,
@@ -177,6 +189,10 @@ function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApi
     confirmInvoice: new ConfirmInvoiceUseCase(api),
     batchConfirm: new BatchConfirmUseCase(api, new ConfirmInvoiceUseCase(api)),
     listHolidays: new ListHolidaysUseCase(holidays),
+    getRecurrenceMonth: new GetRecurrenceMonthUseCase(recurrences, api, today),
+    listRecurrences: new ListRecurrencesUseCase(recurrences),
+    linkOccurrenceInvoice: new LinkOccurrenceInvoiceUseCase(recurrences),
+    subscribeRecurrences: (l) => recurrences.subscribe(l),
     listReferenceData: new ListReferenceDataUseCase(api),
     registerPayment: new RegisterPaymentUseCase(api, () => new Date().toISOString().slice(0, 10)),
     openDocument: new OpenDocumentUseCase(api),

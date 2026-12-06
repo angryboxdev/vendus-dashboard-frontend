@@ -8,11 +8,21 @@ export interface RecurrenceDto {
   supplierId: string | null;
   supplierName: string;
   costCenterCategoryId: string | null;
+  type?: string;
+  estimatedAmountCents?: number;
+  dayOfMonth?: number;
+  status?: "active" | "paused" | "closed";
+  startDate?: string;
+  endDate?: string | null;
+  closedAt?: string | null;
+  pausedAt?: string | null;
+  requireInvoice?: boolean;
 }
 export interface OccurrenceDto {
   id: string;
   recurrenceId: string;
   period: string;
+  estimatedAmountCents?: number;
   realAmountCents: number | null;
   effectiveAmountCents: number;
   dueDate: string;

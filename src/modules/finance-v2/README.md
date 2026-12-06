@@ -254,6 +254,16 @@ vencia está pago: ✓ verde (`allPaid`) e o painel abre com a lista dos pagos. 
 o rato; na semana, por escrito) e no painel do dia; vêm do calendário da empresa (`HolidaysPort` →
 `GET /api/calendar?kinds=holiday`, o mesmo do RH), nunca impedem o calendário (falha = sem feriados).
 
+**Recorrências — novo desenho, fase 1 (2026-12-06).** `/financial/recurrences` passa por
+`RecurrencesScreenGate` (o mesmo interruptor por empresa das Faturas; desligado → a página atual). `RecurrencesPage`:
+«Este mês» (`buildRecurrenceMonth`: por dia, progresso «6 de 10 pagas · X € de Y €», atrasadas, «Pagar» com o
+`PayDialog`) e «Todas» (contratos, ativos primeiro). **Associar a fatura com um clique**: `suggestInvoice` propõe a
+fatura confirmada do mesmo fornecedor, ±40 dias do vencimento e ±50 % do previsto, ainda não associada; com várias,
+a de valor mais próximo só se for claramente a melhor; a mesma nunca a duas ocorrências →
+`PATCH …/occurrences/:id/link-invoice`. Criar/editar e o detalhe continuam na página anterior até à fase 2
+(o botão «Nova recorrência» atual entra por `renderNew` e avisa a página nova para reler). Portas:
+`RecurrencesPort` (`HttpRecurrencesAdapter`, `InMemoryRecurrencesAdapter`).
+
 **Recorrências no calendário e pagamentos gravados (2026-12-06).** `HttpLivePayablesAdapter` lê
 `GET /api/payable-recurrences` e as ocorrências de 6 meses para trás e 3 para a frente
 (`/occurrences?period=`, um pedido por mês, em paralelo, guardado até os dados mudarem) e transforma-as em

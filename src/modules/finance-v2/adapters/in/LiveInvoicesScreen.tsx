@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import { Button, Skeleton } from "../../../../components/ui/index.ts";
 import { isAppearance, useAppearance } from "../../../../lib/appearance.ts";
-import { buildLiveFinanceV2Module, buildScreenSwitch, FinanceV2Provider, type FinanceV2Module } from "../../finance-v2.module.tsx";
+import { buildLiveFinanceV2Module, buildScreenSwitch, FinanceV2Provider, useFinanceV2Module, type FinanceV2Module } from "../../finance-v2.module.tsx";
 import { useOptionalAuth } from "../../../../contexts/AuthContext.tsx";
 import "./finance-v2-themes.css";
 import { InvoiceSheetPage } from "./InvoiceSheetPage.tsx";
@@ -10,6 +10,7 @@ import { InvoicesPage } from "./InvoicesPage.tsx";
 import { PeriodProvider } from "./period-context.tsx";
 import { ReadingBar } from "./ReadingBar.tsx";
 import { ReviewPage } from "./ReviewPage.tsx";
+import { RecurrencesPage } from "./RecurrencesPage.tsx";
 import { LIVE_PATHS } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 
@@ -46,7 +47,8 @@ function keptFor(key: string | null, local: Kept): Kept {
  * ou a página atual. A página atual fica SEMPRE em /financial/invoices/anterior. Voltar atrás = desligar
  * (sem deploy). Na dúvida (falha a ler o interruptor), mostra-se a página atual.
  */
-export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
+/** O interruptor do novo ecrã (o mesmo para Faturas e Recorrências) e o que fica guardado na sessão. */
+function useNewScreenSwitch() {
   const auth = useOptionalAuth();
   const [local] = useState(() => new Kept());
   const keep = keptFor(auth?.user ? `${auth.user.id}|${auth.user.organizationId ?? ""}` : null, local);
@@ -71,7 +73,11 @@ export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
     setEnabled(null);
     setRound((n) => n + 1);
   };
+  return { keep, enabled, unreachable, retry };
+}
 
+export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
+  const { keep, enabled, unreachable, retry } = useNewScreenSwitch();
 
   if (enabled === null) return <div className="p-6"><Skeleton className="h-64 w-full" /></div>;
 
@@ -127,7 +133,7 @@ function SwitchBanner({ text, action, to }: { text: string; action: string; to: 
 }
 
 /** Moldura do ecrã a sério: o módulo «live», o período, a barra de leitura e o tema (sem a barra do protótipo). */
-function LiveLayout({ keep }: { keep: Kept }) {
+function LiveLayout({ keep, children }: { keep: Kept; children?: ReactNode }) {
   // Guardado enquanto a app estiver aberta: voltar a Faturas mostra logo o que já havia e atualiza por
   // trás (antes, cada entrada lia tudo de novo, com o esqueleto à vista).
   const [mod] = useState(() => keep.module());
@@ -137,7 +143,7 @@ function LiveLayout({ keep }: { keep: Kept }) {
   return (
     <FinanceV2Provider module={mod.value}>
       <PeriodProvider>
-        <LiveFrame />
+        <LiveFrame>{children}</LiveFrame>
       </PeriodProvider>
     </FinanceV2Provider>
   );
@@ -147,15 +153,37 @@ function LiveLayout({ keep }: { keep: Kept }) {
  * Sem a faixa do piloto (2026-12-06: «a nova página será a única»). O interruptor por empresa continua
  * no servidor (as empresas ainda desligadas veem a página anterior); desligar é pelo script do backend.
  */
-function LiveFrame() {
+function LiveFrame({ children }: { children?: ReactNode }) {
   const { documents } = useFinanceData();
   const [theme] = useAppearance();
   return (
     <div data-fv2-theme={isAppearance(theme) ? theme : undefined} className="fv2-backdrop flex min-h-full flex-col">
       <div className="flex-1">
-        <Outlet />
+        {children ?? <Outlet />}
       </div>
       <ReadingBar documents={documents} />
     </div>
   );
+}
+
+/**
+ * Recorrências em /financial/recurrences (fase 1 do novo desenho, 2026-12-06): o mesmo interruptor da
+ * empresa que as Faturas. Desligado (ou sem resposta) → a página atual. Só a entrada muda: o histórico, o
+ * mês antigo e o detalhe continuam nas rotas de sempre. `renderNew` desenha o botão «Nova recorrência»
+ * atual (fase 2 redesenha-o) e avisa quando criou, para a página nova reler.
+ */
+export function RecurrencesScreenGate({ legacy, renderNew }: { legacy: ReactNode; renderNew?: (onCreated: () => void) => ReactNode }) {
+  const { keep, enabled } = useNewScreenSwitch();
+  if (enabled === null) return <div className="p-6"><Skeleton className="h-64 w-full" /></div>;
+  if (!enabled) return <>{legacy}</>;
+  return (
+    <LiveLayout keep={keep}>
+      <RecurrencesWithModule renderNew={renderNew} />
+    </LiveLayout>
+  );
+}
+
+function RecurrencesWithModule({ renderNew }: { renderNew?: ((onCreated: () => void) => ReactNode) | undefined }) {
+  const mod = useFinanceV2Module();
+  return <RecurrencesPage newRecurrence={renderNew?.(() => mod.revalidate?.())} />;
 }

@@ -30,9 +30,6 @@ import { reviewIssues } from "../../domain/services/review.ts";
 import { batchExclusion } from "../../domain/services/batch-confirm.ts";
 import { BatchConfirmDialog } from "./BatchConfirmDialog.tsx";
 import { OriginIcon } from "./OriginIcon.tsx";
-
-/** Página de Recorrências (a atual, até ao novo desenho). */
-const RECURRENCES_PATH = "/financial/recurrences";
 import { useBatchRun, type BatchRunState } from "./use-batch-run.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { READ_SOURCE_LABEL, dmy, eur, shortName, todayYmd, weekdayShort } from "./format.ts";
@@ -274,7 +271,7 @@ export function InvoicesPage() {
                     items={payables.items.filter((i) => i.kind !== "credit_note" && (!search.trim() || `${i.payeeName} ${i.reference}`.toLowerCase().includes(search.trim().toLowerCase())))}
                     today={payables.today}
                     // Uma recorrência abre a página de Recorrências (ainda a anterior); o resto, a ficha da fatura.
-                    onOpen={(i) => navigate(i.kind === "occurrence" ? RECURRENCES_PATH : mod.paths.sheet(i.sourceId))}
+                    onOpen={(i) => navigate(i.kind === "occurrence" ? "/financial/recurrences" : mod.paths.sheet(i.sourceId))}
                     onPay={setPaying}
                   />
                 ) : (

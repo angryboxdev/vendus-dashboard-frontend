@@ -34,3 +34,9 @@ export const LIVE_PATHS: FinancePaths = {
   sheet: (id) => `${LIVE_INVOICES_PATH}/${encodeURIComponent(id)}`,
   previous: `${LIVE_INVOICES_PATH}/anterior`,
 };
+
+/** Página atual (anterior) das Recorrências: o detalhe, editar e o histórico continuam lá até à fase 2. */
+export const LEGACY_RECURRENCES = {
+  detail: (id: string) => `/financial/recurrences/${encodeURIComponent(id)}`,
+  month: (period: string) => `/financial/recurrences/monthly/${period.slice(0, 4)}/${+period.slice(5, 7)}`,
+};

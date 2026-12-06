@@ -54,7 +54,8 @@ import { SuppliersView } from "./modules/financial-base/adapters/in/SuppliersVie
 import { SupplierDetailView } from "./modules/financial-base/adapters/in/SupplierDetailView.tsx";
 import { InvoicesProvider } from "./modules/invoices/invoices.module.tsx";
 import { InvoicesView } from "./modules/invoices/adapters/in/InvoicesView.tsx";
-import { InvoicesScreenGate } from "./modules/finance-v2/adapters/in/LiveInvoicesScreen.tsx";
+import { InvoicesScreenGate, RecurrencesScreenGate } from "./modules/finance-v2/adapters/in/LiveInvoicesScreen.tsx";
+import { NewRecurrenceButton } from "./modules/payable-recurrences/adapters/in/NewRecurrenceButton.tsx";
 import { EmailIntakeSettingsView } from "./modules/invoices/adapters/in/EmailIntakeSettingsView.tsx";
 import { IntegrationsPage } from "./pages/settings/IntegrationsPage.tsx";
 import { AccountingProvider } from "./modules/accounting/accounting.module.tsx";
@@ -394,7 +395,8 @@ export default function App() {
                                       }
                                     />
                                     <Route path="payable-entries" element={<PayableEntriesView />} />
-                                    <Route path="recurrences" element={<RecurrencesMonthlyView />} />
+                                    {/* Novo desenho (fase 1) com o mesmo interruptor das Faturas; desligado → a página atual. */}
+                                    <Route path="recurrences" element={<RecurrencesScreenGate legacy={<RecurrencesMonthlyView />} renderNew={(onCreated) => <NewRecurrenceButton onCreated={onCreated} />} />} />
                                     <Route path="recurrences/history" element={<RecurrencesView />} />
                                     <Route path="recurrences/monthly/:year/:month" element={<RecurrencesMonthlyView />} />
                                     <Route path="recurrences/:id" element={<RecurrenceDetailView />} />
