@@ -1,4 +1,4 @@
-import type { ClassifyMovementPayload, MonthlyEntityMatchSuggestionDTO, MonthlyOccurrenceMatchSuggestionDTO, MovementCandidateDTO } from "../entities/bank-statement.ts";
+import type { ClassifyMovementPayload, MonthlyEntityMatchSuggestionDTO, MonthlyOccurrenceMatchSuggestionDTO, MovementCandidateDTO, RepeatJustificationSuggestionDTO } from "../entities/bank-statement.ts";
 
 /** Abaixo disto não é sugestão (decisão do utilizador 2026-10-26: «abaixo de 70% não interessa»; mesmo valor que o backend). */
 export const SUGGESTION_MIN_CONFIDENCE = 0.7;
@@ -52,5 +52,45 @@ export function occurrenceClassification(s: MonthlyOccurrenceMatchSuggestionDTO)
     ...(s.costCenterCategoryId && { costCenterCategoryId: s.costCenterCategoryId }),
     ...(s.supplierId && { supplierId: s.supplierId }),
     ...(s.vatRate != null && { vatRate: s.vatRate, vatIncluded: s.vatIncluded ?? true }),
+  };
+}
+
+/** «Segura» (2026-12-06): a partir daqui o «Confirmar» aplica com um clique; abaixo, abre o painel preenchido. */
+export const SAFE_CONFIDENCE = 0.9;
+
+/**
+ * A sugestão do mês de um movimento, com o que o «Confirmar» faz (decisão do utilizador 2026-12-06: um
+ * clique só nas SEGURAS). Fatura/conta a pagar e recorrência têm confiança; a «repetir classificação» não
+ * tem (não há como saber se é segura) → nunca é de um clique. Prioridade igual à do servidor: fatura →
+ * recorrência → repetir classificação (o servidor só dá uma por movimento).
+ */
+export type MonthSuggestion =
+  | { kind: "entity"; confidence: number; safe: boolean; title: string; s: MonthlyEntityMatchSuggestionDTO }
+  | { kind: "occurrence"; confidence: number; safe: boolean; title: string; s: MonthlyOccurrenceMatchSuggestionDTO }
+  | { kind: "repeat"; confidence: null; safe: false; title: string; s: RepeatJustificationSuggestionDTO };
+
+export function suggestionFor(
+  movementId: string,
+  list: { entityMatches: MonthlyEntityMatchSuggestionDTO[]; occurrenceMatches?: MonthlyOccurrenceMatchSuggestionDTO[]; repeatJustifications: RepeatJustificationSuggestionDTO[] } | undefined,
+  justificationLabel: (type: string) => string = (t) => t,
+): MonthSuggestion | null {
+  if (!list) return null;
+  const e = list.entityMatches.find((x) => x.movementId === movementId);
+  if (e) return { kind: "entity", confidence: e.confidence, safe: e.confidence >= SAFE_CONFIDENCE, title: e.entityLabel, s: e };
+  const o = (list.occurrenceMatches ?? []).find((x) => x.movementId === movementId);
+  if (o) return { kind: "occurrence", confidence: o.confidence, safe: o.confidence >= SAFE_CONFIDENCE, title: `${o.recurrenceName} · ${o.period}`, s: o };
+  const r = list.repeatJustifications.find((x) => x.movementId === movementId);
+  if (r) return { kind: "repeat", confidence: null, safe: false, title: `Como em ${r.sourceDate.split("-").reverse().join("/")}: ${justificationLabel(r.justificationType)}`, s: r };
+  return null;
+}
+
+/** As seguras do mês, separadas como as gravações de «Conciliar todas» (faturas e recorrências). */
+export function safeSuggestions(
+  list: { entityMatches: MonthlyEntityMatchSuggestionDTO[]; occurrenceMatches?: MonthlyOccurrenceMatchSuggestionDTO[] } | undefined,
+  pendingIds: ReadonlySet<string>,
+): { entities: MonthlyEntityMatchSuggestionDTO[]; occurrences: MonthlyOccurrenceMatchSuggestionDTO[] } {
+  return {
+    entities: (list?.entityMatches ?? []).filter((x) => x.confidence >= SAFE_CONFIDENCE && pendingIds.has(x.movementId)),
+    occurrences: (list?.occurrenceMatches ?? []).filter((x) => x.confidence >= SAFE_CONFIDENCE && pendingIds.has(x.movementId)),
   };
 }

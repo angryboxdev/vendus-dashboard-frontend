@@ -78,3 +78,21 @@ export function lastKnownBalance(statements: BankStatementSummaryDTO[], accountI
     .sort((a, b) => b.periodEnd.localeCompare(a.periodEnd))[0];
   return best ? { cents: best.closingBalance, date: day(best.periodEnd) } : null;
 }
+
+/**
+ * «Fechar mês» (Conciliação V4, 2026-12-06): os extratos da conta que TERMINAM neste mês e ainda não
+ * estão fechados. Um extrato que passa para o mês seguinte fecha-se nesse mês (fechá-lo aqui fecharia
+ * também parte do seguinte). O servidor ainda exige saldo a bater certo e nenhum movimento de risco alto
+ * por justificar.
+ */
+export function closableStatements(statements: BankStatementSummaryDTO[], accountId: string, year: number, month: number): BankStatementSummaryDTO[] {
+  const prefix = `${year}-${String(month).padStart(2, "0")}`;
+  return statements.filter((s) => s.bankAccountId === accountId && s.status !== "closed" && day(s.periodEnd).startsWith(prefix));
+}
+
+/** Há extratos que terminam neste mês e todos já estão fechados. */
+export function monthClosed(statements: BankStatementSummaryDTO[], accountId: string, year: number, month: number): boolean {
+  const prefix = `${year}-${String(month).padStart(2, "0")}`;
+  const ending = statements.filter((s) => s.bankAccountId === accountId && day(s.periodEnd).startsWith(prefix));
+  return ending.length > 0 && ending.every((s) => s.status === "closed");
+}

@@ -1038,10 +1038,11 @@ export function ClassifyDrawer({
         {/* Tabs */}
         <div className="flex border-b border-[#F5C992]/40 shrink-0">
           {(
-            [["classificar", "Classificar"], ["sistema", "Conciliar com documento"], ["justificar", "Justificar sem documento"]] as [ClassifyTab, string][]
+            // Rótulos curtos, numa linha (2026-12-06: «não cabe tudo na tela»).
+            [["classificar", "Classificar"], ["sistema", "Com documento"], ["justificar", "Sem documento"]] as [ClassifyTab, string][]
           ).map(([tab, label]) => (
             <button key={tab} type="button" onClick={() => setActiveTab(tab)}
-              className={`flex-1 py-3 text-sm font-medium border-b-2 transition-colors ${
+              className={`flex-1 whitespace-nowrap px-2 py-2.5 text-sm font-medium border-b-2 transition-colors ${
                 activeTab === tab ? "border-[#ED5C32] text-[#ED5C32]" : "border-transparent text-stone-400 hover:text-stone-600"
               }`}>
               {label}
@@ -1054,29 +1055,19 @@ export function ClassifyDrawer({
             {/* ── Tab A: Conciliar com sistema ────────────────────────────── */}
             {activeTab === "sistema" && (movement.costCenterGroupId || movement.costCenterCategoryId) && movement.reconciliationStatus === "pendente_de_documento" && (
               <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                Este movimento já está classificado. Ao conciliar com a fatura, passam a valer a categoria e o IVA da fatura (se forem
-                diferentes, a classificação anterior deixa de contar).
+                Já está classificado: ao ligar a fatura, passam a contar a categoria e o IVA da fatura.
               </p>
             )}
             {activeTab === "sistema" && (
               <>
-                <div className={`rounded-lg border px-4 py-3 ${overAllocated ? "border-red-200 bg-red-50" : withinTolerance && allocations.length > 0 ? "border-emerald-200 bg-emerald-50" : "border-stone-200 bg-stone-50"}`}>
-                  <p className={`text-xs font-semibold uppercase tracking-wide mb-2 ${overAllocated ? "text-red-600" : "text-stone-500"}`}>Resumo de alocação</p>
-                  <div className="space-y-1 text-xs">
-                    <div className="flex justify-between">
-                      <span className="text-stone-500">Valor do movimento</span>
-                      <span className="font-semibold text-stone-800">{fromCents(movement.amount)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-stone-500">Total alocado</span>
-                      <span className={`font-semibold ${overAllocated ? "text-red-600" : "text-stone-800"}`}>{fromCents(totalAllocated)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-stone-500">Por alocar</span>
-                      <span className={`font-semibold ${remaining < 0 ? "text-red-600" : remaining === 0 ? "text-emerald-600" : "text-amber-600"}`}>
-                        {fromCents(Math.abs(remaining))}{remaining < 0 ? " (excesso)" : ""}
-                      </span>
-                    </div>
+                {/* Resumo numa linha, só com documentos escolhidos (o valor do movimento já está no cabeçalho). */}
+                {allocations.length > 0 && (
+                <div className={`rounded-lg border px-3 py-2 ${overAllocated ? "border-red-200 bg-red-50" : withinTolerance ? "border-emerald-200 bg-emerald-50" : "border-stone-200 bg-stone-50"}`}>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                    <span className="text-stone-500">Alocado <span className={`font-semibold ${overAllocated ? "text-red-600" : "text-stone-800"}`}>{fromCents(totalAllocated)}</span> de {fromCents(movement.amount)}</span>
+                    <span className={`ml-auto font-semibold ${remaining < 0 ? "text-red-600" : remaining === 0 ? "text-emerald-600" : "text-amber-600"}`}>
+                      {remaining === 0 ? "Bate certo" : `${remaining < 0 ? "Excesso" : "Falta"} ${fromCents(Math.abs(remaining))}`}
+                    </span>
                   </div>
                   {allocations.length > 0 && (
                     <div className="mt-2 h-1.5 rounded-full bg-stone-200 overflow-hidden">
@@ -1088,8 +1079,8 @@ export function ClassifyDrawer({
                   {!overAllocated && remaining > 100 && allocations.length > 0 && (
                     <p className="mt-1.5 text-xs text-amber-600">Restam {fromCents(remaining)} por alocar — o movimento ficará parcialmente conciliado.</p>
                   )}
-                  {withinTolerance && allocations.length > 0 && <p className="mt-1.5 text-xs text-emerald-600">Movimento totalmente coberto.</p>}
                 </div>
+                )}
 
                 {allocations.length > 0 && (
                   <div>
@@ -1195,18 +1186,11 @@ export function ClassifyDrawer({
                   </div>
                 )}
 
-                {allocations.length === 0 && (
-                  <p className="text-xs text-stone-400 bg-stone-50 rounded-md px-3 py-3 text-center">
-                    Seleciona documentos ou contas a pagar abaixo para associar a este movimento.
-                  </p>
-                )}
-
+                {/* Sugestões só quando há (ou a procurar) — sem secção vazia. */}
+                {(loadingCandidates || suggestedCandidates.length > 0) && (
                 <div>
-                  <p className="text-xs font-semibold text-stone-500 uppercase tracking-wide mb-2">Sugestões automáticas</p>
+                  <p className="text-xs font-semibold text-stone-500 uppercase tracking-wide mb-2">Sugestões</p>
                   {loadingCandidates && <p className="text-xs text-stone-400 py-1">A procurar correspondências…</p>}
-                  {!loadingCandidates && suggestedCandidates.length === 0 && (
-                    <p className="text-xs text-stone-400 py-1">Nenhuma sugestão com o nome e o valor a bater. Procura o documento abaixo.</p>
-                  )}
                   {suggestedCandidates.length > 0 && (
                     <div className="space-y-1.5">
                       {suggestedCandidates.map((c) => (
@@ -1216,6 +1200,7 @@ export function ClassifyDrawer({
                     </div>
                   )}
                 </div>
+                )}
 
                 {loadingGroupedData && (
                   <p className="text-xs text-stone-400 py-1">A procurar liquidações agrupadas…</p>
@@ -1564,7 +1549,7 @@ export function ClassifyDrawer({
             </button>
             <button type="submit" disabled={saving || uploading || !canSubmit || groupedSettlementMut.isPending}
               className="flex-1 rounded-md bg-gradient-to-r from-[#ED5C32] to-[#EF8935] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40">
-              {groupedSettlementMut.isPending ? "A confirmar liquidação…" : saving ? "A guardar…" : uploading ? "A carregar ficheiro…" : "Classificar"}
+              {groupedSettlementMut.isPending ? "A confirmar liquidação…" : saving ? "A guardar…" : uploading ? "A carregar ficheiro…" : activeTab === "sistema" ? "Conciliar" : "Classificar"}
             </button>
           </div>
         </form>

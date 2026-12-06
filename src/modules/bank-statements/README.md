@@ -132,6 +132,21 @@ Definidos em `domain/entities/bank-statement.ts`:
 
 ## Decisões de design (ADR resumido)
 
+- **Conciliação V4 — novo desenho, fase 1 (2026-12-06, protótipo A escolhido pelo utilizador).** A estrutura
+  fica a de sempre (bancos → contas → meses → movimentos — o utilizador rejeitou desenhos sem ela). Páginas em
+  `adapters/in/v2/` atrás do interruptor por empresa do novo ecrã (`NewScreenOr` do finance-v2; só a Angry Box
+  primeiro; `?anterior=1` abre sempre a página atual): **Bancos** (`BanksPage`: «Por conciliar» por conta, do
+  calendário do ano — Σ conciliáveis − conciliados), **Conta** (`AccountPage`: 12 meses + «Continuar» /
+  **«Fechar mês»** / «Importar»; fechar = `closeStatement` dos extratos que TERMINAM no mês e não estão fechados —
+  `closableStatements`; um extrato que passa para o mês seguinte fecha-se nesse), **Mês** (`MonthPage`: Por
+  conciliar / Com sugestão / Conciliados, sem contadores nos separadores; sugestão + confiança por linha).
+  **«Confirmar» com um clique só nas sugestões seguras** (`SAFE_CONFIDENCE` = 0,9; decisão do utilizador que
+  substitui «as sugestões nunca se aplicam com um clique»): fatura/conta a pagar → o mesmo `reconcile` de
+  «Conciliar todas» (`bulkReconcileItems`), recorrência → o mesmo `classify` (`occurrenceClassification`); a
+  «repetir classificação» não tem confiança → nunca é de um clique (abre o painel preenchido). As gravações do
+  mês vivem em `use-month-reconciliation.ts` (extraído tal e qual do `MonthDetailView`, partilhado pelas duas
+  páginas). O painel (`ClassifyDrawer`) é o de sempre até à fase 2.
+
 - **Classificar sem conciliar (2026-10-29)** — o `ClassifyDrawer` tem três separadores: «Classificar» (categoria, fornecedor e IVA para a DRE; `mode: "classify"`, o movimento fica `pendente_de_documento` = «Classificado · aguarda fatura», selo azul «Classificado» na lista; «Remover classificação» envia `mode: "clear"`), «Conciliar com documento» (avisa que a categoria e o IVA da fatura passam a valer) e «Justificar sem documento». Os meses e o ano mostram «x% classificado» (`classifiedPercent`; conciliados + só classificados) ao lado da % conciliada. Nas regras, a justificação «Só classificar — fica à espera da fatura» envia `classifyOnly` (exige categoria; incompatível com recorrência) e o cartão mostra «Só classifica · aguarda fatura».
 - **Movimentos recorrentes que pagam uma recorrência (2026-10-27)** — com «Contrato / Recorrência», «Classificar sempre assim» pede a recorrência a pagar (`useRuleRecurrences`: não encerradas e sem fatura obrigatória; por defeito a da ocorrência escolhida) e cria a regra com `recurrenceId`. Sem ocorrência escolhida, o `MonthDetailView` não classifica: cria a regra com `applyToExisting`, e é o backend que liga este movimento à ocorrência do mês certo (a recorrência diz se é o próprio mês ou o anterior). No ecrã «Movimentos recorrentes» a regra mostra «Paga «recorrência»» e o editor permite ligar/desligar a recorrência (com ela, a justificação é sempre «Contrato / Recorrência»).
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isStrongCandidate } from "./suggestions.ts";
+import { isStrongCandidate, safeSuggestions, suggestionFor } from "./suggestions.ts";
 
 describe("isStrongCandidate", () => {
   it("needs name, amount and ≥ 70%", () => {
@@ -41,5 +41,27 @@ describe("occurrenceClassification", () => {
         amountCents: 135_000, confidence: 0.95, supplierId: null, costCenterGroupId: "g", costCenterCategoryId: "c", vatRate: null, vatIncluded: null,
       }),
     ).toEqual({ justificationType: "contrato_recorrencia", matchedEntityType: "recurrence_occurrence", matchedEntityId: "occ-9", costCenterGroupId: "g", costCenterCategoryId: "c" });
+  });
+});
+
+describe("«Confirmar» de um clique só nas seguras (2026-12-06)", () => {
+  // Dados fictícios.
+  const entity = (movementId: string, confidence: number) => ({ movementId, entityType: "invoice" as const, entityId: `inv-${movementId}`, entityLabel: `FT ${movementId}`, amountCents: 1_000, openBalanceCents: 1_000, supplierId: "s1", confidence });
+  const occ = (movementId: string, confidence: number) => ({ movementId, occurrenceId: `o-${movementId}`, recurrenceName: "Segurança", supplierName: "Segurança Exemplo", period: "2026-11", amountCents: 14_883, supplierId: null, costCenterGroupId: null, costCenterCategoryId: null, vatRate: null, vatIncluded: null, confidence });
+  const repeat = (movementId: string) => ({ movementId, sourceMovementId: "x", sourceDescription: "MDB", sourceDate: "2026-10-06", justificationType: "taxa_bancaria", costCenterGroupId: null, costCenterCategoryId: null, supplierId: null, notes: null, riskLevel: "low", vatRate: null, vatIncluded: null });
+  const list = { entityMatches: [entity("m1", 0.95), entity("m2", 0.8)], occurrenceMatches: [occ("m3", 0.92), occ("m4", 0.7)], repeatJustifications: [repeat("m5")] } as never;
+
+  it("fatura e recorrência: segura a partir de 90 %; repetir classificação nunca é de um clique", () => {
+    expect(suggestionFor("m1", list)).toMatchObject({ kind: "entity", safe: true, title: "FT m1" });
+    expect(suggestionFor("m2", list)).toMatchObject({ kind: "entity", safe: false });
+    expect(suggestionFor("m3", list)).toMatchObject({ kind: "occurrence", safe: true, title: "Segurança · 2026-11" });
+    expect(suggestionFor("m5", list, () => "Taxa bancária")).toMatchObject({ kind: "repeat", safe: false, confidence: null, title: "Como em 06/10/2026: Taxa bancária" });
+    expect(suggestionFor("m9", list)).toBeNull();
+  });
+
+  it("as seguras do mês, só dos movimentos ainda por conciliar", () => {
+    const out = safeSuggestions(list, new Set(["m1", "m3", "m4"]));
+    expect(out.entities.map((x) => x.movementId)).toEqual(["m1"]);
+    expect(out.occurrences.map((x) => x.movementId)).toEqual(["m3"]);
   });
 });

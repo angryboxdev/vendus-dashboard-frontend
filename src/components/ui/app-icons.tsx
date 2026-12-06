@@ -136,6 +136,8 @@ export const APP_ICONS = {
   edit: wrap(Pencil),
   moreVertical: wrap(EllipsisVertical),
   delivery: wrap(Truck),
+  /** Fornecedores (entrada própria no menu, 2026-12-06). */
+  suppliers: wrap(Truck),
   /** Financeiro V2 (protótipo): fotografar fatura, tentar de novo a leitura, leitura de documentos. */
   camera: wrap(Camera),
   retry: wrap(RefreshCw),

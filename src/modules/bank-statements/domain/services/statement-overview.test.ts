@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BankStatementSummaryDTO } from "../entities/bank-statement.ts";
-import { statementsOverview } from "./statement-overview.ts";
+import { closableStatements, monthClosed, statementsOverview } from "./statement-overview.ts";
 
 const s = (id: string, acc: string | null, end: string, count: number, closing: number, created: string): BankStatementSummaryDTO => ({
   id, bankAccountId: acc, bankName: "Banco Fictício", accountNumber: "1", periodStart: end.slice(0, 8) + "01", periodEnd: end, currency: "EUR", sourceType: "pdf",
@@ -52,5 +52,22 @@ describe("extratos do mês e saldos validados", () => {
     const list = [st("aug", "2026-08-01", "2026-08-31", 0, 494_996), st("sep", "2026-09-01", "2026-09-30", 0, 1, 99)];
     expect(lastKnownBalance(list, "a")).toEqual({ cents: 494_996, date: "2026-08-31" });
     expect(lastKnownBalance([], "a")).toBeNull();
+  });
+});
+
+describe("«Fechar mês» (2026-12-06)", () => {
+  const st = (id: string, start: string, end: string, status: BankStatementSummaryDTO["status"], acc = "a1") => ({ ...s(id, acc, end, 10, 0, "2026-12-01T00:00:00Z"), periodStart: start, periodEnd: end, status });
+  it("só os extratos da conta que terminam no mês e ainda não estão fechados", () => {
+    const list = [
+      st("nov", "2026-11-01", "2026-11-30", "in_review"),
+      st("nov-dez", "2026-11-15", "2026-12-15", "in_review"),
+      st("out", "2026-10-01", "2026-10-31", "closed"),
+      st("outra", "2026-11-01", "2026-11-30", "in_review", "a2"),
+    ];
+    expect(closableStatements(list, "a1", 2026, 11).map((x) => x.id)).toEqual(["nov"]);
+    expect(closableStatements(list, "a1", 2026, 12).map((x) => x.id)).toEqual(["nov-dez"]);
+    expect(monthClosed(list, "a1", 2026, 10)).toBe(true);
+    expect(monthClosed(list, "a1", 2026, 11)).toBe(false);
+    expect(monthClosed(list, "a1", 2026, 9)).toBe(false);
   });
 });

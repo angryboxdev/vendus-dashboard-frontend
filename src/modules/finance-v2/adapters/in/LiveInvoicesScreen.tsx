@@ -181,3 +181,22 @@ export function RecurrencesScreenGate({ legacy }: { legacy: ReactNode }) {
     </LiveLayout>
   );
 }
+
+/**
+ * Outras páginas no novo desenho com o MESMO interruptor por empresa (2026-12-06: Conciliação bancária,
+ * só a Angry Box primeiro). Ligado → `children` na moldura do novo desenho (fundo e tema); desligado, sem
+ * resposta, ou `?anterior=1` no endereço → `legacy` (a página atual, sempre ao alcance).
+ */
+export function NewScreenOr({ legacy, children }: { legacy: ReactNode; children: ReactNode }) {
+  const { enabled } = useNewScreenSwitch();
+  const [theme] = useAppearance();
+  const forceLegacy = new URLSearchParams(window.location.search).get("anterior") === "1";
+  if (forceLegacy) return <>{legacy}</>;
+  if (enabled === null) return <div className="p-6"><Skeleton className="h-64 w-full" /></div>;
+  if (!enabled) return <>{legacy}</>;
+  return (
+    <div data-fv2-theme={isAppearance(theme) ? theme : undefined} className="fv2-backdrop min-h-full">
+      {children}
+    </div>
+  );
+}

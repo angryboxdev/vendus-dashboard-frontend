@@ -54,7 +54,10 @@ import { SuppliersView } from "./modules/financial-base/adapters/in/SuppliersVie
 import { SupplierDetailView } from "./modules/financial-base/adapters/in/SupplierDetailView.tsx";
 import { InvoicesProvider } from "./modules/invoices/invoices.module.tsx";
 import { InvoicesView } from "./modules/invoices/adapters/in/InvoicesView.tsx";
-import { InvoicesScreenGate, RecurrencesScreenGate } from "./modules/finance-v2/adapters/in/LiveInvoicesScreen.tsx";
+import { InvoicesScreenGate, NewScreenOr, RecurrencesScreenGate } from "./modules/finance-v2/adapters/in/LiveInvoicesScreen.tsx";
+import { BanksPage } from "./modules/bank-statements/adapters/in/v2/BanksPage.tsx";
+import { AccountPage } from "./modules/bank-statements/adapters/in/v2/AccountPage.tsx";
+import { MonthPage } from "./modules/bank-statements/adapters/in/v2/MonthPage.tsx";
 import { EmailIntakeSettingsView } from "./modules/invoices/adapters/in/EmailIntakeSettingsView.tsx";
 import { IntegrationsPage } from "./pages/settings/IntegrationsPage.tsx";
 import { AccountingProvider } from "./modules/accounting/accounting.module.tsx";
@@ -399,11 +402,12 @@ export default function App() {
                                     <Route path="recurrences/history" element={<RecurrencesView />} />
                                     <Route path="recurrences/monthly/:year/:month" element={<RecurrencesMonthlyView />} />
                                     <Route path="recurrences/:id" element={<RecurrenceDetailView />} />
-                                    <Route path="bank-statements" element={<BanksView />} />
+                                    {/* Conciliação V4 (2026-12-06): novo desenho com o mesmo interruptor por empresa; ?anterior=1 → a página atual. */}
+                                    <Route path="bank-statements" element={<NewScreenOr legacy={<BanksView />}><BanksPage /></NewScreenOr>} />
                                     <Route path="bank-statements/banks/:bankId" element={<BankAccountsView />} />
                                     <Route path="bank-statements/banks/:bankId/recurring" element={<RecurringMovementsView />} />
-                                    <Route path="bank-statements/banks/:bankId/accounts/:accountId" element={<BankAccountCalendarView />} />
-                                    <Route path="bank-statements/banks/:bankId/accounts/:accountId/:year/:month" element={<MonthDetailView />} />
+                                    <Route path="bank-statements/banks/:bankId/accounts/:accountId" element={<NewScreenOr legacy={<BankAccountCalendarView />}><AccountPage /></NewScreenOr>} />
+                                    <Route path="bank-statements/banks/:bankId/accounts/:accountId/:year/:month" element={<NewScreenOr legacy={<MonthDetailView />}><MonthPage /></NewScreenOr>} />
                                   </Routes>
                                 </BankAccountsProvider>
                               </BankStatementsProvider>
