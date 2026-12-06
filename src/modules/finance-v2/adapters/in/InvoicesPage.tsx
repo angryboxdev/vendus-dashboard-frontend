@@ -26,6 +26,7 @@ import { needsAttention, RECEIVED_STATUS_LABEL, ACCEPTED_TYPES, type ReceivedDoc
 import { reviewIssues } from "../../domain/services/review.ts";
 import { batchExclusion } from "../../domain/services/batch-confirm.ts";
 import { BatchConfirmDialog } from "./BatchConfirmDialog.tsx";
+import { useBatchRun, type BatchRunState } from "./use-batch-run.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { READ_SOURCE_LABEL, dmy, eur, todayYmd } from "./format.ts";
 import { PaymentStateBadge } from "./PaymentStateBadge.tsx";
@@ -74,7 +75,13 @@ export function InvoicesPage() {
   const [paying, setPaying] = useState<PayableItem[] | null>(null);
   const payables = usePayables();
 
-  const toReview = useMemo(() => sortByArrival(invoices.filter((i) => i.reviewStatus === "to_review")), [invoices]);
+  // O lote em curso sai logo de «Por rever» (confirma em segundo plano).
+  const batch = useBatchRun();
+  const hiddenKey = [...batch.hidden].join(",");
+  const toReview = useMemo(() => {
+    const hidden = new Set(hiddenKey ? hiddenKey.split(",") : []);
+    return sortByArrival(invoices.filter((i) => i.reviewStatus === "to_review" && !hidden.has(i.id)));
+  }, [invoices, hiddenKey]);
   const attention = useMemo(() => documents.filter(needsAttention), [documents]);
   // «Confirmar as prontas»: faturas com linhas ainda a ler ficam de fora; as linhas sem categoria podem
   // ganhar a sugestão ao preparar, por isso contam para mostrar o botão (o número exato sai na janela).
@@ -164,6 +171,7 @@ export function InvoicesPage() {
           </AlertBanner>
         )}
 
+        <BatchRunBanner state={batch.state} onDismiss={batch.dismiss} invoices={invoices} />
         {tab === "review" && (
           <ReviewInbox
             loading={loading}
@@ -174,11 +182,21 @@ export function InvoicesPage() {
             onRetry={(id) => void mod.retryReading.execute(id)}
             onManual={async (id) => navigate(mod.paths.review(await mod.startManualEntry.execute(id)))}
             onAdd={() => fileInput.current?.click()}
-            batchCount={batchCount}
+            batchCount={batch.state.running ? 0 : batchCount}
             onBatch={() => setBatchOpen(true)}
           />
         )}
-        {batchOpen && <BatchConfirmDialog pendingLines={pendingLines} categories={categories} onClose={() => setBatchOpen(false)} />}
+        {batchOpen && (
+          <BatchConfirmDialog
+            pendingLines={pendingLines}
+            categories={categories}
+            onClose={() => setBatchOpen(false)}
+            onConfirm={(ids) => {
+              batch.start(ids, pendingLines);
+              setBatchOpen(false);
+            }}
+          />
+        )}
 
         {tab === "all" && (
           <section className={GLASS_CARD}>
@@ -297,6 +315,36 @@ export function InvoicesPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Progresso e resultado de «Confirmar as prontas» (em segundo plano). */
+function BatchRunBanner({ state, onDismiss, invoices }: { state: BatchRunState; onDismiss: () => void; invoices: FinanceInvoice[] }) {
+  if (state.running) {
+    return (
+      <p className="flex items-center gap-2 text-sm text-ink-secondary" aria-live="polite">
+        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand-600 border-t-transparent motion-reduce:animate-none" aria-hidden />
+        A confirmar {state.done} de {state.ids.length}…
+      </p>
+    );
+  }
+  const close = <Button size="sm" variant="tertiary" onClick={onDismiss}>Fechar</Button>;
+  if (state.error) return <AlertBanner tone="warning" title="Confirmação interrompida" action={close}>{state.error}</AlertBanner>;
+  const r = state.result;
+  if (!r) return null;
+  const label = (id: string) => {
+    const i = invoices.find((x) => x.id === id);
+    return i ? `Nº ${i.entryNumber ?? "—"} ${i.supplier.name}` : "Uma fatura";
+  };
+  const n = r.confirmed.length;
+  const problems = r.failed.length + r.skipped.length;
+  return (
+    <AlertBanner tone={problems ? "warning" : "success"} title={`${n} ${n === 1 ? "fatura confirmada" : "faturas confirmadas"}`} action={close}>
+      {r.failed.map((f) => (
+        <p key={f.id}>{label(f.id)}: {f.message} — ficou em «Por rever».</p>
+      ))}
+      {r.skipped.length > 0 && <p>{r.skipped.length === 1 ? "1 mudou" : `${r.skipped.length} mudaram`} entretanto e {r.skipped.length === 1 ? "ficou" : "ficaram"} em «Por rever».</p>}
+    </AlertBanner>
   );
 }
 

@@ -102,7 +102,7 @@ describe("Apagar uma fatura repetida (2026-12-06)", () => {
 });
 
 describe("«Confirmar as prontas» na lista (2026-12-06)", () => {
-  it("mostra o lote com a repartição por categoria, confirma e as outras ficam por rever", async () => {
+  it("mostra o lote com a repartição por categoria, confirma em segundo plano e as outras ficam por rever", async () => {
     const store = new InMemoryFinanceStore(manualClock().timing);
     const mod = buildFinanceV2Module(store);
     render(
@@ -121,7 +121,9 @@ describe("«Confirmar as prontas» na lista (2026-12-06)", () => {
     expect(dialog).toHaveTextContent(/Total/);
     const before = store.invoices.filter((i) => i.reviewStatus === "to_review").length;
     await userEvent.click(confirm);
-    expect(await within(await screen.findByRole("dialog")).findByText(/faturas? confirmadas?/)).toBeInTheDocument();
+    // A janela fecha logo; o lote corre em segundo plano e no fim diz quantas confirmou.
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(await screen.findByText(/faturas? confirmadas?/)).toBeInTheDocument();
     const after = store.invoices.filter((i) => i.reviewStatus === "to_review").length;
     expect(after).toBeLessThan(before);
     expect(after).toBeGreaterThan(0);

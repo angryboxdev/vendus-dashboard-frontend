@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import { Button, Skeleton } from "../../../../components/ui/index.ts";
 import { isAppearance, useAppearance } from "../../../../lib/appearance.ts";
-import { buildLiveFinanceV2Module, buildScreenSwitch, FinanceV2Provider } from "../../finance-v2.module.tsx";
+import { buildLiveFinanceV2Module, buildScreenSwitch, FinanceV2Provider, type FinanceV2Module } from "../../finance-v2.module.tsx";
+import { useOptionalAuth } from "../../../../contexts/AuthContext.tsx";
 import logo from "./assets/mezza-logo.png";
 import "./finance-v2-themes.css";
 import { InvoiceSheetPage } from "./InvoiceSheetPage.tsx";
@@ -14,32 +15,65 @@ import { LIVE_PATHS } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
 
 /**
+ * O que fica guardado em memória entre entradas em Faturas, por utilizador e empresa (2026-12-06,
+ * «fluido»): o módulo (com as faturas já lidas) e o interruptor. Só na memória do separador — nada
+ * no disco; recarregar a página, sair ou mudar de utilizador/empresa começa do zero. Sem sessão (ex.:
+ * testes) não se guarda nada.
+ */
+class Kept {
+  private mod: FinanceV2Module | null = null;
+  /** O interruptor da última vez que o servidor respondeu nesta sessão. */
+  enabled: boolean | null = null;
+  rememberSwitch(value: boolean): boolean {
+    this.enabled = value;
+    return value;
+  }
+  /** O módulo guardado (e se já existia — então volta a ler em segundo plano). */
+  module(): { value: FinanceV2Module; reused: boolean } {
+    const reused = this.mod !== null;
+    this.mod ??= buildLiveFinanceV2Module();
+    return { value: this.mod, reused };
+  }
+}
+let kept: { key: string; value: Kept } | null = null;
+function keptFor(key: string | null, local: Kept): Kept {
+  if (key === null) return local;
+  if (kept?.key !== key) kept = { key, value: new Kept() };
+  return kept.value;
+}
+
+/**
  * Faturas em /financial/invoices (fase 4, piloto): o interruptor da empresa decide se abre o novo ecrã
  * ou a página atual. A página atual fica SEMPRE em /financial/invoices/anterior. Voltar atrás = desligar
  * (sem deploy). Na dúvida (falha a ler o interruptor), mostra-se a página atual.
  */
 export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
+  const auth = useOptionalAuth();
+  const [local] = useState(() => new Kept());
+  const keep = keptFor(auth?.user ? `${auth.user.id}|${auth.user.organizationId ?? ""}` : null, local);
   const [screenSwitch] = useState(() => buildScreenSwitch());
-  const [enabled, setEnabled] = useState<boolean | null>(null);
+  // Já se sabe desta sessão: abre logo e confirma em segundo plano.
+  const [enabled, setEnabled] = useState<boolean | null>(keep.enabled);
   const [unreachable, setUnreachable] = useState(false);
   const [round, setRound] = useState(0);
   useEffect(() => {
     let alive = true;
     void screenSwitch.get.check().then((r) => {
       if (!alive) return;
-      setEnabled(r.enabled);
+      // Sem resposta mas já se sabia que estava ligado nesta sessão: continua no novo ecrã.
+      setEnabled(r.unreachable ? keep.enabled === true : keep.rememberSwitch(r.enabled));
       setUnreachable(r.unreachable);
     });
     return () => {
       alive = false;
     };
-  }, [screenSwitch, round]);
+  }, [screenSwitch, round, keep]);
   const retry = () => {
     setEnabled(null);
     setRound((n) => n + 1);
   };
 
-  const change = async (next: boolean) => setEnabled(await screenSwitch.set.execute(next));
+  const change = async (next: boolean) => setEnabled(keep.rememberSwitch(await screenSwitch.set.execute(next)));
 
   if (enabled === null) return <div className="p-6"><Skeleton className="h-64 w-full" /></div>;
 
@@ -75,7 +109,7 @@ export function InvoicesScreenGate({ legacy }: { legacy: ReactNode }) {
           </>
         }
       />
-      <Route element={<LiveLayout onDisable={() => void change(false)} />}>
+      <Route element={<LiveLayout keep={keep} onDisable={() => void change(false)} />}>
         <Route index element={<InvoicesPage />} />
         <Route path="rever/:id" element={<ReviewPage />} />
         <Route path=":id" element={<InvoiceSheetPage />} />
@@ -95,10 +129,15 @@ function SwitchBanner({ text, action, to }: { text: string; action: string; to: 
 }
 
 /** Moldura do ecrã a sério: o módulo «live», o período, a barra de leitura e o tema (sem a barra do protótipo). */
-function LiveLayout({ onDisable }: { onDisable: () => void }) {
-  const mod = useMemo(() => buildLiveFinanceV2Module(), []);
+function LiveLayout({ keep, onDisable }: { keep: Kept; onDisable: () => void }) {
+  // Guardado enquanto a app estiver aberta: voltar a Faturas mostra logo o que já havia e atualiza por
+  // trás (antes, cada entrada lia tudo de novo, com o esqueleto à vista).
+  const [mod] = useState(() => keep.module());
+  useEffect(() => {
+    if (mod.reused) mod.value.revalidate?.();
+  }, [mod]);
   return (
-    <FinanceV2Provider module={mod}>
+    <FinanceV2Provider module={mod.value}>
       <PeriodProvider>
         <LiveFrame onDisable={onDisable} />
       </PeriodProvider>

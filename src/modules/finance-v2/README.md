@@ -242,6 +242,17 @@ Ainda fora (planos à parte): «A pagar», as Categorias e o resto de Configura�
 - Domínio/use cases + UI: `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=teste-ficticio npx vitest run src/modules/finance-v2`
 - Abrir: `/prototipo/financeiro/faturas`, `/prototipo/financeiro/a-pagar` e `/prototipo/configuracoes` (Admin).
 
+**Rapidez (2026-12-06, «rápido, claro e fluido»).** Medido: cada entrada em Faturas lia tudo de novo e,
+na lista, pedia os movimentos do banco de cada fatura conciliada (95 pedidos em 16 rondas na Angry Box).
+Agora: (1) a lista não traz movimentos (`eagerBankMovements = false` no ecrã a sério) — a ficha pede o
+histórico e os movimentos só dessa fatura (`HttpLiveInvoiceApiAdapter.get`); (2) o módulo e o interruptor
+ficam **em memória** enquanto o separador estiver aberto, por utilizador+empresa (`Kept` em
+`LiveInvoicesScreen`): voltar a Faturas mostra logo o que havia e `revalidate()` relê por trás sem esvaziar
+(uma escrita entretanto ganha). Nada vai para o disco do browser; recarregar a página começa do zero.
+(3) «Confirmar as prontas» confirma 3 de cada vez com `confirm(…, { refresh: false })` e relê UMA vez no fim
+(antes eram duas leituras completas por fatura), em segundo plano (`useBatchRun`: a janela fecha, as faturas
+saem de «Por rever» logo, progresso «A confirmar 3 de 5…», resultado no fim; o de sucesso sai sozinho).
+
 **Confirmar as prontas (2026-12-06).** `batchExclusion` (domínio) é mais exigente do que a etiqueta «Pronta»
 da lista, que aceita a categoria geral da fatura com linhas por classificar (uma Makro mista iria toda para
 Ingredientes). Entra só: por rever, **QR da AT** (lidas pela IA ou pelo modelo ficam de fora — decisão do

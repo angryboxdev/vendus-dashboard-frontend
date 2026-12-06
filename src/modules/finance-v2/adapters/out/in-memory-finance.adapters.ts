@@ -341,6 +341,9 @@ export class InMemoryInvoiceApiAdapter implements InvoiceApiPort {
     this.replace(updated);
     return updated;
   }
+  refresh(): void {
+    this.store.emit();
+  }
   async deleteDraft(invoiceId: string, options: DeleteDraftOptions): Promise<void> {
     void options;
     this.store.invoices = this.store.invoices.filter((i) => i.id !== invoiceId);

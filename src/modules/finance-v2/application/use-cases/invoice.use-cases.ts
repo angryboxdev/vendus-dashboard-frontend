@@ -55,7 +55,7 @@ export class ConfirmInvoiceUseCase implements ConfirmInvoicePort {
     this.api = api;
   }
 
-  async execute(invoice: FinanceInvoice): Promise<FinanceInvoice> {
+  async execute(invoice: FinanceInvoice, options?: { refresh?: boolean }): Promise<FinanceInvoice> {
     const blocking = reviewIssues(invoice).filter((i) => i.blocking).map((i) => i.message);
     if (blocking.length > 0) throw new InvoiceNotConfirmableError(blocking);
     // Um NIF = um fornecedor: um «fornecedor novo» com NIF já conhecido passa a ser o existente.
@@ -64,7 +64,7 @@ export class ConfirmInvoiceUseCase implements ConfirmInvoicePort {
       const existing = supplierWithSameNif(invoice.supplier.nif, await this.api.listSuppliers());
       if (existing) toConfirm = { ...invoice, supplier: { id: existing.id, name: existing.name, nif: existing.nif } };
     }
-    return this.api.confirm(toConfirm);
+    return this.api.confirm(toConfirm, options);
   }
 }
 
@@ -115,6 +115,9 @@ export class SuggestCategoriesUseCase {
   }
 }
 
+/** Confirmações em paralelo num lote (cada fatura é tratada sozinha no servidor; poucas para não o sobrecarregar). */
+const BATCH_PARALLEL = 3;
+
 /**
  * «Confirmar as prontas» (2026-12-06). `prepare` pede ao servidor as categorias das linhas vazias das
  * candidatas (como ao abrir a revisão) e devolve só as que cumprem `batchExclusion`; `execute` volta a
@@ -138,22 +141,40 @@ export class BatchConfirmUseCase implements BatchConfirmPort {
     return { ready, heldBack: toReview.length - ready.length };
   }
 
-  async execute(ids: readonly string[], pendingLines: ReadonlySet<string>): Promise<BatchConfirmResult> {
+  /**
+   * Lê as faturas UMA vez, volta a verificar cada uma, confirma 3 de cada vez sem reler tudo a cada
+   * fatura e relê uma vez no fim (antes: duas leituras completas por fatura — lento, 2026-12-06).
+   */
+  async execute(ids: readonly string[], pendingLines: ReadonlySet<string>, onProgress?: (done: number, total: number) => void): Promise<BatchConfirmResult> {
     const result: BatchConfirmResult = { confirmed: [], skipped: [], failed: [] };
-    for (const id of ids) {
-      const all = await this.api.list();
+    const all = await this.api.list();
+    let done = 0;
+    const one = async (id: string) => {
       const inv = all.find((i) => i.id === id);
-      if (!inv || batchExclusion(inv, { pendingLines, all }) !== null) {
-        result.skipped.push(id);
-        continue;
+      if (!inv || batchExclusion(inv, { pendingLines, all }) !== null) result.skipped.push(id);
+      else {
+        try {
+          await this.confirm.execute(inv, { refresh: false });
+          result.confirmed.push(id);
+        } catch (e) {
+          result.failed.push({ id, message: e instanceof InvoiceNotConfirmableError ? e.reasons.join(" · ") : e instanceof Error ? e.message : "Não foi possível confirmar." });
+        }
       }
-      try {
-        await this.confirm.execute(inv);
-        result.confirmed.push(id);
-      } catch (e) {
-        result.failed.push({ id, message: e instanceof InvoiceNotConfirmableError ? e.reasons.join(" · ") : e instanceof Error ? e.message : "Não foi possível confirmar." });
-      }
+      onProgress?.(++done, ids.length);
+    };
+    try {
+      const queue = [...ids];
+      await Promise.all(Array.from({ length: Math.min(BATCH_PARALLEL, queue.length) }, async () => {
+        for (let id = queue.shift(); id !== undefined; id = queue.shift()) await one(id);
+      }));
+    } finally {
+      this.api.refresh();
     }
+    // Pela ordem pedida (em paralelo chegam baralhadas).
+    const order = (a: string, b: string) => ids.indexOf(a) - ids.indexOf(b);
+    result.confirmed.sort(order);
+    result.skipped.sort(order);
+    result.failed.sort((a, b) => order(a.id, b.id));
     return result;
   }
 }
