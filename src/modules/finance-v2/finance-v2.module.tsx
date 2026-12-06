@@ -20,7 +20,7 @@ import {
 } from "./application/use-cases/payables.use-cases.ts";
 import { GetCategoryCatalogUseCase, RemoveSubcategoryUseCase, SaveCategoryGroupUseCase, SaveSubcategoryUseCase } from "./application/use-cases/category-catalog.use-cases.ts";
 import { ListReceivedDocumentsUseCase, ReadWithAiUseCase, RetryReadingUseCase, StartManualEntryUseCase, SubmitDocumentsUseCase } from "./application/use-cases/intake.use-cases.ts";
-import { ConfirmInvoiceUseCase, ReadInvoiceLinesUseCase, SuggestCategoriesUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
+import { ConfirmInvoiceUseCase, DeleteDraftInvoiceUseCase, ReadInvoiceLinesUseCase, SuggestCategoriesUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
 import { GetFinanceSettingsUseCase, UpdateFinanceSettingsUseCase } from "./application/use-cases/settings.use-cases.ts";
 import type {
   ConfirmBankSuggestionPort,
@@ -48,6 +48,7 @@ import type {
   ReadWithAiPort,
   ReadInvoiceLinesPort,
   SuggestCategoriesPort,
+  DeleteDraftInvoicePort,
   SaveInvoiceDraftPort,
   StartManualEntryPort,
   SubmitDocumentsPort,
@@ -75,6 +76,7 @@ export interface FinanceV2Module {
   readWithAi: ReadWithAiPort;
   readInvoiceLines: ReadInvoiceLinesPort;
   suggestCategories: SuggestCategoriesPort;
+  deleteDraftInvoice: DeleteDraftInvoicePort;
   startManualEntry: StartManualEntryPort;
   listInvoices: ListInvoicesPort;
   getInvoice: GetInvoicePort;
@@ -158,6 +160,7 @@ function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApi
     readWithAi: new ReadWithAiUseCase(intake),
     readInvoiceLines: new ReadInvoiceLinesUseCase(api),
     suggestCategories: new SuggestCategoriesUseCase(api),
+    deleteDraftInvoice: new DeleteDraftInvoiceUseCase(api),
     startManualEntry: new StartManualEntryUseCase(intake),
     listInvoices: new ListInvoicesUseCase(api),
     getInvoice: new GetInvoiceUseCase(api),

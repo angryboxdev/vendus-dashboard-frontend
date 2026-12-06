@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { InvoiceNotConfirmableError } from "../../domain/entities/errors.ts";
+import { InvoiceNotConfirmableError, StockReviewRemovalRequiredError } from "../../domain/entities/errors.ts";
 import type { FinanceInvoice } from "../../domain/entities/invoice.ts";
 import { hasLinesToCategorize, mergeSuggestedCategories, queuePosition, reviewIssues, sortByArrival } from "../../domain/services/review.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
@@ -67,6 +67,26 @@ export function useReviewDraft(id: string | null) {
     }
   };
 
+  /**
+   * Apaga esta fatura por rever (ex.: carregada duas vezes). Devolve a seguinte da fila (null se não
+   * houver), `"stock"` se o servidor pedir para apagar também a compra no Stock, ou `false` se falhou.
+   */
+  const remove = async (reason: string | null, confirmRemoveStockReview = false): Promise<string | null | false | "stock"> => {
+    if (!current) return false;
+    const next = position.nextId;
+    setBusy(true);
+    setError(null);
+    try {
+      await mod.deleteDraftInvoice.execute(current.id, { reason, confirmRemoveStockReview });
+      return next;
+    } catch (e) {
+      if (e instanceof StockReviewRemovalRequiredError) return "stock";
+      throw e;
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const save = async () => {
     if (!current) return;
     setBusy(true);
@@ -90,5 +110,8 @@ export function useReviewDraft(id: string | null) {
     error,
     confirm,
     save,
+    remove,
+    /** A outra fatura de que esta é (possível) duplicada, se estiver carregada. */
+    duplicatePartner: current ? (data.invoices.find((i) => i.id === (current.duplicateOf ?? current.possibleDuplicateOf)) ?? null) : null,
   };
 }

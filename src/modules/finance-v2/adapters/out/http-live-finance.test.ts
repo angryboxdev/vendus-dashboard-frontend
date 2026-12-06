@@ -10,9 +10,22 @@ const api = vi.hoisted(() => ({
   apiDeleteNoContent: vi.fn(),
   apiPostFormData: vi.fn(),
 }));
-vi.mock("../../../../lib/api.ts", () => api);
+const ApiError = vi.hoisted(
+  () =>
+    class ApiError extends Error {
+      readonly status: number;
+      readonly data: unknown;
+      constructor(message: string, status: number, data?: unknown) {
+        super(message);
+        this.status = status;
+        this.data = data;
+      }
+    },
+);
+vi.mock("../../../../lib/api.ts", () => ({ ...api, ApiError }));
 
 import type { FinanceInvoice } from "../../domain/entities/invoice.ts";
+import { StockReviewRemovalRequiredError } from "../../domain/entities/errors.ts";
 import { HttpLiveBankSuggestionsAdapter, HttpLiveFinanceSource, HttpLiveIntakeAdapter, HttpLiveInvoiceApiAdapter, HttpScreenSwitchAdapter, toLiveInvoice } from "./http-live-finance.adapters.ts";
 import { GetScreenSwitchUseCase } from "../../application/use-cases/screen-switch.use-cases.ts";
 
@@ -201,5 +214,30 @@ describe("«Linhas por ler» em segundo plano (2026-12-06)", () => {
       vi.clearAllTimers();
       vi.useRealTimers();
     }
+  });
+});
+
+describe("Apagar um rascunho (2026-12-06)", () => {
+  it("DELETE com o motivo; o Stock pede confirmação → erro próprio e repete com a confirmação; já apagada → nada", async () => {
+    routeGets([dto({ status: "draft_ai" })]);
+    const adapter = new HttpLiveInvoiceApiAdapter(new HttpLiveFinanceSource());
+    api.apiDeleteNoContent.mockResolvedValueOnce(undefined);
+    await adapter.deleteDraft("i1", { reason: "Fatura repetida" });
+    expect(api.apiDeleteNoContent).toHaveBeenLastCalledWith("/api/invoices/i1?reason=Fatura+repetida");
+
+    api.apiDeleteNoContent.mockRejectedValueOnce(new ApiError("Há uma revisão de stock", 409, { requiresConfirmation: true }));
+    await expect(adapter.deleteDraft("i1", { reason: null })).rejects.toBeInstanceOf(StockReviewRemovalRequiredError);
+    api.apiDeleteNoContent.mockResolvedValueOnce(undefined);
+    await adapter.deleteDraft("i1", { reason: null, confirmRemoveStockReview: true });
+    expect(api.apiDeleteNoContent).toHaveBeenLastCalledWith("/api/invoices/i1?confirmRemoveStockReview=true");
+
+    api.apiDeleteNoContent.mockRejectedValueOnce(new ApiError("Fatura não encontrada", 404));
+    await expect(adapter.deleteDraft("i1", { reason: null })).resolves.toBeUndefined();
+  });
+
+  it("duas faturas com o mesmo fornecedor e número chegam ligadas uma à outra", async () => {
+    routeGets([dto({ id: "i1", status: "draft_ai" }), dto({ id: "i2", status: "draft_ai", createdAt: "2026-11-11T09:00:00Z" })]);
+    const list = await new HttpLiveInvoiceApiAdapter(new HttpLiveFinanceSource()).list();
+    expect(list.map((i) => [i.id, i.duplicateOf])).toEqual([["i1", "i2"], ["i2", "i1"]]);
   });
 });

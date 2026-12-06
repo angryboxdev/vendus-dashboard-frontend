@@ -12,7 +12,8 @@ import { mergeManualPayment, usageOf } from "./in-memory-finance.adapters.ts";
 import type { CommitmentDraft, Obligation } from "../../domain/entities/obligation.ts";
 import type { PayablesPort } from "../../domain/ports/out/payables.port.ts";
 import type { BatchPlan } from "../../domain/services/batch-payment.ts";
-import type { CategorySuggestion, InvoiceApiPort, InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
+import type { CategorySuggestion, DeleteDraftOptions, InvoiceApiPort, InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
+import { linkDuplicates } from "../../domain/services/duplicates.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
 import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
 
@@ -154,6 +155,8 @@ export class HttpReadOnlyFinanceSource {
   catalogOverlay: Omit<CategoryCatalog, "usage"> | null = null;
   /** Alterações feitas no protótipo: só no browser, nunca enviadas. */
   readonly overlay = new Map<string, FinanceInvoice>();
+  /** Faturas apagadas no protótipo (só escondidas no browser). */
+  readonly removed = new Set<string>();
   private readonly listeners = new Set<() => void>();
 
   constructor(from: string, to: string) {
@@ -178,6 +181,7 @@ export class HttpReadOnlyFinanceSource {
   invalidate(): void {
     this.cache = null;
     this.overlay.clear();
+    this.removed.clear();
     this.emit();
   }
 
@@ -219,7 +223,8 @@ export class HttpReadOnlyFinanceSource {
     const senders = new Map<string, string>();
     for (const a of intake?.recent ?? []) if (a.invoiceId && a.sender) senders.set(a.invoiceId, a.sender);
 
-    const invoices = dtos.map((i) => this.mapInvoice(i, linesBy.get(i.id) ?? [], open[i.id], senders));
+    // Cada duplicada aponta para a outra (o ecrã diz qual é e oferece apagar).
+    const invoices = linkDuplicates(dtos.map((i) => this.mapInvoice(i, linesBy.get(i.id) ?? [], open[i.id], senders)));
 
     // Movimentos do banco só das que têm alguma coisa conciliada.
     const reconciled = invoices.filter((i) => i.bankMatchedCents !== 0);
@@ -252,7 +257,8 @@ export class HttpReadOnlyFinanceSource {
 
   async invoices(): Promise<FinanceInvoice[]> {
     const { invoices } = await this.load();
-    return invoices.map((i) => this.overlay.get(i.id) ?? i);
+    const shown = invoices.filter((i) => !this.removed.has(i.id)).map((i) => this.overlay.get(i.id) ?? i);
+    return this.removed.size ? linkDuplicates(shown.map((i) => ({ ...i, duplicateOf: null, possibleDuplicateOf: null }))) : shown;
   }
 
   remember(inv: FinanceInvoice): FinanceInvoice {
@@ -291,6 +297,12 @@ export class HttpReadOnlyInvoiceApiAdapter implements InvoiceApiPort {
   async readLines(invoiceId: string): Promise<FinanceInvoice> {
     void invoiceId;
     throw new Error("Com dados reais o protótipo é só de leitura.");
+  }
+  /** Só no browser: a fatura fica escondida até recarregar. */
+  async deleteDraft(invoiceId: string, options: DeleteDraftOptions): Promise<void> {
+    void options;
+    this.src.removed.add(invoiceId);
+    this.src.emit();
   }
   /** Só de leitura: não grava sugestões. */
   async suggestCategories(invoiceId: string): Promise<CategorySuggestion[]> {

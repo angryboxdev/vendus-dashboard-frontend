@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { InMemoryDocumentIntakeAdapter, InMemoryFinanceStore, InMemoryInvoiceApiAdapter, type FakeTiming } from "../../adapters/out/in-memory-finance.adapters.ts";
 import { InvoiceNotConfirmableError } from "../../domain/entities/errors.ts";
-import { ConfirmInvoiceUseCase } from "./invoice.use-cases.ts";
+import { ConfirmInvoiceUseCase, DeleteDraftInvoiceUseCase } from "./invoice.use-cases.ts";
 import { SubmitDocumentsUseCase } from "./intake.use-cases.ts";
 
 // Dados fictícios. Relógio manual: cada `tick()` corre o que estava agendado.
@@ -148,5 +148,20 @@ describe("Rasto de auditoria das correções", () => {
     const other = store.invoices.find((i) => i.id === "inv-r3")!;
     const corrected = await confirm.execute({ ...other, totalCents: other.totalCents + 100, vatCents: other.vatCents });
     expect(corrected.history.some((e) => /Total corrigido à mão/.test(e.label))).toBe(true);
+  });
+});
+
+describe("Apagar uma fatura por rever (2026-12-06)", () => {
+  it("apaga um rascunho; uma confirmada não se apaga aqui", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    const api = new InMemoryInvoiceApiAdapter(store);
+    const uc = new DeleteDraftInvoiceUseCase(api);
+    const draft = store.invoices.find((i) => i.reviewStatus === "to_review")!;
+    const confirmed = store.invoices.find((i) => i.reviewStatus === "confirmed")!;
+    await uc.execute(draft.id, { reason: "  Fatura repetida  " });
+    expect(store.invoices.some((i) => i.id === draft.id)).toBe(false);
+    await expect(uc.execute(confirmed.id, { reason: null })).rejects.toThrow(/Só se apagam faturas por rever/);
+    expect(store.invoices.some((i) => i.id === confirmed.id)).toBe(true);
+    await expect(uc.execute("ja-nao-existe", { reason: null })).resolves.toBeUndefined();
   });
 });

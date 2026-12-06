@@ -103,7 +103,11 @@ export function reviewIssues(invoice: FinanceInvoice): ReviewIssue[] {
     }
   }
 
-  if (invoice.possibleDuplicateOf) {
+  if (invoice.duplicateOf) {
+    // Por rever: o servidor recusa confirmar (fornecedor + número já existem) — dizê-lo já, com a saída.
+    // Numa já confirmada (dados antigos) só avisa: editá-la não pode ficar bloqueado.
+    issues.push({ field: "number", kind: "duplicate", message: "Já existe outra fatura deste fornecedor com este número: apague a repetida ou corrija o número", blocking: invoice.reviewStatus === "to_review" });
+  } else if (invoice.possibleDuplicateOf) {
     issues.push({ field: "number", kind: "duplicate", message: "Possível duplicada: mesmo fornecedor, data e total com outro número", blocking: false });
   }
 
@@ -147,6 +151,7 @@ export function canAutoConfirm(invoice: FinanceInvoice, autoConfirmEnabled: bool
     invoice.readSource === "qr_at" &&
     invoice.supplier.id !== null &&
     invoice.possibleDuplicateOf === null &&
+    !invoice.duplicateOf &&
     invoice.categoryFromHistory &&
     canConfirm(invoice)
   );

@@ -52,6 +52,8 @@ menu (rota `/prototipo/*`, só Admin).
 - `RegisterPayment` (recusa sem valor em dívida — ADR-0047), `OpenDocument` (ficheiro a mostrar).
 - `ListInvoices`, `GetInvoice`, `SaveInvoiceDraft`, `ConfirmInvoice` (recusa com razões se houver
   bloqueios; «novo» com NIF existente passa a ser o existente), `ListReferenceData`.
+- `DeleteDraftInvoice` — apaga uma fatura **por rever** (ex.: a mesma carregada duas vezes), com motivo
+  opcional; recusa uma confirmada (já conta na DRE e nos pagamentos).
 - `GetFinanceSettings`, `UpdateFinanceSettings` (aplica as regras do ramo antes de gravar).
 - `GetCategoryCatalog`, `SaveCategoryGroup`, `SaveSubcategory` (recusam com `CatalogValidationError`
   e as razões), `RemoveSubcategory` (apaga ou desativa conforme o uso).
@@ -62,7 +64,8 @@ menu (rota `/prototipo/*`, só Admin).
   recusa com `BankSuggestionNotAllowedError` fora da regra).
 ### Saída (dependências do domínio)
 - `DocumentIntakePort` — submit/list/retry/startManualEntry/subscribe (a fila vive no servidor).
-- `InvoiceApiPort` — faturas, categorias, fornecedores, subscribe.
+- `InvoiceApiPort` — faturas, categorias, fornecedores, subscribe; `deleteDraft` (lança
+  `StockReviewRemovalRequiredError` quando o servidor pede para apagar também a compra no Stock).
 - `FinanceSettingsPort` — `get`/`save`: envio ao Stock, confirmação automática, email de entrada,
   periodicidade do IVA, ramo e pacotes.
 - `CategoryCatalogPort` — catálogo (com contagem de uso), gravar categoria/subcategoria, apagar, novo id.
@@ -106,6 +109,9 @@ menu (rota `/prototipo/*`, só Admin).
   filtro de pagamento, pesquisa, totais); arrastar ficheiros, «Adicionar faturas», «Tirar fotografia».
   Separador no URL (`?tab=todas|por-rever`).
 - `ReviewPage` — ecrã inteiro: documento | formulário essencial | Stock | Detalhe; «Confirmar e seguinte».
+  «Apagar» no rodapé (só por rever) abre `DeleteDraftDialog` (motivo; segundo passo se a compra já
+  estiver no Stock) e segue para a seguinte da fila. `DuplicateWarning` diz QUAL é a outra fatura
+  («Abrir a Nº …») e tem «Apagar esta» (2026-12-06).
 - `useReviewDraft` — ao abrir uma fatura por rever com linhas sem categoria, pede ao servidor as categorias sugeridas (`suggestCategories`, uma vez por fatura) e junta-as só às linhas ainda vazias (`mergeSuggestedCategories`): o utilizador revê em vez de escolher uma a uma (2026-12-06).
 - `ReadingBar` — progresso do lote em qualquer página; no fim vira notificação. Um documento já pronto mas com `linesPending` (lido pelo QR, linhas a ler em segundo plano no servidor, 2026-12-06) mostra «a ler as linhas…». O `HttpLiveIntakeAdapter` continua a perguntar enquanto houver trabalho (`isStillWorking`) e recarrega as faturas quando os documentos ficam lidos e de novo quando as linhas chegam.
 - `SettingsLayout` (`/prototipo/configuracoes/*`) — secções à esquerda: **Categorias**
@@ -220,7 +226,8 @@ Os adapters `HttpLive*` (`http-live-finance.adapters.ts`) leem todas as faturas 
 - registar pagamento → `PATCH /:id/paid` com o meio;
 - a fila de documentos → `/api/invoices/inbox`, em lotes de 20, com consulta a cada 4 s enquanto há documentos a ler;
 - a sugestão do banco → `PATCH /bank-statements/movements/:id/reconcile`;
-- a confirmação automática → `PUT /api/invoices/settings`.
+- a confirmação automática → `PUT /api/invoices/settings`;
+- apagar um rascunho → `DELETE /:id?reason=…` (o servidor apaga linhas e ficheiro, liberta o número e regista na auditoria; `409 requiresConfirmation` → segundo passo com `confirmRemoveStockReview=true`; `404` = já apagada).
 
 O histórico da ficha vem de `GET /:id/history`. Os caminhos vêm do módulo (`paths`: `PROTOTYPE_PATHS` ou `LIVE_PATHS`).
 
@@ -229,6 +236,12 @@ Ainda fora (planos à parte): «A pagar», as Categorias e o resto de Configura�
 ## Como testar
 - Domínio/use cases + UI: `VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_ANON_KEY=teste-ficticio npx vitest run src/modules/finance-v2`
 - Abrir: `/prototipo/financeiro/faturas`, `/prototipo/financeiro/a-pagar` e `/prototipo/configuracoes` (Admin).
+
+**Duplicadas (2026-12-06).** `linkDuplicates` (domínio) liga cada fatura à outra com as regras do servidor:
+`duplicateOf` = mesmo fornecedor (id ou NIF) e mesmo número; `possibleDuplicateOf` = mesma data, total e
+tipo com outro número. A repetida **bloqueia** confirmar (o servidor recusaria com `DuplicateInvoiceError`)
+e diz a saída: apagar a repetida ou corrigir o número. Antes só se lia `isPossibleDuplicate`, e a mesma
+fatura carregada duas vezes (Nº 204/207) não tinha aviso nenhum.
 
 ## Pontos de atenção / dívidas conhecidas
 - Sem backend: o contrato HTTP (fila de documentos recebidos, estado de pagamento derivado) ainda

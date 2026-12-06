@@ -2,7 +2,8 @@ import type { Category, FinanceInvoice, Supplier } from "../../domain/entities/i
 import { MAX_READ_ATTEMPTS, type ReceivedDocument } from "../../domain/entities/received-document.ts";
 import { canAutoConfirm, normalizeNif } from "../../domain/services/review.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
-import type { CategorySuggestion, InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
+import type { CategorySuggestion, DeleteDraftOptions, InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
+import { linkDuplicates } from "../../domain/services/duplicates.ts";
 import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
 import type { CategoryCatalogPort } from "../../domain/ports/out/category-catalog.port.ts";
 import type { CategoryCatalog, CategoryGroup, Subcategory } from "../../domain/entities/category-catalog.ts";
@@ -295,10 +296,10 @@ export class InMemoryInvoiceApiAdapter implements InvoiceApiPort {
     this.store = store;
   }
   async list(): Promise<FinanceInvoice[]> {
-    return this.store.invoices;
+    return linkDuplicates(this.store.invoices);
   }
   async get(id: string): Promise<FinanceInvoice | null> {
-    return this.store.invoices.find((i) => i.id === id) ?? null;
+    return (await this.list()).find((i) => i.id === id) ?? null;
   }
   async saveDraft(invoice: FinanceInvoice): Promise<FinanceInvoice> {
     this.replace(invoice);
@@ -339,6 +340,11 @@ export class InMemoryInvoiceApiAdapter implements InvoiceApiPort {
     };
     this.replace(updated);
     return updated;
+  }
+  async deleteDraft(invoiceId: string, options: DeleteDraftOptions): Promise<void> {
+    void options;
+    this.store.invoices = this.store.invoices.filter((i) => i.id !== invoiceId);
+    this.store.emit();
   }
   /** Simulado: sugere a categoria da fatura às linhas vazias. */
   async suggestCategories(invoiceId: string): Promise<CategorySuggestion[]> {

@@ -12,6 +12,11 @@ export interface CategorySuggestion {
   categoryId: string;
 }
 
+export interface DeleteDraftOptions {
+  reason: string | null;
+  confirmRemoveStockReview?: boolean;
+}
+
 export interface InvoiceApiPort {
   list(): Promise<FinanceInvoice[]>;
   get(id: string): Promise<FinanceInvoice | null>;
@@ -31,6 +36,12 @@ export interface InvoiceApiPort {
    * escolhidas). Devolve só as linhas sugeridas.
    */
   suggestCategories(invoiceId: string): Promise<CategorySuggestion[]>;
+  /**
+   * Apaga uma fatura por rever (ex.: a mesma carregada duas vezes): a fatura, as linhas e o ficheiro;
+   * o servidor regista o motivo no histórico. `StockReviewRemovalRequiredError` se já houver compra
+   * por rever no Stock e `confirmRemoveStockReview` não vier.
+   */
+  deleteDraft(invoiceId: string, options: DeleteDraftOptions): Promise<void>;
   /** O ficheiro original para mostrar (PDF ou imagem); null se não houver. */
   openDocument(invoiceId: string): Promise<InvoiceDocument | null>;
   listCategories(): Promise<Category[]>;

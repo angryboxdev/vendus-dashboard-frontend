@@ -1,11 +1,12 @@
-import { apiDeleteNoContent, apiGet, apiPatch, apiPatchNoContent, apiPost, apiPostFormData, apiPut } from "../../../../lib/api.ts";
+import { ApiError, apiDeleteNoContent, apiGet, apiPatch, apiPatchNoContent, apiPost, apiPostFormData, apiPut } from "../../../../lib/api.ts";
 import type { FinanceInvoice, InvoiceEvent, InvoiceLine, OriginChannel, QrVatRow, ReadSource } from "../../domain/entities/invoice.ts";
 import { isStillWorking, type ReceivedDocument, type ReceivedDocumentStatus } from "../../domain/entities/received-document.ts";
 import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
 import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
 import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
-import type { CategorySuggestion, InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
+import type { CategorySuggestion, DeleteDraftOptions, InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
+import { StockReviewRemovalRequiredError } from "../../domain/entities/errors.ts";
 import type { ScreenSwitchPort } from "../../domain/ports/out/screen-switch.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
 import { HttpReadOnlyBankSuggestionsAdapter, HttpReadOnlyFinanceSource, HttpReadOnlyInvoiceApiAdapter, toFinanceInvoice, type InvoiceDto, type LineDto } from "./http-readonly-finance.adapters.ts";
@@ -185,6 +186,24 @@ export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter imp
     const r = await apiPost<{ suggestions: CategorySuggestion[] }>(`/api/invoices/${encodeURIComponent(invoiceId)}/suggest-categories`, {});
     if (r.suggestions.length) this.live.invalidate();
     return r.suggestions;
+  }
+
+  /** Apagar um rascunho: o servidor apaga linhas e ficheiro, liberta o número e regista o motivo. */
+  override async deleteDraft(invoiceId: string, options: DeleteDraftOptions): Promise<void> {
+    const q = new URLSearchParams();
+    if (options.reason) q.set("reason", options.reason);
+    if (options.confirmRemoveStockReview) q.set("confirmRemoveStockReview", "true");
+    try {
+      await apiDeleteNoContent(`/api/invoices/${encodeURIComponent(invoiceId)}${q.size ? `?${q.toString()}` : ""}`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409 && (e.data as { requiresConfirmation?: unknown } | undefined)?.requiresConfirmation === true) {
+        throw new StockReviewRemovalRequiredError(e.message);
+      }
+      if (e instanceof ApiError && e.status === 404) return; // já tinha sido apagada
+      throw e;
+    } finally {
+      this.live.invalidate();
+    }
   }
 
   private async afterWrite(id: string): Promise<FinanceInvoice> {
