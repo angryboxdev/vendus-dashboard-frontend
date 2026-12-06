@@ -6,6 +6,9 @@ import { canOpenPath } from "../../../access/domain/services/access-ui.service.t
  * Menu V1 (protótipo, 2026-10-27): Rentabilidade é um clique direto para o Mapa. Receitas, Custos Fixos e Custos
  * Variáveis saem do MENU — as rotas e os dados ficam (os ajustes manuais da DRE continuam nessas páginas).
  */
+/** Fornecedores: módulo próprio, fora do Financeiro (2026-12-06). Mesma rota (e permissão) de sempre. */
+const SUPPLIERS_ITEM: NavItem = { kind: "item", path: "/financial/suppliers", label: "Fornecedores", icon: "suppliers" };
+
 const PROFITABILITY_ITEM: NavItem = {
   kind: "item",
   path: "/dre/demonstrativo",
@@ -57,9 +60,8 @@ const CRM_ITEMS: NavItem[] = [
 ];
 
 // Fluxo de caixa passa para o Financeiro (mesma página e rota). Declaração de Vendas passa para Operação.
-// Categorias passou para Configurações (2026-12-06); Fornecedores fica aqui, à parte.
+// Categorias passou para Configurações e Fornecedores para uma entrada própria (2026-12-06).
 const FINANCIAL_ITEMS: NavItem[] = [
-  { kind: "item", path: "/financial/suppliers", label: "Fornecedores" },
   { kind: "item", path: "/financial/invoices", label: "Faturas" },
   { kind: "item", path: "/financial/recurrences", label: "Recorrências" },
   { kind: "item", path: "/financial/bank-statements", label: "Conciliação bancária" },
@@ -137,6 +139,7 @@ export function buildTree(user: SidebarUser): SidebarNavEntry[] {
       basePath: "/financial",
       items: FINANCIAL_ITEMS,
     },
+    SUPPLIERS_ITEM,
     {
       kind: "group",
       id: "operations",
@@ -189,6 +192,8 @@ export function resolveActiveGroup(
       return entry.id;
     }
   }
+  // Uma entrada de topo que corresponde (ex.: Fornecedores em /financial/suppliers) não abre o grupo do prefixo.
+  if (tree.some((e) => e.kind === "item" && [e.path, ...(e.match ?? [])].some((p) => isItemActive(p, currentPath)))) return null;
   for (const entry of tree) {
     if (entry.kind === "group" && currentPath.startsWith(entry.basePath)) {
       return entry.id;

@@ -16,7 +16,7 @@ describe("buildTree", () => {
   it("Menu V1: módulos na ordem proposta; Configurações no fim (junto ao utilizador)", () => {
     const tree = buildTree({ email: "a@b.com", role: "manager" });
     expect(tree.map((e) => (e.kind === "item" ? e.label : e.label))).toEqual([
-      "Mapa de rentabilidade", "Gestão de Stock", "Recursos Humanos", "CRM", "Financeiro", "Operação", "Configurações",
+      "Mapa de rentabilidade", "Gestão de Stock", "Recursos Humanos", "CRM", "Financeiro", "Fornecedores", "Operação", "Configurações",
     ]);
     expect(settings("manager").map((i) => i.label)).toEqual(["Empresa e Estrutura", "Categorias", "Integrações"]);
   });
@@ -39,7 +39,7 @@ describe("buildTree", () => {
     };
     expect(group("stock")).toContain("Fichas técnicas");
     expect(tree.some((e) => e.kind === "item" && e.label === "Fichas técnicas")).toBe(false);
-    expect(group("financial")).toEqual(["Fornecedores", "Faturas", "Recorrências", "Conciliação bancária", "Fluxo de caixa", "Conferência de vendas", "Plataformas de delivery", "Contabilidade"]);
+    expect(group("financial")).toEqual(["Faturas", "Recorrências", "Conciliação bancária", "Fluxo de caixa", "Conferência de vendas", "Plataformas de delivery", "Contabilidade"]);
     expect(group("operations")).toEqual(["Fechos de Caixa", "Declaração de Vendas", "Air Menu", "Vendus", "Análise de Vendas"]);
     const paths = tree.flatMap((e) => (e.kind === "item" ? [e.path] : e.items.map((i) => i.path)));
     expect(paths).not.toContain("/dre/receita-bruta");
@@ -74,7 +74,9 @@ describe("resolveActiveGroup", () => {
     ["/crm/customers", "crm"],
     // Categorias passou para Configurações (2026-12-06).
     ["/financial/cost-centers", "settings"],
-    ["/financial/suppliers", "financial"],
+    // Fornecedores é uma entrada própria (2026-12-06): nenhum grupo abre, nem no detalhe.
+    ["/financial/suppliers", null],
+    ["/financial/suppliers/abc", null],
     ["/financial/invoices", "financial"],
     ["/financial/payable-entries", "financial"],
   ])("path %s → group %s", (path, expected) => {
