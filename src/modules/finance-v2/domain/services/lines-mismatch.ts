@@ -1,4 +1,5 @@
 import type { FinanceInvoice, InvoiceLine } from "../entities/invoice.ts";
+import { linesTargetCents } from "./review.ts";
 
 /**
  * «As linhas não batem com o total» — diagnóstico e correções propostas (decisão de 2026-12-02:
@@ -40,7 +41,9 @@ export function diagnoseLinesMismatch(invoice: FinanceInvoice): MismatchDiagnosi
   const lines = invoice.lines;
   if (lines.length === 0) return null;
   const linesTotal = sum(lines);
-  const diff = invoice.totalCents - linesTotal;
+  // Numa nota de crédito, as linhas (sem sinal) comparam-se com o total em valor absoluto.
+  const target = linesTargetCents(invoice);
+  const diff = target - linesTotal;
   if (diff === 0) return null;
 
   // 1. Arredondamento: poucos cêntimos.
@@ -55,7 +58,7 @@ export function diagnoseLinesMismatch(invoice: FinanceInvoice): MismatchDiagnosi
 
   // 2. Linhas lidas sem IVA: com o IVA de cada linha, batem com o total.
   const grossed = lines.reduce((s, l) => s + gross(l.totalCents, l.vatRate), 0);
-  if (Math.abs(invoice.totalCents - grossed) <= ROUNDING_TOLERANCE * lines.length && grossed !== linesTotal) {
+  if (Math.abs(target - grossed) <= ROUNDING_TOLERANCE * lines.length && grossed !== linesTotal) {
     return {
       differenceCents: diff,
       cause: "net_lines",

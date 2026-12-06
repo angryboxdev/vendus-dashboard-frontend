@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { GlassSegmented } from "./GlassSegmented.tsx";
 import { AlertBanner, Button, FIELD, IconChevronDown, IconPlus, IconTrash, LABEL } from "../../../../components/ui/index.ts";
 import type { Category, FinanceInvoice, InvoiceField, InvoiceLine, Supplier } from "../../domain/entities/invoice.ts";
-import { linesTotalCents, shouldOpenDetail, supplierWithSameNif, type ReviewIssue } from "../../domain/services/review.ts";
+import { linesTargetCents, linesTotalCents, shouldOpenDetail, supplierWithSameNif, type ReviewIssue } from "../../domain/services/review.ts";
 import { applyMismatchFix, diagnoseLinesMismatch } from "../../domain/services/lines-mismatch.ts";
 import { centsToInput, eur, parseEuro } from "./format.ts";
 import { GLASS_CARD } from "./glass.ts";
@@ -222,7 +222,7 @@ export function DetailSection({ invoice, categories, onLines, onFix, onLocate, o
 }) {
   const [open, setOpen] = useState(() => shouldOpenDetail(invoice));
   const sum = linesTotalCents(invoice);
-  const mismatch = invoice.lines.length > 0 && sum !== invoice.totalCents;
+  const mismatch = invoice.lines.length > 0 && sum !== linesTargetCents(invoice);
   const setLine = (id: string, patch: Partial<InvoiceLine>) => onLines(invoice.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)));
   return (
     <section className={GLASS_CARD}>
@@ -288,7 +288,7 @@ function MismatchHelp({ invoice, onFix }: { invoice: FinanceInvoice; onFix: (fix
   return (
     <div className="rounded-xl border border-red-200 bg-red-50/60 p-3" role="alert">
       <p className="text-sm font-medium text-red-800">
-        As linhas somam {eur(linesTotalCents(invoice))}, o total da fatura é {eur(invoice.totalCents)}.
+        As linhas somam {eur(linesTotalCents(invoice))}, o total {invoice.documentType === "credit_note" ? "da nota de crédito" : "da fatura"} é {eur(linesTargetCents(invoice))}.
       </p>
       <p className="mt-1 text-sm text-ink">{d.message}</p>
       <p className="mt-1 text-xs text-ink-secondary">

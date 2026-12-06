@@ -335,3 +335,24 @@ describe("Procura tolerante (descrições abreviadas no PDF)", () => {
     expect(locateLine(rows, { description: "Q. Mozzarella ralado 100% Eurial kg", totalCents: 5_915 })?.text).toMatch(/MOZARELA/);
   });
 });
+
+describe("Nota de crédito: linhas sem sinal, total negativo (2026-12-06, Nº 165)", () => {
+  const l = (id: string, totalCents: number, vatRate: number) => ({ id, description: id, quantity: 1, unitCents: totalCents, vatRate, totalCents, categoryId: "cat-1" });
+
+  it("as linhas batem com o total em valor absoluto → sem aviso nem bloqueio", () => {
+    const nc = invoice({ documentType: "credit_note", readSource: "qr_at", totalCents: -695, vatCents: -130, qrVat: [{ rate: 23, baseCents: 565, vatCents: 130 }], lines: [l("ananas", 695, 23)] });
+    expect(diagnoseLinesMismatch(nc)).toBeNull();
+    expect(reviewIssues(nc).filter((i) => i.field === "lines")).toEqual([]);
+  });
+
+  it("numa nota de crédito com linha em falta, o diagnóstico continua a funcionar", () => {
+    const nc = invoice({ documentType: "credit_note", readSource: "qr_at", totalCents: -1_000, qrVat: [{ rate: 23, baseCents: 813, vatCents: 187 }], lines: [l("a", 600, 23)] });
+    const d = diagnoseLinesMismatch(nc)!;
+    expect(d.cause).toBe("missing_by_rate");
+    expect(d.fixes[0]).toMatchObject({ kind: "add_line", amountCents: 400, vatRate: 23 });
+  });
+
+  it("uma fatura normal continua a comparar com o total como está", () => {
+    expect(diagnoseLinesMismatch(invoice({ totalCents: -695, lines: [l("a", 695, 23)] }))).not.toBeNull();
+  });
+});
