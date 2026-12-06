@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { InvoiceNotConfirmableError } from "../../domain/entities/errors.ts";
 import type { FinanceInvoice } from "../../domain/entities/invoice.ts";
-import { queuePosition, reviewIssues, sortByArrival } from "../../domain/services/review.ts";
+import { hasLinesToCategorize, mergeSuggestedCategories, queuePosition, reviewIssues, sortByArrival } from "../../domain/services/review.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { useFinanceData } from "./use-finance-data.ts";
 
@@ -23,6 +23,19 @@ export function useReviewDraft(id: string | null) {
       setError(null);
     }
   }, [stored, draft?.id]);
+
+  // Linhas sem categoria (ex.: rascunhos antigos): o servidor sugere ao abrir; uma vez por fatura. As
+  // sugestões só entram nas linhas que continuam vazias — nada do que o utilizador escolheu muda.
+  const suggested = useRef(new Set<string>());
+  const draftId = draft?.id ?? null;
+  const needsSuggestions = !!draft && hasLinesToCategorize(draft);
+  useEffect(() => {
+    if (!draftId || !needsSuggestions || suggested.current.has(draftId)) return;
+    suggested.current.add(draftId);
+    void mod.suggestCategories.execute(draftId).then((suggestions) => {
+      if (suggestions.length) setDraft((d) => (d && d.id === draftId ? mergeSuggestedCategories(d, suggestions) : d));
+    });
+  }, [draftId, needsSuggestions, mod]);
 
   // A fila segue a ordem de «Por rever»: urgentes (vencidas / a vencer em 7 dias) primeiro.
   const queueIds = useMemo(() => sortByArrival(data.invoices.filter((i) => i.reviewStatus === "to_review")).map((i) => i.id), [data.invoices]);

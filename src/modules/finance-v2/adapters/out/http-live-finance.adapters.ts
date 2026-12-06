@@ -5,7 +5,7 @@ import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
 import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
 import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
-import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
+import type { CategorySuggestion, InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
 import type { ScreenSwitchPort } from "../../domain/ports/out/screen-switch.port.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
 import { HttpReadOnlyBankSuggestionsAdapter, HttpReadOnlyFinanceSource, HttpReadOnlyInvoiceApiAdapter, toFinanceInvoice, type InvoiceDto, type LineDto } from "./http-readonly-finance.adapters.ts";
@@ -178,6 +178,13 @@ export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter imp
   override async readLines(invoiceId: string): Promise<FinanceInvoice> {
     await apiPost(`/api/invoices/${encodeURIComponent(invoiceId)}/read-lines`, {});
     return this.afterWrite(invoiceId);
+  }
+
+  /** Categorias sugeridas às linhas vazias (o servidor grava-as). */
+  override async suggestCategories(invoiceId: string): Promise<CategorySuggestion[]> {
+    const r = await apiPost<{ suggestions: CategorySuggestion[] }>(`/api/invoices/${encodeURIComponent(invoiceId)}/suggest-categories`, {});
+    if (r.suggestions.length) this.live.invalidate();
+    return r.suggestions;
   }
 
   private async afterWrite(id: string): Promise<FinanceInvoice> {

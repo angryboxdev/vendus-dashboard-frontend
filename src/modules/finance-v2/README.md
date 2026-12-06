@@ -106,6 +106,7 @@ menu (rota `/prototipo/*`, só Admin).
   filtro de pagamento, pesquisa, totais); arrastar ficheiros, «Adicionar faturas», «Tirar fotografia».
   Separador no URL (`?tab=todas|por-rever`).
 - `ReviewPage` — ecrã inteiro: documento | formulário essencial | Stock | Detalhe; «Confirmar e seguinte».
+- `useReviewDraft` — ao abrir uma fatura por rever com linhas sem categoria, pede ao servidor as categorias sugeridas (`suggestCategories`, uma vez por fatura) e junta-as só às linhas ainda vazias (`mergeSuggestedCategories`): o utilizador revê em vez de escolher uma a uma (2026-12-06).
 - `ReadingBar` — progresso do lote em qualquer página; no fim vira notificação. Um documento já pronto mas com `linesPending` (lido pelo QR, linhas a ler em segundo plano no servidor, 2026-12-06) mostra «a ler as linhas…». O `HttpLiveIntakeAdapter` continua a perguntar enquanto houver trabalho (`isStillWorking`) e recarrega as faturas quando os documentos ficam lidos e de novo quando as linhas chegam.
 - `SettingsLayout` (`/prototipo/configuracoes/*`) — secções à esquerda: **Categorias**
   (`SettingsCategoriesPage`: cartões por categoria com a linha da DRE, subcategorias com as regras,

@@ -2,7 +2,7 @@ import type { Category, FinanceInvoice, Supplier } from "../../domain/entities/i
 import { MAX_READ_ATTEMPTS, type ReceivedDocument } from "../../domain/entities/received-document.ts";
 import { canAutoConfirm, normalizeNif } from "../../domain/services/review.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
-import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
+import type { CategorySuggestion, InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
 import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
 import type { CategoryCatalogPort } from "../../domain/ports/out/category-catalog.port.ts";
 import type { CategoryCatalog, CategoryGroup, Subcategory } from "../../domain/entities/category-catalog.ts";
@@ -339,6 +339,12 @@ export class InMemoryInvoiceApiAdapter implements InvoiceApiPort {
     };
     this.replace(updated);
     return updated;
+  }
+  /** Simulado: sugere a categoria da fatura às linhas vazias. */
+  async suggestCategories(invoiceId: string): Promise<CategorySuggestion[]> {
+    const invoice = this.store.invoices.find((i) => i.id === invoiceId);
+    if (!invoice?.categoryId) return [];
+    return invoice.lines.filter((l) => l.categoryId === null && !l.addedToReconcile && l.description.trim()).map((l) => ({ lineId: l.id, categoryId: invoice.categoryId! }));
   }
   /** Simulado: a «IA» devolve uma linha por taxa com a descrição do documento. */
   async readLines(invoiceId: string): Promise<FinanceInvoice> {

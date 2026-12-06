@@ -7,6 +7,11 @@ export interface InvoiceDocument {
   fileName: string;
 }
 
+export interface CategorySuggestion {
+  lineId: string;
+  categoryId: string;
+}
+
 export interface InvoiceApiPort {
   list(): Promise<FinanceInvoice[]>;
   get(id: string): Promise<FinanceInvoice | null>;
@@ -21,6 +26,11 @@ export interface InvoiceApiPort {
   registerPayment(command: RegisterPaymentCommand): Promise<FinanceInvoice>;
   /** «Ler linhas»: a IA lê as linhas de uma fatura lida só pelo QR (rascunho). Devolve a fatura com as linhas. */
   readLines(invoiceId: string): Promise<FinanceInvoice>;
+  /**
+   * Sugere a categoria das linhas SEM categoria de um rascunho (o servidor grava-as; nunca muda as
+   * escolhidas). Devolve só as linhas sugeridas.
+   */
+  suggestCategories(invoiceId: string): Promise<CategorySuggestion[]>;
   /** O ficheiro original para mostrar (PDF ou imagem); null se não houver. */
   openDocument(invoiceId: string): Promise<InvoiceDocument | null>;
   listCategories(): Promise<Category[]>;
