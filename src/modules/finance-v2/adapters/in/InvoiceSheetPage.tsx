@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import logo from "./assets/mezza-logo.png";
 import { GlassSegmented } from "./GlassSegmented.tsx";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { AlertBanner, AppIcon, Button, Dialog, FIELD, IconChevronLeft, IconChevronRight, LABEL, Skeleton, StatusBadge } from "../../../../components/ui/index.ts";
+import { AlertBanner, AppIcon, Button, Dialog, FIELD, IconChevronLeft, IconChevronRight, IconRepeat, LABEL, Skeleton, StatusBadge } from "../../../../components/ui/index.ts";
+import { draftFromInvoice } from "../../domain/services/recurrence-form.ts";
+import { RecurrenceFormDrawer } from "./RecurrenceFormDrawer.tsx";
 import type { FinanceInvoice, OriginChannel } from "../../domain/entities/invoice.ts";
 import { inPeriod } from "../../domain/entities/period.ts";
 import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
@@ -46,6 +48,8 @@ function InvoiceSheet({ id }: { id: string }) {
   const { period } = usePeriod();
   const [editing, setEditing] = useState(false);
   const [paying, setPaying] = useState(false);
+  // «Tornar recorrente» (fase 2 das Recorrências, 2026-12-06).
+  const [recurring, setRecurring] = useState<"form" | "saved" | null>(null);
   const [doc, setDoc] = useState<InvoiceDocument | null>(null);
   const today = todayYmd();
   const invoice = r.stored;
@@ -132,10 +136,20 @@ function InvoiceSheet({ id }: { id: string }) {
         {!editing && (
           <>
             <Button size="sm" variant="secondary" icon={<AppIcon name="edit" size={14} />} onClick={() => setEditing(true)}>Editar</Button>
+            {invoice.reviewStatus === "confirmed" && invoice.documentType === "invoice" && (
+              recurring === "saved" ? (
+                <span className="text-xs font-medium text-emerald-700">✓ Recorrência criada</span>
+              ) : (
+                <Button size="sm" variant="secondary" icon={<IconRepeat size={14} />} onClick={() => setRecurring("form")}>Tornar recorrente</Button>
+              )
+            )}
             {payable && <Button size="sm" variant="primary" onClick={() => setPaying(true)}>Registar pagamento</Button>}
           </>
         )}
       </header>
+      {recurring === "form" && (
+        <RecurrenceFormDrawer contract={null} initial={draftFromInvoice(invoice, today)} onClose={() => setRecurring((v) => (v === "form" ? null : v))} onSaved={() => setRecurring("saved")} />
+      )}
 
       <SplitPane
         initialRight={660}

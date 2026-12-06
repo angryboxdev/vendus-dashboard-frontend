@@ -5,6 +5,7 @@ vi.mock("../../../../lib/api.ts", () => ({ ...api, ApiError: class extends Error
 
 import { monthsAround, occurrenceToObligation, type OccurrenceDto } from "./http-recurrence-obligations.ts";
 import { HttpLiveFinanceSource, HttpLivePayablesAdapter } from "./http-live-finance.adapters.ts";
+import { HttpRecurrencesAdapter } from "./http-recurrences.adapter.ts";
 import { PayablesValidationError } from "../../domain/entities/obligation.ts";
 import type { BatchPlan } from "../../domain/services/batch-payment.ts";
 
@@ -63,5 +64,44 @@ describe("Registar pagamento no calendário grava no servidor (2026-12-06)", () 
     await expect(adapter.applyBatchPayment(plan([line("invoice"), line("occurrence", { settlesAll: false })]), pay)).rejects.toBeInstanceOf(PayablesValidationError);
     await expect(adapter.applyBatchPayment(plan([line("invoice", { compensatedCents: 200 })], [{ sourceId: "nc-1", appliedCents: 200 }]), pay)).rejects.toBeInstanceOf(PayablesValidationError);
     expect(api.apiPatch).not.toHaveBeenCalled();
+  });
+});
+
+describe("Criar e editar recorrências no servidor (fase 2, 2026-12-06)", () => {
+  const draft = {
+    name: "Renda", supplierId: "sup-1", payeeName: "Imobiliária Exemplo", employeeId: null, kind: "fixed_contract" as const, categoryId: "c1",
+    estimatedCents: 180_000, dayOfMonth: 8, startDate: "2027-01-01", endDate: null, paymentMethod: "transfer" as const, requiresInvoice: true,
+    paymentPeriodOffset: 0 as const, vat: { mode: "included" as const, rate: 23 }, notes: "",
+  };
+  function routeCatalog() {
+    api.apiGet.mockImplementation(async (path: string) => {
+      if (path === "/api/invoices") return [];
+      if (path === "/api/invoices/lines") return [];
+      if (path.startsWith("/api/financial-base/cost-center-groups")) return [{ id: "g1", name: "Ocupação", isActive: true }];
+      if (path.startsWith("/api/financial-base/cost-center-categories")) return [{ id: "c1", groupId: "g1", name: "Renda", isActive: true }];
+      if (path.startsWith("/api/financial-base/suppliers")) return [];
+      if (path.startsWith("/api/invoices/email-intake")) return null;
+      if (path === "/api/payable-recurrences/employees") return [{ id: "e1", fullName: "Ana Exemplo", status: "inactive" }];
+      return [];
+    });
+  }
+
+  it("criar: o grupo da categoria vai junto (como a página anterior) e o IVA grava-se a seguir", async () => {
+    routeCatalog();
+    api.apiPost.mockResolvedValue({ id: "rec-9" });
+    api.apiPatch.mockResolvedValue({});
+    const adapter = new HttpRecurrencesAdapter(new HttpLiveFinanceSource());
+    expect(await adapter.create(draft)).toBe("rec-9");
+    expect(api.apiPost).toHaveBeenCalledWith("/api/payable-recurrences", expect.objectContaining({ costCenterId: "g1", costCenterCategoryId: "c1", type: "fixed_contract", frequency: "monthly", startDate: "2027-01-01", supplierName: "Imobiliária Exemplo", estimatedAmountCents: 180_000 }));
+    expect(api.apiPatch).toHaveBeenCalledWith("/api/payable-recurrences/rec-9", { vatRate: 23, vatIncluded: true });
+  });
+
+  it("encerrar leva a data; colaboradores vêm do módulo das recorrências", async () => {
+    routeCatalog();
+    api.apiPatch.mockResolvedValue({});
+    const adapter = new HttpRecurrencesAdapter(new HttpLiveFinanceSource());
+    await adapter.changeStatus("rec-1", "close", "2026-12-31");
+    expect(api.apiPatch).toHaveBeenCalledWith("/api/payable-recurrences/rec-1/close", { closedAt: "2026-12-31" });
+    expect(await adapter.listEmployees()).toEqual([{ id: "e1", name: "Ana Exemplo", active: false }]);
   });
 });

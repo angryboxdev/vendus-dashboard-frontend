@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Navigate, Outlet, Route, Routes, useNavigate } from "react-router-dom";
 import { Button, Skeleton } from "../../../../components/ui/index.ts";
 import { isAppearance, useAppearance } from "../../../../lib/appearance.ts";
-import { buildLiveFinanceV2Module, buildScreenSwitch, FinanceV2Provider, useFinanceV2Module, type FinanceV2Module } from "../../finance-v2.module.tsx";
+import { buildLiveFinanceV2Module, buildScreenSwitch, FinanceV2Provider, type FinanceV2Module } from "../../finance-v2.module.tsx";
 import { useOptionalAuth } from "../../../../contexts/AuthContext.tsx";
 import "./finance-v2-themes.css";
 import { InvoiceSheetPage } from "./InvoiceSheetPage.tsx";
@@ -169,21 +169,15 @@ function LiveFrame({ children }: { children?: ReactNode }) {
 /**
  * Recorrências em /financial/recurrences (fase 1 do novo desenho, 2026-12-06): o mesmo interruptor da
  * empresa que as Faturas. Desligado (ou sem resposta) → a página atual. Só a entrada muda: o histórico, o
- * mês antigo e o detalhe continuam nas rotas de sempre. `renderNew` desenha o botão «Nova recorrência»
- * atual (fase 2 redesenha-o) e avisa quando criou, para a página nova reler.
+ * mês antigo e o detalhe continuam nas rotas de sempre. Criar/editar já são do novo desenho (fase 2).
  */
-export function RecurrencesScreenGate({ legacy, renderNew }: { legacy: ReactNode; renderNew?: (onCreated: () => void) => ReactNode }) {
+export function RecurrencesScreenGate({ legacy }: { legacy: ReactNode }) {
   const { keep, enabled } = useNewScreenSwitch();
   if (enabled === null) return <div className="p-6"><Skeleton className="h-64 w-full" /></div>;
   if (!enabled) return <>{legacy}</>;
   return (
     <LiveLayout keep={keep}>
-      <RecurrencesWithModule renderNew={renderNew} />
+      <RecurrencesPage />
     </LiveLayout>
   );
-}
-
-function RecurrencesWithModule({ renderNew }: { renderNew?: ((onCreated: () => void) => ReactNode) | undefined }) {
-  const mod = useFinanceV2Module();
-  return <RecurrencesPage newRecurrence={renderNew?.(() => mod.revalidate?.())} />;
 }

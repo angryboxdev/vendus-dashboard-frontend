@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertBanner, Button, EmptyState, IconChevronLeft, IconChevronRight, IconRepeat, PageShell, Skeleton, StatusBadge, Tabs, type StatusTone } from "../../../../components/ui/index.ts";
-import { OCCURRENCE_STATUS_LABEL, RECURRENCE_KIND_LABEL, RECURRENCE_STATUS_LABEL, type OccurrenceStatus, type RecurrenceContract, type RecurrenceStatus } from "../../domain/entities/recurrence.ts";
+import { AlertBanner, Button, EmptyState, IconPlus, IconChevronLeft, IconChevronRight, IconRepeat, PageShell, Skeleton, StatusBadge, Tabs, type StatusTone } from "../../../../components/ui/index.ts";
+import { OCCURRENCE_STATUS_LABEL, RECURRENCE_KIND_LABEL, RECURRENCE_STATUS_LABEL, type OccurrenceStatus, type RecurrenceContract, type RecurrenceDraft, type RecurrenceStatus } from "../../domain/entities/recurrence.ts";
+import { draftFromContract, emptyRecurrenceDraft } from "../../domain/services/recurrence-form.ts";
+import { RecurrenceFormDrawer } from "./RecurrenceFormDrawer.tsx";
 import { shiftMonth, type RecurrenceMonth, type RecurrenceMonthRow } from "../../domain/services/recurrence-month.ts";
 import type { PayableItem } from "../../domain/services/payables.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
@@ -27,26 +29,32 @@ type Tab = "month" | "all";
 
 /**
  * Recorrências no novo desenho (fase 1, 2026-12-06): «Este mês» como lista de tarefas (progresso, pagar
- * e associar a fatura que chegou com um clique) e «Todas» (os contratos). Criar, editar e o detalhe
- * continuam na página anterior até à fase 2 (`newRecurrence` vem de fora: o botão atual).
+ * e associar a fatura que chegou com um clique) e «Todas» (os contratos). Fase 2: criar e editar no
+ * formulário novo (`RecurrenceFormDrawer`); o histórico de pagamentos ainda abre na página anterior.
  */
-export function RecurrencesPage({ newRecurrence }: { newRecurrence?: ReactNode }) {
+export function RecurrencesPage() {
   const [tab, setTab] = useState<Tab>("month");
   const [period, setPeriod] = useState(() => todayYmd().slice(0, 7));
+  // Formulário (fase 2): nova ou a editar.
+  const [form, setForm] = useState<{ contract: RecurrenceContract | null; initial: RecurrenceDraft } | null>(null);
+  const edit = (c: RecurrenceContract) => setForm({ contract: c, initial: draftFromContract(c) });
   return (
+    <>
     <PageShell
       title="Recorrências"
       description="Os pagamentos que se repetem: renda, energia, salários, serviços."
       actions={
         <>
           <Link to={LEGACY_RECURRENCES.month(period)} className="text-xs font-medium text-ink-secondary hover:text-navy-900 hover:underline">Página anterior</Link>
-          {newRecurrence}
+          <Button variant="primary" icon={<IconPlus size={16} />} onClick={() => setForm({ contract: null, initial: emptyRecurrenceDraft(todayYmd()) })}>Nova recorrência</Button>
         </>
       }
       tabs={<Tabs<Tab> label="Recorrências" value={tab} onChange={setTab} items={[{ key: "month", label: "Este mês" }, { key: "all", label: "Todas" }]} />}
     >
-      {tab === "month" ? <MonthView period={period} onPeriod={setPeriod} /> : <AllView />}
+      {tab === "month" ? <MonthView period={period} onPeriod={setPeriod} onEdit={edit} /> : <AllView onEdit={edit} />}
     </PageShell>
+    {form && <RecurrenceFormDrawer key={form.contract?.id ?? "new"} contract={form.contract} initial={form.initial} onClose={() => setForm(null)} />}
+    </>
   );
 }
 
@@ -66,7 +74,7 @@ function useReload<T>(load: () => Promise<T>): { value: T | null; error: boolean
   return state;
 }
 
-function MonthView({ period, onPeriod }: { period: string; onPeriod: (p: string) => void }) {
+function MonthView({ period, onPeriod, onEdit }: { period: string; onPeriod: (p: string) => void; onEdit: (c: RecurrenceContract) => void }) {
   const mod = useFinanceV2Module();
   const navigate = useNavigate();
   const { categories } = useFinanceData();
@@ -138,7 +146,7 @@ function MonthView({ period, onPeriod }: { period: string; onPeriod: (p: string)
                       <span className="block text-base font-semibold leading-5 tabular-nums text-navy-900">{+o.dueDate.slice(8, 10)}</span>
                       <span className="block text-[11px] leading-4 text-ink-muted">{weekdayShort(o.dueDate)}</span>
                     </span>
-                    <button type="button" className="min-w-0 px-3 py-2 text-left" onClick={() => navigate(LEGACY_RECURRENCES.detail(o.recurrenceId))} title={`${r.contract?.name ?? ""} · ${r.payeeName}`}>
+                    <button type="button" className="min-w-0 px-3 py-2 text-left" onClick={() => (r.contract ? onEdit(r.contract) : navigate(LEGACY_RECURRENCES.detail(o.recurrenceId)))} title={`${r.contract?.name ?? ""} · ${r.payeeName}`}>
                       <span className="flex min-w-0 items-center gap-1.5 font-medium text-navy-900 hover:underline">
                         <IconRepeat size={12} className="shrink-0 text-ink-muted" aria-hidden />
                         <span className="truncate">{r.contract?.name ?? "Recorrência"}</span>
@@ -192,9 +200,8 @@ function Progress({ progress }: { progress: RecurrenceMonth["progress"] }) {
   );
 }
 
-function AllView() {
+function AllView({ onEdit }: { onEdit: (c: RecurrenceContract) => void }) {
   const mod = useFinanceV2Module();
-  const navigate = useNavigate();
   const { categories } = useFinanceData();
   const load = useCallback(() => mod.listRecurrences.execute(), [mod]);
   const { value: list, error } = useReload<RecurrenceContract[]>(load);
@@ -216,7 +223,7 @@ function AllView() {
       <ul className="min-w-[860px] divide-y divide-line-subtle">
         {list.map((c) => (
           <li key={c.id}>
-            <button type="button" onClick={() => navigate(LEGACY_RECURRENCES.detail(c.id))} className={`${ALL_ROW} w-full text-left text-sm hover:bg-surface-soft/60 ${c.status === "closed" ? "opacity-60" : ""}`}>
+            <button type="button" onClick={() => onEdit(c)} className={`${ALL_ROW} w-full text-left text-sm hover:bg-surface-soft/60 ${c.status === "closed" ? "opacity-60" : ""}`}>
               <span className="min-w-0 px-3 py-2">
                 <span className="block truncate font-medium text-navy-900">{c.name}</span>
                 <span className="block truncate text-xs text-ink-secondary">{RECURRENCE_KIND_LABEL[c.kind]}</span>
