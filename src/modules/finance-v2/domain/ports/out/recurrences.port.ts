@@ -16,5 +16,7 @@ export interface RecurrencesPort {
   /** Documento base (contrato, por exemplo). */
   uploadDocument(id: string, file: File): Promise<void>;
   listEmployees(): Promise<RecurrenceEmployee[]>;
+  /** Fase 3: todos os pagamentos de uma recorrência (histórico na ficha). */
+  listContractOccurrences(id: string): Promise<RecurrenceOccurrence[]>;
   subscribe(listener: () => void): () => void;
 }

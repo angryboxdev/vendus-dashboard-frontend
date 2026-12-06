@@ -1,9 +1,10 @@
-import { RecurrenceValidationError, type RecurrenceContract, type RecurrenceDraft, type RecurrenceEmployee } from "../../domain/entities/recurrence.ts";
-import type { ChangeRecurrenceStatusPort, GetRecurrenceMonthPort, LinkOccurrenceInvoicePort, ListRecurrenceEmployeesPort, ListRecurrencesPort, SaveRecurrencePort } from "../../domain/ports/in/finance.ports.ts";
+import { RecurrenceValidationError, type RecurrenceContract, type RecurrenceDraft, type RecurrenceEmployee, type RecurrenceOccurrence } from "../../domain/entities/recurrence.ts";
+import type { GetRecurrenceHistoryPort, ChangeRecurrenceStatusPort, GetRecurrenceMonthPort, LinkOccurrenceInvoicePort, ListRecurrenceEmployeesPort, ListRecurrencesPort, SaveRecurrencePort } from "../../domain/ports/in/finance.ports.ts";
 import { validateRecurrenceDraft } from "../../domain/services/recurrence-form.ts";
 import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
 import type { RecurrencesPort } from "../../domain/ports/out/recurrences.port.ts";
-import { buildRecurrenceMonth, type RecurrenceMonth } from "../../domain/services/recurrence-month.ts";
+import { buildRecurrenceMonth, shiftMonth, type RecurrenceMonth } from "../../domain/services/recurrence-month.ts";
+import { estimateSuggestion, recurrenceAlerts, type EstimateSuggestion } from "../../domain/services/recurrence-insights.ts";
 
 /** «Este mês»: ocorrências do mês, com o progresso e as faturas a associar. */
 export class GetRecurrenceMonthUseCase implements GetRecurrenceMonthPort {
@@ -16,13 +17,23 @@ export class GetRecurrenceMonthUseCase implements GetRecurrenceMonthPort {
     this.today = today;
   }
   async execute(period: string): Promise<RecurrenceMonth> {
-    const [contracts, occurrences, invoices, linked] = await Promise.all([
+    // Os 4 meses anteriores servem para as sugestões de valor (fase 3); uma falha só as tira.
+    const previous = [1, 2, 3, 4].map((k) => shiftMonth(period, -k));
+    const [contracts, occurrences, invoices, linked, history] = await Promise.all([
       this.port.listContracts(),
       this.port.listOccurrences(period),
       this.invoices.list(),
       this.port.linkedInvoiceIds().catch(() => [] as string[]),
+      Promise.all(previous.map((p) => this.port.listOccurrences(p).catch(() => [] as RecurrenceOccurrence[]))).then((l) => l.flat()),
     ]);
-    return buildRecurrenceMonth(period, contracts, occurrences, invoices, linked, this.today());
+    const today = this.today();
+    const month = buildRecurrenceMonth(period, contracts, occurrences, invoices, linked, today);
+    const all = [...occurrences, ...history];
+    return {
+      ...month,
+      alerts: recurrenceAlerts(month.rows, contracts, today),
+      estimates: contracts.map((c) => estimateSuggestion(c, all)).filter((x): x is EstimateSuggestion => x !== null),
+    };
   }
 }
 
@@ -88,5 +99,16 @@ export class ListRecurrenceEmployeesUseCase implements ListRecurrenceEmployeesPo
   }
   async execute(): Promise<RecurrenceEmployee[]> {
     return (await this.port.listEmployees().catch(() => [] as RecurrenceEmployee[])).sort((a, b) => Number(b.active) - Number(a.active) || a.name.localeCompare(b.name, "pt"));
+  }
+}
+
+/** Histórico de pagamentos de uma recorrência: mais recentes primeiro, sem os meses futuros por gerar. */
+export class GetRecurrenceHistoryUseCase implements GetRecurrenceHistoryPort {
+  private readonly port: RecurrencesPort;
+  constructor(port: RecurrencesPort) {
+    this.port = port;
+  }
+  async execute(id: string): Promise<RecurrenceOccurrence[]> {
+    return (await this.port.listContractOccurrences(id)).sort((a, b) => b.period.localeCompare(a.period));
   }
 }

@@ -1,6 +1,6 @@
 import { HttpRecurrencesAdapter } from "./adapters/out/http-recurrences.adapter.ts";
 import { InMemoryRecurrencesAdapter } from "./adapters/out/in-memory-recurrences.adapter.ts";
-import { ChangeRecurrenceStatusUseCase, GetRecurrenceMonthUseCase, LinkOccurrenceInvoiceUseCase, ListRecurrenceEmployeesUseCase, ListRecurrencesUseCase, SaveRecurrenceUseCase } from "./application/use-cases/recurrence.use-cases.ts";
+import { GetRecurrenceHistoryUseCase, ChangeRecurrenceStatusUseCase, GetRecurrenceMonthUseCase, LinkOccurrenceInvoiceUseCase, ListRecurrenceEmployeesUseCase, ListRecurrencesUseCase, SaveRecurrenceUseCase } from "./application/use-cases/recurrence.use-cases.ts";
 import type { RecurrencesPort } from "./domain/ports/out/recurrences.port.ts";
 import { FakeHolidaysAdapter, HttpHolidaysAdapter } from "./adapters/out/http-holidays.adapter.ts";
 import { ListHolidaysUseCase } from "./application/use-cases/holiday.use-cases.ts";
@@ -64,6 +64,7 @@ import type {
   SaveRecurrencePort,
   ChangeRecurrenceStatusPort,
   ListRecurrenceEmployeesPort,
+  GetRecurrenceHistoryPort,
   SaveInvoiceDraftPort,
   StartManualEntryPort,
   SubmitDocumentsPort,
@@ -102,6 +103,7 @@ export interface FinanceV2Module {
   saveRecurrence: SaveRecurrencePort;
   changeRecurrenceStatus: ChangeRecurrenceStatusPort;
   listRecurrenceEmployees: ListRecurrenceEmployeesPort;
+  getRecurrenceHistory: GetRecurrenceHistoryPort;
   /** Ouvir as recorrências (associar fatura, dados relidos). */
   subscribeRecurrences: (listener: () => void) => () => void;
   startManualEntry: StartManualEntryPort;
@@ -201,6 +203,7 @@ function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApi
     saveRecurrence: new SaveRecurrenceUseCase(recurrences),
     changeRecurrenceStatus: new ChangeRecurrenceStatusUseCase(recurrences),
     listRecurrenceEmployees: new ListRecurrenceEmployeesUseCase(recurrences),
+    getRecurrenceHistory: new GetRecurrenceHistoryUseCase(recurrences),
     subscribeRecurrences: (l) => recurrences.subscribe(l),
     listReferenceData: new ListReferenceDataUseCase(api),
     registerPayment: new RegisterPaymentUseCase(api, () => new Date().toISOString().slice(0, 10)),

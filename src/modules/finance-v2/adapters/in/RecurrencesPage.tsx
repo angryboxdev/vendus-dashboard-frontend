@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertBanner, Button, EmptyState, IconPlus, IconChevronLeft, IconChevronRight, IconRepeat, PageShell, Skeleton, StatusBadge, Tabs, type StatusTone } from "../../../../components/ui/index.ts";
+import { AlertBanner, Button, EmptyState, IconChevronDown, IconPlus, IconChevronLeft, IconChevronRight, IconRepeat, PageShell, Skeleton, StatusBadge, Tabs, type StatusTone } from "../../../../components/ui/index.ts";
 import { OCCURRENCE_STATUS_LABEL, RECURRENCE_KIND_LABEL, RECURRENCE_STATUS_LABEL, type OccurrenceStatus, type RecurrenceContract, type RecurrenceDraft, type RecurrenceStatus } from "../../domain/entities/recurrence.ts";
 import { draftFromContract, emptyRecurrenceDraft } from "../../domain/services/recurrence-form.ts";
 import { RecurrenceFormDrawer } from "./RecurrenceFormDrawer.tsx";
 import { shiftMonth, type RecurrenceMonth, type RecurrenceMonthRow } from "../../domain/services/recurrence-month.ts";
+import { groupSalaries, type EstimateSuggestion, type MonthItem } from "../../domain/services/recurrence-insights.ts";
 import type { PayableItem } from "../../domain/services/payables.ts";
 import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 import { dmy, eur, shortName, todayYmd, weekdayShort } from "./format.ts";
@@ -85,6 +86,7 @@ function MonthView({ period, onPeriod, onEdit }: { period: string; onPeriod: (p:
   const [paying, setPaying] = useState<PayableItem[] | null>(null);
   const [linking, setLinking] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [salariesOpen, setSalariesOpen] = useState(false);
 
   const itemFor = useMemo(() => {
     const by = new Map((payables?.items ?? []).map((i) => [i.key, i]));
@@ -105,42 +107,14 @@ function MonthView({ period, onPeriod, onEdit }: { period: string; onPeriod: (p:
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <section className={`${GLASS_CARD} flex flex-wrap items-center gap-4 p-4`}>
-        <div className="flex items-center gap-1">
-          <button type="button" aria-label="Mês anterior" onClick={() => onPeriod(shiftMonth(period, -1))} className="rounded-lg p-1.5 hover:bg-surface-soft"><IconChevronLeft size={16} /></button>
-          <h2 className="min-w-40 text-center text-sm font-semibold capitalize text-navy-900">{monthLabel(period)}</h2>
-          <button type="button" aria-label="Mês seguinte" onClick={() => onPeriod(shiftMonth(period, 1))} className="rounded-lg p-1.5 hover:bg-surface-soft"><IconChevronRight size={16} /></button>
-        </div>
-        {shown && shown.progress.total > 0 && <Progress progress={shown.progress} />}
-      </section>
 
-      {linkError && <AlertBanner tone="danger" title="A fatura não foi associada" action={<Button size="sm" variant="tertiary" onClick={() => setLinkError(null)}>Fechar</Button>}>{linkError}</AlertBanner>}
-      {error && !shown && <AlertBanner tone="warning" title="Não foi possível ler as recorrências">Tente de novo daqui a pouco.</AlertBanner>}
-
-      {!shown && !error ? (
-        <div className="space-y-2">{[0, 1, 2].map((k) => <Skeleton key={k} className="h-12 w-full" />)}</div>
-      ) : shown && shown.rows.length === 0 ? (
-        <section className={GLASS_CARD}><EmptyState title={`Sem recorrências em ${monthLabel(period)}`} description="As recorrências ativas geram um pagamento por mês." /></section>
-      ) : shown ? (
-        <section className={`${GLASS_CARD} overflow-x-auto`} aria-label="Pagamentos recorrentes do mês">
-          <div className={`${MONTH_ROW} min-w-[860px] border-b border-line-subtle text-xs font-medium text-ink-secondary`}>
-            <span className="px-3 py-2 text-center">Dia</span>
-            <span className="px-3 py-2">Recorrência</span>
-            <span className="px-3 py-2">Categoria</span>
-            <span className="px-3 py-2 text-right">Previsto</span>
-            <span className="px-3 py-2 text-right">Real</span>
-            <span className="px-3 py-2">Estado</span>
-            <span className="px-3 py-2" />
-          </div>
-          <ul className="min-w-[860px] divide-y divide-line-subtle">
-            {shown.rows.map((r) => {
-              const o = r.occurrence;
-              const item = itemFor(o.id);
-              const canPay = !!item && item.openCents > 0 && o.status !== "paid" && o.status !== "cancelled";
-              return (
-                <li key={o.id} className={o.status === "cancelled" ? "opacity-50" : ""}>
+  // Uma linha do mês (também dentro do grupo dos salários, ligeiramente recuada).
+  const renderRow = (r: RecurrenceMonthRow, nested: boolean) => {
+    const o = r.occurrence;
+    const item = itemFor(o.id);
+    const canPay = !!item && item.openCents > 0 && o.status !== "paid" && o.status !== "cancelled";
+    return (
+                <li key={o.id} className={`${o.status === "cancelled" ? "opacity-50" : ""} ${nested ? "bg-surface-soft/30" : ""}`}>
                   <div className={`${MONTH_ROW} text-sm`}>
                     <span className="py-2 text-center" title={dmy(o.dueDate)}>
                       <span className="block text-base font-semibold leading-5 tabular-nums text-navy-900">{+o.dueDate.slice(8, 10)}</span>
@@ -175,8 +149,50 @@ function MonthView({ period, onPeriod, onEdit }: { period: string; onPeriod: (p:
                     </div>
                   )}
                 </li>
-              );
-            })}
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <section className={`${GLASS_CARD} flex flex-wrap items-center gap-4 p-4`}>
+        <div className="flex items-center gap-1">
+          <button type="button" aria-label="Mês anterior" onClick={() => onPeriod(shiftMonth(period, -1))} className="rounded-lg p-1.5 hover:bg-surface-soft"><IconChevronLeft size={16} /></button>
+          <h2 className="min-w-40 text-center text-sm font-semibold capitalize text-navy-900">{monthLabel(period)}</h2>
+          <button type="button" aria-label="Mês seguinte" onClick={() => onPeriod(shiftMonth(period, 1))} className="rounded-lg p-1.5 hover:bg-surface-soft"><IconChevronRight size={16} /></button>
+        </div>
+        {shown && shown.progress.total > 0 && <Progress progress={shown.progress} />}
+      </section>
+
+      {shown && <Insights month={shown} onEdit={onEdit} />}
+
+      {linkError && <AlertBanner tone="danger" title="A fatura não foi associada" action={<Button size="sm" variant="tertiary" onClick={() => setLinkError(null)}>Fechar</Button>}>{linkError}</AlertBanner>}
+      {error && !shown && <AlertBanner tone="warning" title="Não foi possível ler as recorrências">Tente de novo daqui a pouco.</AlertBanner>}
+
+      {!shown && !error ? (
+        <div className="space-y-2">{[0, 1, 2].map((k) => <Skeleton key={k} className="h-12 w-full" />)}</div>
+      ) : shown && shown.rows.length === 0 ? (
+        <section className={GLASS_CARD}><EmptyState title={`Sem recorrências em ${monthLabel(period)}`} description="As recorrências ativas geram um pagamento por mês." /></section>
+      ) : shown ? (
+        <section className={`${GLASS_CARD} overflow-x-auto`} aria-label="Pagamentos recorrentes do mês">
+          <div className={`${MONTH_ROW} min-w-[860px] border-b border-line-subtle text-xs font-medium text-ink-secondary`}>
+            <span className="px-3 py-2 text-center">Dia</span>
+            <span className="px-3 py-2">Recorrência</span>
+            <span className="px-3 py-2">Categoria</span>
+            <span className="px-3 py-2 text-right">Previsto</span>
+            <span className="px-3 py-2 text-right">Real</span>
+            <span className="px-3 py-2">Estado</span>
+            <span className="px-3 py-2" />
+          </div>
+          <ul className="min-w-[860px] divide-y divide-line-subtle">
+            {groupSalaries(shown.rows).map((item) =>
+              item.type === "row" ? (
+                renderRow(item.row, false)
+              ) : (
+                <SalaryGroup key="salaries" group={item} open={salariesOpen} onToggle={() => setSalariesOpen(!salariesOpen)}>
+                  {item.rows.map((r) => renderRow(r, true))}
+                </SalaryGroup>
+              ),
+            )}
           </ul>
         </section>
       ) : null}
@@ -238,6 +254,97 @@ function AllView({ onEdit }: { onEdit: (c: RecurrenceContract) => void }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** Os salários do mês numa linha (fase 3): «Salários (4)», o total e o estado; abre os quatro. */
+function SalaryGroup({ group, open, onToggle, children }: { group: Extract<MonthItem, { type: "salaries" }>; open: boolean; onToggle: () => void; children: ReactNode }) {
+  const n = group.rows.length;
+  const real = group.rows.every((r) => r.occurrence.realCents !== null) ? group.rows.reduce((s, r) => s + (r.occurrence.realCents ?? 0), 0) : null;
+  const tone: StatusTone = group.overdue > 0 ? "danger" : group.paid === n ? "success" : "neutral";
+  const label = group.overdue > 0 ? `${group.overdue} em atraso` : group.paid === n ? "Pagos" : `${group.paid} de ${n} pagos`;
+  return (
+    <li>
+      <button type="button" onClick={onToggle} aria-expanded={open} className={`${MONTH_ROW} w-full text-left text-sm hover:bg-surface-soft/60`}>
+        <span className="py-2 text-center" title={dmy(group.dueDate)}>
+          <span className="block text-base font-semibold leading-5 tabular-nums text-navy-900">{+group.dueDate.slice(8, 10)}</span>
+          <span className="block text-[11px] leading-4 text-ink-muted">{weekdayShort(group.dueDate)}</span>
+        </span>
+        <span className="min-w-0 px-3 py-2">
+          <span className="flex items-center gap-1.5 font-medium text-navy-900">
+            <IconChevronDown size={14} className={`shrink-0 text-ink-muted transition-transform ${open ? "" : "-rotate-90"}`} aria-hidden />
+            Salários ({n})
+          </span>
+          <span className="block truncate text-xs text-ink-secondary">{group.rows.map((r) => r.payeeName.split(/\s+/)[0]).join(", ")}</span>
+        </span>
+        <span className="px-3 py-2 text-ink-secondary">Pessoal</span>
+        <span className="px-3 py-2 text-right tabular-nums text-ink-secondary">{eur(group.rows.reduce((s, r) => s + r.occurrence.estimatedCents, 0))}</span>
+        <span className="px-3 py-2 text-right font-semibold tabular-nums text-navy-900">{real === null ? "—" : eur(real)}</span>
+        <span className="px-3 py-2"><StatusBadge tone={tone}>{label}</StatusBadge></span>
+        <span className="px-3 py-2 text-right text-xs text-ink-secondary">{open ? "Fechar" : "Ver"}</span>
+      </button>
+      {open && <ul className="divide-y divide-line-subtle border-t border-line-subtle">{children}</ul>}
+    </li>
+  );
+}
+
+/**
+ * Fase 3: avisos («aguarda fatura há 10 dias», «termina em 12 dias») e as sugestões de valor previsto
+ * («tem vindo 15 % acima — passar para 690 €?»). Atualizar grava logo; «Agora não» esconde nesta sessão.
+ */
+function Insights({ month, onEdit }: { month: RecurrenceMonth; onEdit: (c: RecurrenceContract) => void }) {
+  const mod = useFinanceV2Module();
+  const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  const [saving, setSaving] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const alerts = month.alerts ?? [];
+  const estimates = (month.estimates ?? []).filter((e) => !dismissed.has(e.contractId));
+  if (alerts.length === 0 && estimates.length === 0) return null;
+  const contractFor = (id: string) => month.rows.find((r) => r.contract?.id === id)?.contract ?? estimates.find((e) => e.contractId === id)?.contract ?? null;
+
+  const apply = async (e: EstimateSuggestion) => {
+    setSaving(e.contractId);
+    setError(null);
+    try {
+      await mod.saveRecurrence.execute({ id: e.contractId, draft: { ...draftFromContract(e.contract), estimatedCents: e.suggestedCents } });
+    } catch (err) {
+      setError(err instanceof Error && err.message ? err.message : "Não foi possível atualizar o previsto.");
+    } finally {
+      setSaving(null);
+    }
+  };
+
+  return (
+    <section className={`${GLASS_CARD} space-y-2 p-4`} aria-label="Avisos e sugestões">
+      {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
+      {alerts.map((a) => {
+        const c = contractFor(a.contractId);
+        return (
+          <div key={a.kind === "awaiting_invoice" ? a.occurrenceId : `end-${a.contractId}`} className="flex flex-wrap items-center gap-3 text-sm">
+            <span className={`h-2 w-2 shrink-0 rounded-full ${a.kind === "awaiting_invoice" ? "bg-amber-500" : "bg-brand-500"}`} aria-hidden />
+            <span className="min-w-0 flex-1 text-ink">
+              {a.kind === "awaiting_invoice" ? (
+                <><span className="font-medium">{a.name}</span> aguarda fatura há {a.days} {a.days === 1 ? "dia" : "dias"}.</>
+              ) : (
+                <><span className="font-medium">{a.name}</span> termina {a.days === 0 ? "hoje" : `em ${a.days} ${a.days === 1 ? "dia" : "dias"}`} ({dmy(a.endDate)}) — renovar ou deixar acabar?</>
+              )}
+            </span>
+            {a.kind === "ending" && c && <Button size="sm" variant="tertiary" onClick={() => onEdit(c)}>Abrir</Button>}
+          </div>
+        );
+      })}
+      {estimates.map((e) => (
+        <div key={e.contractId} className="flex flex-wrap items-center gap-3 text-sm">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-sky-500" aria-hidden />
+          <span className="min-w-0 flex-1 text-ink">
+            <span className="font-medium">{e.name}</span> tem vindo {Math.round(Math.abs(e.deviation) * 100)} % {e.deviation > 0 ? "acima" : "abaixo"} do previsto nos últimos {e.months.length} meses.
+            Passar o previsto de <span className="tabular-nums">{eur(e.currentCents)}</span> para <span className="font-semibold tabular-nums">{eur(e.suggestedCents)}</span>?
+          </span>
+          <Button size="sm" variant="tertiary" onClick={() => setDismissed(new Set([...dismissed, e.contractId]))}>Agora não</Button>
+          <Button size="sm" variant="secondary" loading={saving === e.contractId} onClick={() => void apply(e)}>Atualizar previsto</Button>
+        </div>
+      ))}
     </section>
   );
 }
