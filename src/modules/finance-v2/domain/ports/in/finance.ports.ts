@@ -1,5 +1,5 @@
 import type { Holiday } from "../../entities/holiday.ts";
-import type { RecurrenceContract } from "../../entities/recurrence.ts";
+import type { RecurrenceContract, RecurrenceDraft, RecurrenceEmployee } from "../../entities/recurrence.ts";
 import type { RecurrenceMonth } from "../../services/recurrence-month.ts";
 import type { BankBalance } from "../../services/payment-calendar.ts";
 import type { BankPaymentSuggestion } from "../out/bank-suggestions.port.ts";
@@ -172,6 +172,16 @@ export interface ListRecurrencesPort {
 }
 export interface LinkOccurrenceInvoicePort {
   execute(occurrenceId: string, invoiceId: string): Promise<void>;
+}
+/** Fase 2: gravar (criar/editar), com o documento opcional. Recusa com `RecurrenceValidationError`. */
+export interface SaveRecurrencePort {
+  execute(input: { id: string | null; draft: RecurrenceDraft; document?: File | null }): Promise<string>;
+}
+export interface ChangeRecurrenceStatusPort {
+  execute(id: string, action: "pause" | "resume" | "close", closedAt?: string): Promise<void>;
+}
+export interface ListRecurrenceEmployeesPort {
+  execute(): Promise<RecurrenceEmployee[]>;
 }
 
 /** Feriados da empresa para o calendário de pagamentos (2026-12-06). Nunca falha (lista vazia). */

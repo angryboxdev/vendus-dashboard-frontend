@@ -47,7 +47,7 @@ describe("Recorrências no novo desenho — fase 1 (2026-12-06)", () => {
     expect(screen.queryByText(/Chegou a/)).toBeNull();
   });
 
-  it("«Todas»: os contratos, ativos primeiro; clicar abre o detalhe (página anterior)", async () => {
+  it("«Todas»: os contratos, ativos primeiro; clicar abre a edição (fase 2)", async () => {
     renderPage();
     await userEvent.click(await screen.findByRole("tab", { name: "Todas" }));
     const list = await screen.findByLabelText("Todas as recorrências");
@@ -55,6 +55,74 @@ describe("Recorrências no novo desenho — fase 1 (2026-12-06)", () => {
     expect(rows.at(-1)).toHaveTextContent("Seguro multirriscos");
     expect(rows.at(-1)).toHaveTextContent("Pausada");
     await userEvent.click(rows[0]!);
-    expect(await screen.findByText("Detalhe antigo")).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Editar recorrência" })).toBeTruthy();
+  });
+});
+
+describe("Recorrências — criar e editar no novo desenho (fase 2, 2026-12-06)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-04T10:00:00"));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("«Nova recorrência»: diz o que falta antes de gravar; criada, aparece em «Todas»", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Nova recorrência" }));
+    const drawer = await screen.findByRole("dialog");
+    await userEvent.click(within(drawer).getByRole("button", { name: "Criar recorrência" }));
+    expect(within(drawer).getByText("Dê um nome à recorrência (ex.: «Renda da loja»).")).toBeTruthy();
+    await userEvent.selectOptions(within(drawer).getByLabelText("Fornecedor"), "Águas do Concelho");
+    expect(within(drawer).getByLabelText("Nome")).toHaveValue("Águas do Concelho");
+    await userEvent.type(within(drawer).getByLabelText("Valor previsto (€)"), "45,90");
+    await userEvent.click(within(drawer).getByRole("button", { name: "Criar recorrência" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await userEvent.click(screen.getByRole("tab", { name: "Todas" }));
+    expect((await within(await screen.findByLabelText("Todas as recorrências")).findAllByText("Águas do Concelho")).length).toBeGreaterThan(0);
+  });
+
+  it("fornecedor que já tem recorrência: avisa para não duplicar", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Nova recorrência" }));
+    const drawer = await screen.findByRole("dialog");
+    await userEvent.selectOptions(within(drawer).getByLabelText("Fornecedor"), "Imobiliária Central");
+    expect(await within(drawer).findByText("Este fornecedor já tem uma recorrência")).toBeTruthy();
+  });
+
+  it("editar em «Todas»: pausar muda o estado", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: "Todas" }));
+    await userEvent.click(within(await screen.findByLabelText("Todas as recorrências")).getByText("Renda da loja"));
+    const drawer = await screen.findByRole("dialog");
+    expect(within(drawer).getByLabelText("Nome")).toHaveValue("Renda da loja");
+    await userEvent.click(within(drawer).getByRole("button", { name: "Pausar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const row = within(await screen.findByLabelText("Todas as recorrências")).getByText("Renda da loja").closest("button")!;
+    expect(row).toHaveTextContent("Pausada");
+  });
+
+  it("salário: o fornecedor passa a colaborador (inativos escondidos) e o nome sugere-se sozinho", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("button", { name: "Nova recorrência" }));
+    const drawer = await screen.findByRole("dialog");
+    await userEvent.selectOptions(within(drawer).getByLabelText("Tipo"), "payroll");
+    const who = await within(drawer).findByLabelText("Colaborador");
+    await within(drawer).findByRole("option", { name: "Ana Exemplo" });
+    expect(within(drawer).queryByRole("option", { name: /Carla Antiga/ })).toBeNull();
+    await userEvent.selectOptions(who, "emp-1");
+    expect(within(drawer).getByLabelText("Nome")).toHaveValue("Salário — Ana Exemplo");
+    // Salários: o pagamento refere-se ao mês anterior.
+    expect(within(drawer).getByRole("radio", { name: "Mês anterior" })).toBeChecked();
+  });
+
+  it("salário antigo («Contrato fixo» com colaborador, categoria fora da lista): ao editar, o colaborador fica", async () => {
+    renderPage();
+    await userEvent.click(await screen.findByRole("tab", { name: "Todas" }));
+    await userEvent.click(within(await screen.findByLabelText("Todas as recorrências")).getByText("Salário — Bruno Fictício"));
+    const edit = await screen.findByRole("dialog", { name: "Editar recorrência" });
+    const who = await within(edit).findByLabelText("Colaborador");
+    await within(edit).findByRole("option", { name: "Bruno Fictício" });
+    expect(who).toHaveValue("emp-2");
+    expect(within(edit).queryByLabelText("Fornecedor")).toBeNull();
   });
 });

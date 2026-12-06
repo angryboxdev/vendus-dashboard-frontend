@@ -1,4 +1,4 @@
-import type { RecurrenceContract, RecurrenceOccurrence } from "../../entities/recurrence.ts";
+import type { RecurrenceContract, RecurrenceDraft, RecurrenceEmployee, RecurrenceOccurrence } from "../../entities/recurrence.ts";
 
 /** Recorrências e ocorrências (fase 1 do novo desenho: ler, associar fatura). */
 export interface RecurrencesPort {
@@ -8,5 +8,13 @@ export interface RecurrencesPort {
   /** Faturas já associadas a alguma ocorrência (para não as sugerir outra vez). */
   linkedInvoiceIds(): Promise<string[]>;
   linkInvoice(occurrenceId: string, invoiceId: string): Promise<void>;
+  /** Fase 2 (2026-12-06): criar/editar no novo desenho. Devolve o id. */
+  create(draft: RecurrenceDraft): Promise<string>;
+  update(id: string, draft: RecurrenceDraft): Promise<void>;
+  /** Pausar, retomar ou encerrar (encerrar precisa da data). */
+  changeStatus(id: string, action: "pause" | "resume" | "close", closedAt?: string): Promise<void>;
+  /** Documento base (contrato, por exemplo). */
+  uploadDocument(id: string, file: File): Promise<void>;
+  listEmployees(): Promise<RecurrenceEmployee[]>;
   subscribe(listener: () => void): () => void;
 }

@@ -18,9 +18,67 @@ export interface RecurrenceContract {
   dayOfMonth: number;
   status: RecurrenceStatus;
   startDate: string;
-  /** Fim previsto, encerrada ou pausada (o que houver). */
+  /** Fim previsto, encerrada ou pausada (o que houver) — para mostrar. */
   endDate: string | null;
   requiresInvoice: boolean;
+  /** Para editar (fase 2): o fim previsto tal como foi escrito, e o resto do formulário. */
+  plannedEndDate?: string | null;
+  employeeId?: string | null;
+  paymentMethod?: RecurrencePaymentMethod;
+  paymentPeriodOffset?: 0 | -1;
+  vat?: RecurrenceVat;
+  notes?: string | null;
+}
+
+export type RecurrencePaymentMethod = "transfer" | "direct_debit" | "check" | "cash" | "card" | "mbway" | "other";
+export const RECURRENCE_PAYMENT_LABEL: Record<RecurrencePaymentMethod, string> = {
+  transfer: "Transferência",
+  direct_debit: "Débito direto",
+  card: "Cartão",
+  mbway: "MB WAY",
+  cash: "Numerário",
+  check: "Cheque",
+  other: "Outro",
+};
+
+/** IVA do valor previsto: sem IVA, já incluído, ou a acrescer (com a taxa). */
+export type RecurrenceVat = { mode: "exempt" } | { mode: "included" | "excluded"; rate: number };
+
+/** O formulário de uma recorrência (criar ou editar). Valores em cêntimos. */
+export interface RecurrenceDraft {
+  name: string;
+  supplierId: string | null;
+  /** Nome do fornecedor (ou do colaborador, nos salários). */
+  payeeName: string;
+  employeeId: string | null;
+  kind: RecurrenceKind;
+  categoryId: string | null;
+  estimatedCents: number;
+  dayOfMonth: number;
+  startDate: string;
+  endDate: string | null;
+  paymentMethod: RecurrencePaymentMethod;
+  requiresInvoice: boolean;
+  /** 0 = o pagamento refere-se ao próprio mês; -1 = ao anterior (salários). */
+  paymentPeriodOffset: 0 | -1;
+  vat: RecurrenceVat;
+  notes: string;
+}
+
+/** Colaborador para as recorrências de salários. */
+export interface RecurrenceEmployee {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
+export class RecurrenceValidationError extends Error {
+  readonly problems: string[];
+  constructor(problems: string[]) {
+    super(problems.join(" "));
+    this.name = "RecurrenceValidationError";
+    this.problems = problems;
+  }
 }
 
 export interface RecurrenceOccurrence {

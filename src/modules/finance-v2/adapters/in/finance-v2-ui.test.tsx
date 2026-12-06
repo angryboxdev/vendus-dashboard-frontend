@@ -160,6 +160,16 @@ describe("Barra de leitura", () => {
 });
 
 describe("Ficha da fatura", () => {
+  it("«Tornar recorrente»: o formulário vem preenchido pela fatura e avisa se o fornecedor já tem recorrência", async () => {
+    const store = new InMemoryFinanceStore(manualClock().timing);
+    renderAt("/prototipo/financeiro/faturas/inv-c1", store);
+    await userEvent.click(await screen.findByRole("button", { name: "Tornar recorrente" }));
+    const drawer = await screen.findByRole("dialog", { name: "Nova recorrência" });
+    expect(within(drawer).getByLabelText("Nome")).toHaveValue("Imobiliária Central");
+    expect(within(drawer).getByRole("radio", { name: "Sim" })).toBeChecked();
+    expect(await within(drawer).findByText("Este fornecedor já tem uma recorrência")).toBeInTheDocument();
+  });
+
   it("mostra o resumo, o banco e o histórico; ← → nos botões passa à vizinha", async () => {
     const store = new InMemoryFinanceStore(manualClock().timing);
     renderAt("/prototipo/financeiro/faturas/inv-c1", store);

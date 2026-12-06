@@ -264,6 +264,19 @@ a de valor mais próximo só se for claramente a melhor; a mesma nunca a duas oc
 (o botão «Nova recorrência» atual entra por `renderNew` e avisa a página nova para reler). Portas:
 `RecurrencesPort` (`HttpRecurrencesAdapter`, `InMemoryRecurrencesAdapter`).
 
+**Recorrências — fase 2 (2026-12-06).** Criar e editar no novo desenho (`RecurrenceFormDrawer`): nome, tipo,
+categoria, fornecedor (ou «Outro», por escrito) / colaborador nos salários, valor previsto, IVA (sem / incluído /
+acresce, 6–13–23 %), dia, início (só ao criar) e fim, meio de pagamento, «refere-se ao mês» (salários → anterior
+até o utilizador mexer), «precisa de fatura», notas e documento. `validateRecurrenceDraft` diz antes de gravar o que
+o servidor recusaria. Editar: pausar, retomar, encerrar (com a data); encerrada só se vê. Criar com fornecedor que
+já tem recorrência não encerrada avisa (evita duplicar). Salário = tipo «Pessoal», categoria/grupo «Salários/
+Vencimentos/Ordenados» **ou já ter colaborador** (os salários antigos são «Contrato fixo»; se a categoria não
+vier na lista, o colaborador nunca se perde). O servidor recebe também o grupo da categoria (`costCenterId`, pelo
+catálogo) e, ao criar, o IVA num segundo pedido (a criação não o aceita). **«Tornar recorrente»** na ficha de uma
+fatura confirmada: o formulário vem com o fornecedor, a categoria (da fatura ou da maior linha), o valor com IVA, o
+dia do vencimento, «precisa de fatura» e o início no mês seguinte (`draftFromInvoice`). O histórico de pagamentos de
+uma recorrência ainda abre na página anterior («Ver pagamentos»).
+
 **Recorrências no calendário e pagamentos gravados (2026-12-06).** `HttpLivePayablesAdapter` lê
 `GET /api/payable-recurrences` e as ocorrências de 6 meses para trás e 3 para a frente
 (`/occurrences?period=`, um pedido por mês, em paralelo, guardado até os dados mudarem) e transforma-as em

@@ -17,6 +17,12 @@ export interface RecurrenceDto {
   closedAt?: string | null;
   pausedAt?: string | null;
   requireInvoice?: boolean;
+  employeeId?: string | null;
+  paymentMethod?: string;
+  paymentPeriodOffset?: 0 | -1;
+  vatRate?: number | null;
+  vatIncluded?: boolean | null;
+  notes?: string | null;
 }
 export interface OccurrenceDto {
   id: string;

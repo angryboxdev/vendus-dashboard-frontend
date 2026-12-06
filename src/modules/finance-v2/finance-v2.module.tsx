@@ -1,6 +1,6 @@
 import { HttpRecurrencesAdapter } from "./adapters/out/http-recurrences.adapter.ts";
 import { InMemoryRecurrencesAdapter } from "./adapters/out/in-memory-recurrences.adapter.ts";
-import { GetRecurrenceMonthUseCase, LinkOccurrenceInvoiceUseCase, ListRecurrencesUseCase } from "./application/use-cases/recurrence.use-cases.ts";
+import { ChangeRecurrenceStatusUseCase, GetRecurrenceMonthUseCase, LinkOccurrenceInvoiceUseCase, ListRecurrenceEmployeesUseCase, ListRecurrencesUseCase, SaveRecurrenceUseCase } from "./application/use-cases/recurrence.use-cases.ts";
 import type { RecurrencesPort } from "./domain/ports/out/recurrences.port.ts";
 import { FakeHolidaysAdapter, HttpHolidaysAdapter } from "./adapters/out/http-holidays.adapter.ts";
 import { ListHolidaysUseCase } from "./application/use-cases/holiday.use-cases.ts";
@@ -61,6 +61,9 @@ import type {
   GetRecurrenceMonthPort,
   ListRecurrencesPort,
   LinkOccurrenceInvoicePort,
+  SaveRecurrencePort,
+  ChangeRecurrenceStatusPort,
+  ListRecurrenceEmployeesPort,
   SaveInvoiceDraftPort,
   StartManualEntryPort,
   SubmitDocumentsPort,
@@ -96,6 +99,9 @@ export interface FinanceV2Module {
   getRecurrenceMonth: GetRecurrenceMonthPort;
   listRecurrences: ListRecurrencesPort;
   linkOccurrenceInvoice: LinkOccurrenceInvoicePort;
+  saveRecurrence: SaveRecurrencePort;
+  changeRecurrenceStatus: ChangeRecurrenceStatusPort;
+  listRecurrenceEmployees: ListRecurrenceEmployeesPort;
   /** Ouvir as recorrências (associar fatura, dados relidos). */
   subscribeRecurrences: (listener: () => void) => () => void;
   startManualEntry: StartManualEntryPort;
@@ -192,6 +198,9 @@ function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApi
     getRecurrenceMonth: new GetRecurrenceMonthUseCase(recurrences, api, today),
     listRecurrences: new ListRecurrencesUseCase(recurrences),
     linkOccurrenceInvoice: new LinkOccurrenceInvoiceUseCase(recurrences),
+    saveRecurrence: new SaveRecurrenceUseCase(recurrences),
+    changeRecurrenceStatus: new ChangeRecurrenceStatusUseCase(recurrences),
+    listRecurrenceEmployees: new ListRecurrenceEmployeesUseCase(recurrences),
     subscribeRecurrences: (l) => recurrences.subscribe(l),
     listReferenceData: new ListReferenceDataUseCase(api),
     registerPayment: new RegisterPaymentUseCase(api, () => new Date().toISOString().slice(0, 10)),
