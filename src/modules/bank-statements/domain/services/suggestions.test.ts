@@ -65,3 +65,17 @@ describe("«Confirmar» de um clique só nas seguras (2026-12-06)", () => {
     expect(out.occurrences.map((x) => x.movementId)).toEqual(["m3"]);
   });
 });
+
+describe("Devoluções (2026-12-07)", () => {
+  it("a sugestão de devolução diz de que gasto é e nunca é de um clique", () => {
+    // Dados fictícios.
+    const list = {
+      entityMatches: [],
+      repeatJustifications: [{
+        movementId: "r1", sourceMovementId: "dd", sourceDescription: "DD Seguradora Exemplo", sourceDate: "2026-09-07", justificationType: "devolucao",
+        costCenterGroupId: "g", costCenterCategoryId: "c", supplierId: null, notes: null, riskLevel: "low", vatRate: null, vatIncluded: null, kind: "refund",
+      }],
+    } as never;
+    expect(suggestionFor("r1", list)).toMatchObject({ kind: "repeat", safe: false, title: "Devolução de DD Seguradora Exemplo (07/09/2026)" });
+  });
+});

@@ -80,7 +80,11 @@ export function suggestionFor(
   const o = (list.occurrenceMatches ?? []).find((x) => x.movementId === movementId);
   if (o) return { kind: "occurrence", confidence: o.confidence, safe: o.confidence >= SAFE_CONFIDENCE, title: `${o.recurrenceName} · ${o.period}`, s: o };
   const r = list.repeatJustifications.find((x) => x.movementId === movementId);
-  if (r) return { kind: "repeat", confidence: null, safe: false, title: `Como em ${r.sourceDate.split("-").reverse().join("/")}: ${justificationLabel(r.justificationType)}`, s: r };
+  if (r) {
+    const day = r.sourceDate.split("-").reverse().join("/");
+    const title = r.kind === "refund" ? `Devolução de ${r.sourceDescription} (${day})` : `Como em ${day}: ${justificationLabel(r.justificationType)}`;
+    return { kind: "repeat", confidence: null, safe: false, title, s: r };
+  }
   return null;
 }
 
