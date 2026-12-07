@@ -228,7 +228,7 @@ export function ImportModal({
               </div>
               {dropNotice && <p className="mt-1.5 text-xs text-amber-700">{dropNotice}</p>}
               <p className="mt-1 text-xs text-stone-400">
-                PDF do Millennium BCP («Extrato Combinado» ou extrato do cartão de crédito — pode juntar vários meses), TXT do Millennium («Relatório de movimentos» — para o mês em curso, com os saldos), CSV (Millennium BCP ou genérico PT) e Excel (.xlsx / .xls).
+                PDF do Millennium BCP («Extrato Combinado» ou extrato do cartão de crédito — pode juntar vários meses) e da Caixa Geral de Depósitos («Consultar extrato»), TXT do Millennium («Relatório de movimentos» — para o mês em curso, com os saldos), CSV (Millennium BCP ou genérico PT) e Excel (.xlsx / .xls).
               </p>
             </div>
             {previewError && (

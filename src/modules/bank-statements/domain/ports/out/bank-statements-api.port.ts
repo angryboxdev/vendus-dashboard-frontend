@@ -49,7 +49,7 @@ export interface StatementPreview {
   /** V2 — opcionais: um backend anterior não os envia. */
   inflowCents?: number;
   outflowCents?: number;
-  /** Modelo de PDF reconhecido («millennium_pdf», «millennium_card_pdf» = extrato do cartão); `null` para CSV/XLSX. */
+  /** Modelo de PDF reconhecido («millennium_pdf», «millennium_card_pdf» = extrato do cartão, «cgd_pdf» = Caixa Geral de Depósitos); `null` para CSV/XLSX. */
   template?: string | null;
   iban?: string | null;
   currency?: string | null;

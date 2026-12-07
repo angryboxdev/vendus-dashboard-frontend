@@ -98,6 +98,7 @@ export type StatementFormat =
   | "generic_xlsx"
   | "generic_csv"
   | "cgd_csv"
+  | "cgd_pdf"
   | "bpi_csv"
   | "santander_csv";
 
@@ -107,6 +108,7 @@ export const STATEMENT_FORMAT_LABELS: Record<StatementFormat, string> = {
   generic_xlsx: "Genérico (XLSX)",
   generic_csv: "Genérico (CSV)",
   cgd_csv: "CGD (CSV)",
+  cgd_pdf: "CGD (PDF)",
   bpi_csv: "BPI (CSV)",
   santander_csv: "Santander (CSV)",
 };
