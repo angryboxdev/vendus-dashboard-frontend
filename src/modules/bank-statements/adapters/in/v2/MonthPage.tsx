@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { AlertBanner, Button, Dialog, EmptyState, IconCheck, IconRepeat, SearchInput, Skeleton, StatusBadge } from "../../../../../components/ui/index.ts";
 import { ToastContainer, useToast } from "../../../../../components/Toast.tsx";
@@ -35,9 +35,29 @@ export function MonthPage() {
   const [tab, setTab] = useState<Tab>("pending");
   const [filter, setFilter] = useState<MovementFilter>("all");
   const [search, setSearch] = useState("");
+  // Painel ao lado: se a linha aberta sai do ecrã, fecha sozinho — exceto com alterações por gravar, em que
+  // fica e mostra «↑ ir para a linha» (2026-12-07). Estado por movimento: muda de linha → recomeça.
+  const openId = r.classifying?.id ?? null;
+  const dirtyRef = useRef<{ id: string | null; dirty: boolean }>({ id: null, dirty: false });
+  const [offscreen, setOffscreen] = useState<string | null>(null);
+  const goToRow = (id: string) => document.querySelector(`[data-movement-row="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   const [confirmAll, setConfirmAll] = useState(false);
   // Painel ao lado em ecrãs largos (≥1280 px); senão em gaveta. Sem `matchMedia` (testes) → gaveta.
   const [wide, setWide] = useState(() => typeof window.matchMedia === "function" && window.matchMedia("(min-width: 1280px)").matches);
+  useEffect(() => {
+    if (!openId || !wide || typeof IntersectionObserver === "undefined") return;
+    const row = document.querySelector(`[data-movement-row="${openId}"]`);
+    if (!row) return;
+    const obs = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) return setOffscreen((cur) => (cur === openId ? null : cur));
+      const dirty = dirtyRef.current.id === openId && dirtyRef.current.dirty;
+      if (dirty) setOffscreen(openId);
+      else r.drawerProps?.onClose();
+    });
+    obs.observe(row);
+    return () => obs.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, wide]);
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
     const mq = window.matchMedia("(min-width: 1280px)");
@@ -97,7 +117,7 @@ export function MonthPage() {
           const active = r.classifying?.id === m.id;
           const debit = m.movementType === "debit";
           return (
-            <div key={m.id} onClick={() => r.setClassifying(m)} className={`grid cursor-pointer items-center divide-x divide-line-subtle/70 border-b border-line-subtle text-sm last:border-0 ${active ? "bg-brand-50/50" : "hover:bg-surface-soft/50"}`} style={ROW}>
+            <div key={m.id} data-movement-row={m.id} aria-current={active || undefined} onClick={() => r.setClassifying(m)} className={`grid cursor-pointer items-center divide-x divide-line-subtle/70 border-b border-line-subtle text-sm last:border-0 ${active ? "bg-brand-50 shadow-[inset_3px_0_0_rgb(var(--brand-500))]" : "hover:bg-surface-soft/50"}`} style={ROW}>
               <DayCell date={m.bookingDate} />
               <span className="min-w-0 px-3 py-2"><span className="block truncate font-medium text-navy-900">{m.normalizedDescription || m.description}</span>{m.normalizedDescription && m.normalizedDescription !== m.description && <span className="block truncate text-xs text-ink-muted">{m.description}</span>}</span>
               <span className={`whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums ${debit ? "text-navy-900" : "text-emerald-700"}`}>{eurC(debit ? -m.amount : m.amount)}</span>
@@ -158,7 +178,25 @@ export function MonthPage() {
         <div className="grid items-start gap-4" style={{ gridTemplateColumns: "minmax(0,1fr) 500px" }}>
           {list}
           {/* Fixo ao rolar: com a lista longa, o painel do movimento aberto fica sempre à vista ao lado (scroll próprio). */}
-          <aside className="fv2-card sticky top-4 h-[calc(100vh-2rem)] overflow-hidden"><ClassifyDrawer key={r.drawerProps.movement.id} inline {...r.drawerProps} /></aside>
+          <aside className="fv2-card sticky top-4 flex h-[calc(100vh-2rem)] flex-col overflow-hidden">
+            {offscreen === r.drawerProps.movement.id && (
+              <button type="button" onClick={() => goToRow(r.drawerProps!.movement.id)} className="flex w-full shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-left text-xs text-amber-900 hover:bg-amber-100">
+                <span className="font-semibold">↑ Ir para a linha</span>
+                <span className="truncate">{r.drawerProps.movement.bookingDate.split("-").reverse().join("/")} · {eurC(r.drawerProps.movement.amount)} · {r.drawerProps.movement.description}</span>
+                <span className="ml-auto shrink-0 text-amber-700">alterações por gravar</span>
+              </button>
+            )}
+            <div className="min-h-0 flex-1">
+              <ClassifyDrawer
+                key={r.drawerProps.movement.id}
+                inline
+                {...r.drawerProps}
+                onDirtyChange={(dirty) => {
+                  dirtyRef.current = { id: r.drawerProps!.movement.id, dirty };
+                }}
+              />
+            </div>
+          </aside>
         </div>
       ) : list}
       {!wide && r.drawerProps && <ClassifyDrawer key={r.drawerProps.movement.id} {...r.drawerProps} />}

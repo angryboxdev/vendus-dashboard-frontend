@@ -267,6 +267,7 @@ export function ClassifyDrawer({
   onUnreconcile,
   saving,
   inline = false,
+  onDirtyChange,
 }: {
   movement: BankMovementDTO;
   /** Pre-fills the form from a "Sugestões" tab suggestion — see ClassifyDrawerSuggestion. */
@@ -297,6 +298,8 @@ export function ClassifyDrawer({
   saving: boolean;
   /** When true, renders inline (no portal/backdrop). Use for side-panel layouts. */
   inline?: boolean;
+  /** Há alterações por gravar (o painel ao lado da lista não fecha sozinho com elas). */
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const { api } = useBankStatementsModule();
   const { bankId } = useParams<{ bankId?: string }>();
@@ -448,6 +451,8 @@ export function ClassifyDrawer({
   const [recurringName, setRecurringName] = useState(() => suggestedRuleName(movement));
   const [recurringFixed, setRecurringFixed] = useState(false);
   const [recurringApply, setRecurringApply] = useState(true);
+  // Documentos escolhidos na pesquisa manual (ainda não associados).
+  const [pickedDocs, setPickedDocs] = useState(0);
   // «Contrato / Recorrência» também pode virar regra: liga cada pagamento futuro à recorrência (fica paga).
   const formType: FormType = activeTab === "classificar" ? "classificar" : subType;
   const recurringAvailable = activeTab === "classificar" || canBeRecurring(subType) || subType === "contrato_recorrencia";
@@ -466,6 +471,15 @@ export function ClassifyDrawer({
   const [uploading, setUploading] = useState(false);
   const [documentUrl, setDocumentUrl] = useState<string | null>(movement.documentUrl);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  // Alterações por gravar: os campos editáveis comparados com o que tinham ao abrir (o painel monta de novo
+  // para cada movimento). A pesquisa e os filtros não contam — não são trabalho.
+  const editable = { allocations: allocations.map((a) => `${a.entityId}:${a.allocatedCents}`).join(","), subType, notes, transferTarget, groupId, categoryId, supplierId, occurrenceId, vatMode, vatRate, recurringOn, ruleRecurrenceId };
+  const initialEditable = useRef(editable);
+  const dirty = pickedDocs > 0 || uploadFile !== null || (Object.keys(editable) as (keyof typeof editable)[]).some((k) => editable[k] !== initialEditable.current[k]);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data: groups = [] } = useQuery<CostCenterGroup[]>({
@@ -1268,6 +1282,7 @@ export function ClassifyDrawer({
                       excludeEntityIds={allocatedEntityIds}
                       disabled={groupedSettlementMut.isPending}
                       onAssociate={stageGroupedDocs}
+                      onSelectionChange={setPickedDocs}
                     />
                   </>
                 )}
