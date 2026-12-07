@@ -62,6 +62,7 @@ export function RecurrencesPage() {
           <Link to={LEGACY_RECURRENCES.month(period)} className="text-xs font-medium text-ink-secondary hover:text-navy-900 hover:underline">Página anterior</Link>
           {loans ? (
             <DropdownMenu
+              portal
               label="Nova recorrência"
               items={[
                 { label: "Recorrência", hint: "Renda, energia, salários, serviços…", onSelect: newRecurrence },

@@ -308,7 +308,9 @@ export function Sidebar() {
       {/* Recolhida: 72 px só com ícones; o conteúdo ocupa a largura libertada (main é flex-1). */}
       {/* Presa ao ecrã enquanto a página rola (o menu rola por dentro): as Configurações, no fundo da barra,
           ficam sempre à vista — antes a barra esticava até ao fim de páginas compridas (piloto, 2026-12-05). */}
-      <aside data-sb-skin={skin} className={`hidden flex-shrink-0 flex-col ${SIDEBAR_BG} md:sticky md:top-0 md:flex md:h-screen md:self-start ${collapsed ? "w-[72px]" : "w-60"}`}>
+      {/* md:z-50: a barra (sticky) tem de ficar acima da página — senão os submenus da barra encolhida e as
+          dicas abrem por trás de tudo o que na página tem camada (barras fixas, cartões de vidro, filtros). */}
+      <aside data-sb-skin={skin} className={`hidden flex-shrink-0 flex-col ${SIDEBAR_BG} md:sticky md:top-0 md:z-50 md:flex md:h-screen md:self-start ${collapsed ? "w-[72px]" : "w-60"}`}>
         {collapsed ? (
           <CollapsedSidebarBody tree={tree} isGroupActive={isGroupActive} badges={badges} onExpand={toggleCollapsed} onSignOut={signOut} />
         ) : (
