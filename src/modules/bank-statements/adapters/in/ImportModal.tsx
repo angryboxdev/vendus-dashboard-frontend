@@ -172,7 +172,7 @@ export function ImportModal({
                 onChange={(e) => { setSelectedFile(e.target.files?.[0] ?? null); setPreviewError(null); }}
               />
               <p className="mt-1 text-xs text-stone-400">
-                PDF do Millennium BCP («Extrato Combinado»), TXT do Millennium («Relatório de movimentos» — para o mês em curso, com os saldos), CSV (Millennium BCP ou genérico PT) e Excel (.xlsx / .xls).
+                PDF do Millennium BCP («Extrato Combinado» ou extrato do cartão de crédito — pode juntar vários meses), TXT do Millennium («Relatório de movimentos» — para o mês em curso, com os saldos), CSV (Millennium BCP ou genérico PT) e Excel (.xlsx / .xls).
               </p>
             </div>
             {previewError && (
@@ -236,11 +236,11 @@ export function ImportModal({
                 {resolution.status === "existing" ? (
                   <p>
                     Vai para a conta <span className="font-semibold">{resolution.accountName}</span> do banco{" "}
-                    <span className="font-semibold">{resolution.bankName}</span> (reconhecida pelo IBAN / nº de conta).
+                    <span className="font-semibold">{resolution.bankName}</span> ({pdfPreview?.template === "millennium_card_pdf" ? "reconhecida pelo cartão" : "reconhecida pelo IBAN / nº de conta"}).
                   </p>
                 ) : (
                   <>
-                    <p className="font-semibold">Conta nova — será criada ao importar</p>
+                    <p className="font-semibold">{pdfPreview?.template === "millennium_card_pdf" ? "Cartão de crédito novo — será criado ao importar" : "Conta nova — será criada ao importar"}</p>
                     <p className="mt-0.5">
                       {resolution.bankIsNew ? <>Banco <span className="font-semibold">{resolution.bankName}</span> (novo)</> : <>No banco <span className="font-semibold">{resolution.bankName}</span></>}
                       {" · "}conta <span className="font-semibold">{resolution.accountName}</span>
