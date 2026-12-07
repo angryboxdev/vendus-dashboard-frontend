@@ -1,3 +1,5 @@
+import type { CoverageSummary } from "./statement-coverage.ts";
+
 /**
  * Fluxo de caixa do mês, só a partir do banco — contrato de `GET /api/reports/dre/fluxo-caixa`
  * (módulo backend `cash-flow`). Valores em cêntimos.
@@ -75,6 +77,8 @@ export interface CashFlowReport {
   inflowKinds: CashFlowInflowKind[];
   categories: CashFlowCategory[];
   justification: CashFlowJustification;
+  /** Extratos do mês e do período de comparação (aviso de mês incompleto); ausente/null em servidores antigos. */
+  coverage?: { current: CoverageSummary; previous: CoverageSummary } | null;
 }
 
 /** Painel «Para tratar» — estado atual, não depende do mês (`GET /api/reports/dre/fluxo-caixa/para-tratar`). */

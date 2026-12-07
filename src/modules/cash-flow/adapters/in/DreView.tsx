@@ -9,6 +9,7 @@ import { composeDreStatement, type DreStatement, type StatementLine } from "../.
 import { deliveryExtrasStatus, dreConfidencePct, platformLabel, type DeliveryExtrasStatus } from "../../domain/services/dre-view.ts";
 import { euros, kindLabel } from "./cash-flow-format.ts";
 import { useDre } from "./use-dre.ts";
+import { StatementCoverageNotice } from "./StatementCoverageNotice.tsx";
 import { DreParametersDrawer } from "./DreParametersDrawer.tsx";
 import { DrePaymentsDrawer, type DrePaymentsTarget } from "./DrePaymentsDrawer.tsx";
 import { DeliveryExtrasDrawer } from "./DeliveryExtrasDrawer.tsx";
@@ -375,6 +376,7 @@ export function DreView({ year, month }: { year: number; month: number }) {
               {costsError}
             </AlertBanner>
           )}
+          <StatementCoverageNotice summary={costs?.coverage} year={year} month={month} />
           <section className={`${SURFACE} grid gap-6 p-6 sm:grid-cols-5`}>
             <div className="sm:col-span-1">
               <h2 className={`${SECTION_TITLE} first-letter:uppercase`}>{monthName(month)}</h2>

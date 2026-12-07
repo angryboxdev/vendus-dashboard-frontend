@@ -1,7 +1,7 @@
 # Módulo: cash-flow
 
 > Status: ativo
-> Última atualização: 2026-12-02 (vendas do delivery pela Análise de Vendas; «Ads e oferecidas» lançados à mão no fim do mês — ADR-0048 do backend). Antes: 2026-10-27 (conferência de vendas; parâmetros do mês no Mapa; DRE com delivery em bruto)
+> Última atualização: 2026-12-07 (aviso de mês incompleto: `StatementCoverageNotice` no Fluxo de caixa, na DRE e no Controle geral — backend `.scratch/aviso-mes-incompleto/spec.md`). Antes: 2026-12-02 (vendas do delivery pela Análise de Vendas; «Ads e oferecidas» lançados à mão no fim do mês — ADR-0048 do backend). Antes: 2026-10-27 (conferência de vendas; parâmetros do mês no Mapa; DRE com delivery em bruto)
 
 ## Propósito
 
@@ -11,6 +11,7 @@ Página **Mapa de rentabilidade → Fluxo de caixa** (`/dre/fluxo-caixa`), só a
 
 - **CashFlowReport** — contrato do endpoint (cêntimos): `days` / `previousDays`, `totals` / `previousTotals`, `inflowKinds`, `categories` (grupo de centro de custo ou «por classificar» pelo tipo do banco) e `justification`.
 - **Comparação** — no mês corrente, com os mesmos dias do mês anterior; num mês fechado, com o mês anterior inteiro (decidido no backend).
+- **CoverageSummary** (`statement-coverage.ts`) — extratos do mês: `complete`, `severity` (`none` / `info` / `warning`), contas em falta com `missingRanges` e `bankId`. Vem em `CashFlowReport.coverage { current, previous }` e `DreReport.coverage`; opcional (servidores antigos não o mandam).
 - **Regras da vista** (`cash-flow-view.ts`, puras): linhas do gráfico acumuladas e alinhadas pelo dia do mês, variação em %, rótulos «1–16 out.», totais até um dia (tooltip), mês futuro.
 
 ## Ports
@@ -31,12 +32,15 @@ Página **Mapa de rentabilidade → Fluxo de caixa** (`/dre/fluxo-caixa`), só a
 
 - `CashFlowView` + `useCashFlow` (React Query, chave `["cash-flow", ano, mês]`; mês futuro não faz pedido).
 - `CashFlowChartCard` (recharts), `CashFlowSidePanel`, `ExpenseCategoriesCard`.
+- `StatementCoverageNotice` — topo do Fluxo de caixa, da DRE e do Controle geral: ✓ discreto «Extratos completos», ou aviso com as contas em falta (dias em DD/MM) e «Importar extrato» → `/financial/bank-statements/banks/:bankId/accounts/:accountId/:ano/:mês`. Regras em `statement-coverage-view.ts` (puras).
 
 ### Saída
 
 - `HttpCashFlowApiAdapter` → `GET /api/reports/dre/fluxo-caixa`, `/resultado`, `/conferencia-vendas`, `GET|PUT /parametros`, `PUT /plataformas-extras` (sempre `?year&month`) e `/fluxo-caixa/para-tratar`.
 
 ## Decisões de design
+
+- **Aviso de mês incompleto (2026-12-07, decisões do utilizador Q1–Q6 na spec do backend):** o servidor decide a severidade — `info` (neutro) no mês corrente, porque os extratos chegam com atraso e se conta só até ontem; `warning` (âmbar) num mês fechado; completo → ✓ discreto (Q5). Não bloqueia nada. No Fluxo de caixa, se o mês de comparação estiver incompleto, uma nota curta avisa que a variação pode não ser fiável. Sem `coverage` na resposta, não se mostra nada.
 
 - **Marketing das plataformas antes da receita líquida (decisão do utilizador, 2026-11-02):** retido na liquidação como a comissão, sai na linha «Marketing das plataformas» logo a seguir às comissões; a linha «Marketing» das despesas fica só com o marketing próprio. Cada plataforma (ao abrir «Vendas das plataformas») mostra venda sem IVA − comissão − marketing (− promoções e taxas) = líquido. O lucro não muda.
 - **Controle geral (2026-10-28, `/dre/controle-geral`, aberto pelo botão «Controle geral» da DRE; sem entrada no menu):** modelo da folha do utilizador — despesas por grupo **com IVA** (`controle-geral.ts`; revisto 2026-11-01): DC = pessoal; DF = estrutura + administrativo + resultado financeiro; DV = custos variáveis + outros + outros pelo extrato + comissões das plataformas + promoções/reembolsos + comissão do TPA; DP = marketing + marketing das plataformas; DI = CMV + embalagens e descartáveis (custo variável na DRE, tirado de DV); DIVA = todo o IVA das vendas (IVA a reduzir + IVA a pagar, como na folha); DE = despesa de empréstimos dos parâmetros do mês (lançada à mão — decisão do utilizador, 2026-11-01). Investimentos (CAPEX) e «Fora da DRE» ficam de fora, como no lucro da DRE. Faturação com IVA = restaurante (Vendus) com IVA + **venda com IVA das plataformas** (`platformsGrossCents`, antes das promoções — corrigido 2026-11-02: somava a venda sem IVA antes das promoções com o IVA depois delas e ficava abaixo do extrato); promoções em DV com o seu IVA (`grossCents − netCents − salesVatCents`), por isso o saldo não muda; «despesas totais − IVA a reduzir»; variável renda = % da faturação acima do limite (parâmetros do mês; ex.: 8% acima de 19 000 €); saldo = faturação − (despesas − IVA a reduzir) − variável renda (≈ lucro líquido da DRE − empréstimos − renda variável); gráfico circular (paleta categórica validada; a tabela dá os valores). Cada grupo com pagamentos no banco abre a mesma lista de pagamentos da DRE (várias linhas de uma vez).
