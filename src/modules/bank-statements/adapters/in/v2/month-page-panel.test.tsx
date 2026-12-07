@@ -67,8 +67,11 @@ describe("Conciliação — painel ao lado da lista (2026-12-07)", () => {
     await user.click(row());
     expect(await screen.findByText("Painel de COMPRA LOJA EXEMPLO")).toBeInTheDocument();
     expect(row()).toHaveAttribute("aria-current", "true");
+    const listWithPanel = screen.getByLabelText("Movimentos do mês");
     act(() => observers.at(-1)!([{ isIntersecting: false }]));
     expect(screen.queryByText("Painel de COMPRA LOJA EXEMPLO")).not.toBeInTheDocument();
+    // A coluna do painel fica reservada: a lista não muda de lugar nem de largura.
+    expect(screen.getByLabelText("Movimentos do mês")).toBe(listWithPanel);
 
     await user.click(row());
     await user.click(await screen.findByRole("button", { name: "Escrever uma nota" }));

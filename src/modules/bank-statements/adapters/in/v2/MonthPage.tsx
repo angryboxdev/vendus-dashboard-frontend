@@ -44,6 +44,10 @@ export function MonthPage() {
   const [confirmAll, setConfirmAll] = useState(false);
   // Painel ao lado em ecrãs largos (≥1280 px); senão em gaveta. Sem `matchMedia` (testes) → gaveta.
   const [wide, setWide] = useState(() => typeof window.matchMedia === "function" && window.matchMedia("(min-width: 1280px)").matches);
+  // Depois do 1.º painel aberto, a coluna da direita fica reservada (vazia quando o painel fecha): a lista
+  // não alarga nem encolhe a cada abrir/fechar (2026-12-07).
+  const [panelSlot, setPanelSlot] = useState(false);
+  if (openId && wide && !panelSlot) setPanelSlot(true);
   useEffect(() => {
     if (!openId || !wide || typeof IntersectionObserver === "undefined") return;
     const row = document.querySelector(`[data-movement-row="${openId}"]`);
@@ -174,10 +178,11 @@ export function MonthPage() {
       </div>
       <p className="text-xs text-ink-secondary" aria-live="polite">{rows.length} {rows.length === 1 ? "movimento" : "movimentos"}{tab === "pending" && safeCount ? ` · ${safeCount} com sugestão segura` : ""}</p>
 
-      {wide && r.drawerProps ? (
+      {wide && panelSlot ? (
         <div className="grid items-start gap-4" style={{ gridTemplateColumns: "minmax(0,1fr) 500px" }}>
           {list}
           {/* Fixo ao rolar: com a lista longa, o painel do movimento aberto fica sempre à vista ao lado (scroll próprio). */}
+          {!r.drawerProps ? <div aria-hidden /> : (
           <aside className="fv2-card sticky top-4 flex h-[calc(100vh-2rem)] flex-col overflow-hidden">
             {offscreen === r.drawerProps.movement.id && (
               <button type="button" onClick={() => goToRow(r.drawerProps!.movement.id)} className="flex w-full shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-left text-xs text-amber-900 hover:bg-amber-100">
@@ -197,6 +202,7 @@ export function MonthPage() {
               />
             </div>
           </aside>
+          )}
         </div>
       ) : list}
       {!wide && r.drawerProps && <ClassifyDrawer key={r.drawerProps.movement.id} {...r.drawerProps} />}
