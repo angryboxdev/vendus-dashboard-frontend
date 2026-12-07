@@ -157,7 +157,8 @@ export function MonthPage() {
       {wide && r.drawerProps ? (
         <div className="grid items-start gap-4" style={{ gridTemplateColumns: "minmax(0,1fr) 500px" }}>
           {list}
-          <aside className="fv2-card overflow-hidden"><ClassifyDrawer key={r.drawerProps.movement.id} inline {...r.drawerProps} /></aside>
+          {/* Fixo ao rolar: com a lista longa, o painel do movimento aberto fica sempre à vista ao lado (scroll próprio). */}
+          <aside className="fv2-card sticky top-4 h-[calc(100vh-2rem)] overflow-hidden"><ClassifyDrawer key={r.drawerProps.movement.id} inline {...r.drawerProps} /></aside>
         </div>
       ) : list}
       {!wide && r.drawerProps && <ClassifyDrawer key={r.drawerProps.movement.id} {...r.drawerProps} />}
