@@ -72,6 +72,7 @@ const STATUS_COLORS: Record<ReconciliationStatus, string> = {
   transferencia_interna: "bg-violet-50 text-violet-700",
   divergente: "bg-orange-50 text-orange-700",
   ignorado_com_motivo: "bg-stone-100 text-stone-500",
+  devolucao_por_classificar: "bg-amber-50 text-amber-700",
 };
 
 function ReconciliationBadge({ status }: { status: ReconciliationStatus }) {
@@ -98,6 +99,11 @@ function yearMonthFromDateString(s: string): { year: number; month: number } {
   return { year: parts[0]!, month: parts[1]! };
 }
 
+/** Entradas: «Devolução / Estorno» primeiro (abate à categoria); saídas não a têm. */
+function subTypesFor(movementType: "debit" | "credit"): JustificationType[] {
+  return movementType === "credit" ? ["devolucao", ...TAB_B_SUB_TYPES] : TAB_B_SUB_TYPES;
+}
+
 const TAB_B_SUB_TYPES: JustificationType[] = [
   "recibo_comprovativo",
   "despesa_bancaria_automatica",
@@ -111,13 +117,13 @@ function showsDocument(jt: FormType) {
   return ["recibo_comprovativo", "despesa_bancaria_automatica", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
 }
 function showsSupplier(jt: FormType) {
-  return ["classificar", "recibo_comprovativo", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
+  return ["classificar", "devolucao", "recibo_comprovativo", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
 }
 function showsCostCenter(jt: FormType) {
-  return ["classificar", "recibo_comprovativo", "despesa_bancaria_automatica", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
+  return ["classificar", "devolucao", "recibo_comprovativo", "despesa_bancaria_automatica", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
 }
 function showsVat(jt: FormType) {
-  return ["classificar", "recibo_comprovativo", "despesa_bancaria_automatica", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
+  return ["classificar", "devolucao", "recibo_comprovativo", "despesa_bancaria_automatica", "contrato_recorrencia", "emprestimo_financiamento"].includes(jt);
 }
 function showsTransferTarget(jt: FormType) { return jt === "transferencia_interna"; }
 function showsOccurrence(jt: FormType) { return jt === "contrato_recorrencia"; }
@@ -312,6 +318,7 @@ export function ClassifyDrawer({
     : suggestion?.kind === "entity_match" ? "sistema"
     : movement.entityLinks.length > 0 ? "sistema"
     : movement.justificationType && movement.justificationType !== "fatura" ? "justificar"
+    : movement.reconciliationStatus === "devolucao_por_classificar" ? "justificar"
     : "sistema";
 
   const [activeTab, setActiveTab] = useState<ClassifyTab>(defaultTab);
@@ -404,6 +411,7 @@ export function ClassifyDrawer({
   const [subType, setSubType] = useState<JustificationType>(
     (suggestion?.kind === "repeat_justification" || suggestion?.kind === "occurrence_match") ? suggestion.justificationType
     : movement.justificationType && movement.justificationType !== "fatura" ? movement.justificationType
+    : movement.reconciliationStatus === "devolucao_por_classificar" ? "devolucao"
     : "recibo_comprovativo",
   );
   const [notes, setNotes] = useState(
@@ -1288,7 +1296,7 @@ export function ClassifyDrawer({
                 <div>
                   <label className={labelCls}>Tipo de justificação *</label>
                   <select value={subType} onChange={(e) => { setSubType(e.target.value as JustificationType); setDocumentUrl(movement.documentUrl); setUploadFile(null); }} className={inputCls}>
-                    {TAB_B_SUB_TYPES.map((jt) => (
+                    {subTypesFor(movement.movementType).map((jt) => (
                       <option key={jt} value={jt}>{JUSTIFICATION_TYPE_LABELS[jt]}</option>
                     ))}
                   </select>

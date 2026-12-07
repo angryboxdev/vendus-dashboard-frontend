@@ -20,6 +20,7 @@ const RECURRING_JUSTIFICATIONS: ReadonlySet<JustificationType> = new Set([
   "despesa_bancaria_automatica",
   "transferencia_interna",
   "emprestimo_financiamento",
+  "devolucao",
 ]);
 
 export function canBeRecurring(justificationType: JustificationType): boolean {

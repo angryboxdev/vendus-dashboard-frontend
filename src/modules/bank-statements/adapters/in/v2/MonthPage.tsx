@@ -107,7 +107,7 @@ export function MonthPage() {
                 ) : sug ? (
                   <><span className="flex items-center gap-1.5 truncate text-navy-900">{sug.kind === "occurrence" && <IconRepeat size={12} aria-hidden />}<span className="truncate">{sug.title}</span></span><Confidence value={sug.confidence} /></>
                 ) : (
-                  <span className="text-xs text-ink-muted">{m.reconciliationStatus === "pendente_de_documento" ? "Classificado · aguarda fatura" : "Sem sugestão"}</span>
+                  <span className="text-xs text-ink-muted">{m.reconciliationStatus === "pendente_de_documento" ? "Classificado · aguarda fatura" : m.reconciliationStatus === "devolucao_por_classificar" ? "Devolução por classificar" : "Sem sugestão"}</span>
                 )}
               </span>
               <span className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>

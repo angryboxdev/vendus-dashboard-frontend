@@ -60,6 +60,7 @@ const STATUS_COLORS: Record<ReconciliationStatus, string> = {
   transferencia_interna: "bg-violet-50 text-violet-700",
   divergente: "bg-orange-50 text-orange-700",
   ignorado_com_motivo: "bg-stone-100 text-stone-500",
+  devolucao_por_classificar: "bg-amber-50 text-amber-700",
 };
 
 function ReconciliationBadge({ status }: { status: ReconciliationStatus }) {
