@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import type {
   GroupedSettlementCombinationDTO,
   GroupedSettlementDocDTO,
@@ -217,6 +217,7 @@ export function ManualMultiSelectSearch({
   excludeEntityIds,
   disabled,
   onAssociate,
+  onSelectionChange,
 }: {
   eligibleDocuments: GroupedSettlementDocDTO[];
   movementAmountCents: number;
@@ -224,11 +225,16 @@ export function ManualMultiSelectSearch({
   excludeEntityIds: Set<string>;
   disabled?: boolean;
   onAssociate: (docs: GroupedSettlementDocDTO[]) => void;
+  /** Quantos documentos estão escolhidos (o painel sabe que há trabalho por gravar). */
+  onSelectionChange?: (count: number) => void;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterPill>("all");
   const [sort, setSort] = useState<SortKey>("date_asc");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    onSelectionChange?.(selectedIds.size);
+  }, [selectedIds, onSelectionChange]);
 
   const pool = useMemo(
     () => eligibleDocuments.filter((d) => !excludeEntityIds.has(d.entityId)),
