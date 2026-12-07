@@ -28,6 +28,19 @@ function ExactMatchBadge() {
   );
 }
 
+/** «Fornecedor — Nº» → fornecedor (inteiro) e número (pode ser encurtado). */
+function splitDocLabel(label: string): { supplier: string; number: string | null } {
+  const i = label.indexOf(" — ");
+  return i < 0 ? { supplier: label, number: null } : { supplier: label.slice(0, i), number: label.slice(i + 3) };
+}
+
+/** AAAA-MM-DD → dd/mm/aa (as datas da lista de documentos, sem cortar). */
+function shortDate(iso: string | null): string {
+  if (!iso) return "—";
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  return `${d}/${m}/${y!.slice(2)}`;
+}
+
 export function DocumentTypeTag({ documentType }: { documentType: GroupedSettlementDocumentType }) {
   return documentType === "credit_note" ? (
     <span className="inline-flex rounded px-1.5 py-0.5 text-[10px] font-semibold bg-rose-50 text-rose-600">NC</span>
@@ -311,37 +324,51 @@ export function ManualMultiSelectSearch({
         </p>
       ) : (
         <div className="mt-2 border border-stone-200 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
-          <table className="w-full text-xs">
+          {/* 4 colunas de largura fixa para caber no painel (500 px) sem cortar o fornecedor (2026-12-07). */}
+          <table className="w-full table-fixed text-xs">
+            <colgroup>
+              <col className="w-7" />
+              <col />
+              <col className="w-[84px]" />
+              <col className="w-[88px]" />
+            </colgroup>
             <thead className="bg-stone-50 text-stone-500 sticky top-0">
               <tr>
-                <th className="px-2 py-1.5 w-6"></th>
-                <th className="text-left font-medium px-2 py-1.5">Tipo</th>
-                <th className="text-left font-medium px-2 py-1.5">Nº do documento</th>
-                <th className="text-left font-medium px-2 py-1.5">Data</th>
-                <th className="text-left font-medium px-2 py-1.5">Vence</th>
+                <th className="px-2 py-1.5"></th>
+                <th className="text-left font-medium px-2 py-1.5">Documento</th>
+                <th className="text-left font-medium px-2 py-1.5">Data · vence</th>
                 <th className="text-right font-medium px-2 py-1.5">Em aberto</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((d) => (
+              {filtered.map((d) => {
+                const { supplier, number } = splitDocLabel(d.entityLabel);
+                return (
                 <tr key={d.entityId}
-                  className={`border-t border-stone-100 cursor-pointer ${selectedIds.has(d.entityId) ? "bg-[#FDF8F5]" : "hover:bg-stone-50"}`}
+                  className={`border-t border-stone-100 cursor-pointer align-top ${selectedIds.has(d.entityId) ? "bg-[#FDF8F5]" : "hover:bg-stone-50"}`}
                   onClick={() => toggle(d.entityId)}>
                   <td className="px-2 py-1.5" onClick={(e) => e.stopPropagation()}>
-                    <input type="checkbox" checked={selectedIds.has(d.entityId)} onChange={() => toggle(d.entityId)} />
+                    <input type="checkbox" checked={selectedIds.has(d.entityId)} onChange={() => toggle(d.entityId)} aria-label={d.entityLabel} />
                   </td>
-                  <td className="px-2 py-1.5"><DocumentTypeTag documentType={d.documentType} /></td>
-                  <td className="px-2 py-1.5 text-stone-700 truncate max-w-[10rem]">{d.entityLabel}</td>
-                  <td className="px-2 py-1.5 text-stone-500">{formatDate(d.invoiceDate)}</td>
-                  <td className="px-2 py-1.5 text-stone-500">
-                    {formatDate(d.dueDate)}
-                    {d.isOverdue && <span className="ml-1 text-[10px] font-semibold text-red-500">vencida</span>}
+                  <td className="px-2 py-1.5 min-w-0">
+                    <span className="block break-words font-medium text-stone-800">{supplier}</span>
+                    <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-stone-500" title={number ?? undefined}>
+                      <span className={`shrink-0 rounded px-1 text-[10px] font-semibold ${d.documentType === "credit_note" ? "bg-rose-50 text-rose-600" : "bg-blue-50 text-blue-600"}`}>
+                        {d.documentType === "credit_note" ? "NC" : "FT"}
+                      </span>
+                      {number && <span className="truncate">{number}</span>}
+                    </span>
                   </td>
-                  <td className={`px-2 py-1.5 text-right font-medium ${d.openBalanceCents < 0 ? "text-red-600" : "text-stone-800"}`}>
+                  <td className="px-2 py-1.5 text-stone-500 tabular-nums">
+                    <span className="block">{shortDate(d.invoiceDate)}</span>
+                    <span className={`block ${d.isOverdue ? "font-semibold text-red-500" : "text-stone-400"}`}>{d.dueDate ? `vence ${shortDate(d.dueDate)}` : "—"}</span>
+                  </td>
+                  <td className={`px-2 py-1.5 text-right font-medium tabular-nums ${d.openBalanceCents < 0 ? "text-red-600" : "text-stone-800"}`}>
                     {fromCents(d.openBalanceCents)}
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
