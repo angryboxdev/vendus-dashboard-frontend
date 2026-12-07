@@ -4,6 +4,8 @@ export const INVOICES_PATH = `${PROTOTYPE_BASE}/faturas`;
 /** Revisão (faturas por rever). */
 /** «A pagar» (grilling de 2026-12-04). */
 export const PAYABLES_PATH = `${PROTOTYPE_BASE}/a-pagar`;
+/** «Empréstimos» (módulo loans, 2026-12-07). */
+export const LOANS_PATH = `${PROTOTYPE_BASE}/emprestimos`;
 export const REVIEW_PATH = `${PROTOTYPE_BASE}/faturas/rever`;
 /** Configurações do financeiro (Q25): Categorias, Faturas, Contabilidade, Ramo e módulos. */
 export const SETTINGS_BASE = "/prototipo/configuracoes";

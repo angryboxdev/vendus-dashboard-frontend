@@ -41,6 +41,8 @@ import { SettingsCategoriesPage as FinanceV2SettingsCategoriesPage } from "./mod
 import { SettingsAccountingPage as FinanceV2SettingsAccountingPage } from "./modules/finance-v2/adapters/in/SettingsAccountingPage";
 import { SettingsBranchPage as FinanceV2SettingsBranchPage } from "./modules/finance-v2/adapters/in/SettingsBranchPage";
 import { InvoiceSheetPage as FinanceV2InvoiceSheetPage } from "./modules/finance-v2/adapters/in/InvoiceSheetPage";
+import { LoansPage } from "./modules/loans/adapters/in/LoansPage";
+import { LoansProvider } from "./modules/loans/loans.module";
 import { PayablesPage as FinanceV2PayablesPage } from "./modules/finance-v2/adapters/in/PayablesPage";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { CrmLayout } from "./pages/crm/CrmLayout";
@@ -453,6 +455,7 @@ export default function App() {
                   <Route path="/prototipo/financeiro/faturas/rever/:id" element={<FinanceV2ReviewPage />} />
                   <Route path="/prototipo/financeiro/faturas/:id" element={<FinanceV2InvoiceSheetPage />} />
                   <Route path="/prototipo/financeiro/a-pagar" element={<FinanceV2PayablesPage />} />
+                  <Route path="/prototipo/financeiro/emprestimos" element={<LoansProvider><LoansPage /></LoansProvider>} />
                   <Route element={<FinanceV2SettingsLayout />}>
                     <Route path="/prototipo/configuracoes" element={<Navigate to="/prototipo/configuracoes/categorias" replace />} />
                     <Route path="/prototipo/configuracoes/categorias" element={<FinanceV2SettingsCategoriesPage />} />

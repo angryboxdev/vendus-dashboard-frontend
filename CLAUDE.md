@@ -56,6 +56,8 @@ padrão novo, abra o `README.md` dele e veja o campo `Status`; sem README ou com
   da Empresa sobre o motor único de documentos)
 - `sales-declaration` (outubro 2026) — Financeiro → Declaração de Vendas
   (Excel para o Mercado Bom Sucesso a partir dos SAF-T enviados)
+- `loans` (dezembro 2026) — Financeiro › Empréstimos (plano, prestações
+  repartidas em capital/juros/encargos, validação pelo extrato)
 - `cash-flow` (outubro 2026) — Mapa de rentabilidade → Fluxo de caixa (só
   banco: entradas vs saídas, despesas por categoria, % justificada) e Mapa
   (DRE pela conciliação bancária, sem IVA)
