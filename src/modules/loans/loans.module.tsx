@@ -31,6 +31,12 @@ export function LoansProvider({ children, module: mod }: { children: ReactNode; 
   return <LoansContext.Provider value={value}>{children}</LoansContext.Provider>;
 }
 
+/** Para quem mostra empréstimos noutro ecrã (Recorrências): sem `LoansProvider` por cima → `null`. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function useOptionalLoansModule(): LoansModule | null {
+  return useContext(LoansContext);
+}
+
 // eslint-disable-next-line react-refresh/only-export-components
 export function useLoansModule(): LoansModule {
   const m = useContext(LoansContext);

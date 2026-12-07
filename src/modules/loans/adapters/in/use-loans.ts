@@ -1,54 +1,46 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { LoanDetail, LoanListItem } from "../../domain/entities/loan.ts";
-import { useLoansModule } from "../../loans.module.tsx";
+import { useEffect, useState } from "react";
+import type { LoanDetail } from "../../domain/entities/loan.ts";
+import { useLoansModule, useOptionalLoansModule } from "../../loans.module.tsx";
 
-/** Lista de empréstimos + o selecionado (detalhe com o plano e o estado de cada mês). */
-export function useLoans() {
-  const { listLoans, getLoan } = useLoansModule();
-  const [loans, setLoans] = useState<LoanListItem[] | null>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+/** Detalhe de um empréstimo (plano + estado de cada mês face ao extrato). */
+export function useLoan(id: string) {
+  const { getLoan } = useLoansModule();
   const [detail, setDetail] = useState<LoanDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
-
-  const [version, setVersion] = useState(0);
-  const pendingSelect = useRef<string | null>(null);
-
-  /** Volta a ler a lista; `select` escolhe um empréstimo (ex.: o acabado de criar). */
-  const reload = useCallback((select?: string) => {
-    pendingSelect.current = select ?? null;
-    setVersion((v) => v + 1);
-  }, []);
-
   useEffect(() => {
-    let alive = true;
-    listLoans
-      .execute()
-      .then((list) => {
-        if (!alive) return;
-        const select = pendingSelect.current;
-        pendingSelect.current = null;
-        setError(null);
-        setLoans(list);
-        setSelectedId((cur) => select ?? (cur && list.some((l) => l.id === cur) ? cur : (list[0]?.id ?? null)));
-      })
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : "Não foi possível carregar os empréstimos."));
-    return () => {
-      alive = false;
-    };
-  }, [listLoans, version]);
-
-  useEffect(() => {
-    // Sem selecionado não se limpa o detalhe: a página só o mostra quando o id coincide.
-    if (!selectedId) return;
     let alive = true;
     getLoan
-      .execute(selectedId)
-      .then((d) => alive && setDetail(d))
+      .execute(id)
+      .then((d) => {
+        if (!alive) return;
+        setError(null);
+        setDetail(d);
+      })
       .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : "Não foi possível abrir o empréstimo."));
     return () => {
       alive = false;
     };
-  }, [getLoan, selectedId]);
+  }, [getLoan, id]);
+  return { detail, error };
+}
 
-  return { loans, detail, selectedId, select: setSelectedId, reload, error };
+/**
+ * Que recorrências são prestações de empréstimos (recorrência → id do empréstimo). Vazio sem o módulo
+ * (ex.: testes das Recorrências sem `LoansProvider`). `version` volta a ler (ex.: depois de criar um).
+ */
+export function useLoanRecurrences(version = 0): Map<string, string> {
+  const mod = useOptionalLoansModule();
+  const [map, setMap] = useState<Map<string, string>>(() => new Map());
+  useEffect(() => {
+    if (!mod) return;
+    let alive = true;
+    mod.listLoans
+      .execute()
+      .then((list) => alive && setMap(new Map(list.filter((l) => l.recurrenceId).map((l) => [l.recurrenceId!, l.id]))))
+      .catch(() => alive && setMap(new Map()));
+    return () => {
+      alive = false;
+    };
+  }, [mod, version]);
+  return map;
 }

@@ -142,6 +142,12 @@ menu (rota `/prototipo/*`, só Admin).
   (fictícias / `GET /api/bank-statements/invoices/payment-suggestions`; confirmar com dados reais fica no browser).
 
 ## Decisões de design (ADR resumido)
+
+- **Empréstimos nas Recorrências (2026-12-07).** Com o `LoansProvider` (módulo loans) por cima:
+  - em «Todas», as recorrências que são prestações de um empréstimo têm a etiqueta «Empréstimo» e abrem o `LoanDetailScreen`;
+  - «Nova recorrência» passa a menu (recorrência / empréstimo a partir do contrato).
+
+  Sem o provider (testes), tudo fica como antes.
 - **Fakes primeiro (Q1c):** o composition root liga o store em memória; ligar o backend é trocar só
   os adapters aqui, página a página. A instância é uma por sessão da app para a fila sobreviver à
   navegação.

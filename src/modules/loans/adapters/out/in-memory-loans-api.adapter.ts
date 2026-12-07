@@ -70,15 +70,16 @@ export class InMemoryLoansApiAdapter implements LoansApiPort {
   private readonly loans = new Map<string, LoanDetail>();
   readonly created: unknown[] = [];
 
-  constructor(seed = true) {
-    if (seed) {
-      this.loans.set("loan-1", detail("loan-1", { name: "Empréstimo de tesouraria", bankName: "Banco Exemplo", product: "Linha exemplo", reference: "OP-1", bankAccountId: "acc-1", debitDescription: "COBRANCA PRESTACAO" }, FAKE_TERMS, 5));
+  constructor(opts: { seed?: boolean; recurrenceId?: string } = {}) {
+    if (opts.seed ?? true) {
+      const d = detail("loan-1", { name: "Empréstimo de tesouraria", bankName: "Banco Exemplo", product: "Linha exemplo", reference: "OP-1", bankAccountId: "acc-1", debitDescription: "COBRANCA PRESTACAO" }, FAKE_TERMS, 5);
+      this.loans.set("loan-1", { ...d, recurrenceId: opts.recurrenceId ?? "rec-1" });
     }
   }
 
   async list(): Promise<LoanListItem[]> {
     return [...this.loans.values()].map((l) => ({
-      id: l.id, name: l.name, bankName: l.bankName, product: l.product, reference: l.reference, bankAccountId: l.bankAccountId, debitDescription: l.debitDescription,
+      id: l.id, recurrenceId: l.recurrenceId, name: l.name, bankName: l.bankName, product: l.product, reference: l.reference, bankAccountId: l.bankAccountId, debitDescription: l.debitDescription,
       principalCents: l.terms.principalCents, debtCents: l.summary.debtCents, next: l.summary.next ? { dueDate: l.summary.next.dueDate, amountCents: l.summary.next.totalCents } : null,
       endDate: l.summary.endDate, paidPct: l.summary.paidPct, divergentCount: 0,
     }));
@@ -98,7 +99,7 @@ export class InMemoryLoansApiAdapter implements LoansApiPort {
   async create(input: LoanIdentityInput & { terms: LoanTermsInput }): Promise<{ id: string }> {
     this.created.push(input);
     const id = `loan-${this.loans.size + 1}`;
-    this.loans.set(id, detail(id, input, input.terms, 0));
+    this.loans.set(id, { ...detail(id, input, input.terms, 0), recurrenceId: `rec-${id}` });
     return { id };
   }
 

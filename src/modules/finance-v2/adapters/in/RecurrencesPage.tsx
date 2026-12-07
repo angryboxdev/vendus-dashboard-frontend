@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertBanner, Button, EmptyState, IconChevronDown, IconPlus, IconChevronLeft, IconChevronRight, IconRepeat, PageShell, Skeleton, StatusBadge, Tabs, type StatusTone } from "../../../../components/ui/index.ts";
+import { AlertBanner, Button, DropdownMenu, EmptyState, IconChevronDown, IconPlus, IconChevronLeft, IconChevronRight, IconRepeat, PageShell, Skeleton, StatusBadge, Tabs, type StatusTone } from "../../../../components/ui/index.ts";
 import { OCCURRENCE_STATUS_LABEL, RECURRENCE_KIND_LABEL, RECURRENCE_STATUS_LABEL, type OccurrenceStatus, type RecurrenceContract, type RecurrenceDraft, type RecurrenceStatus } from "../../domain/entities/recurrence.ts";
 import { draftFromContract, emptyRecurrenceDraft } from "../../domain/services/recurrence-form.ts";
 import { RecurrenceFormDrawer } from "./RecurrenceFormDrawer.tsx";
@@ -14,6 +14,11 @@ import { PayDialog } from "./PayDialog.tsx";
 import { useFinanceData } from "./use-finance-data.ts";
 import { usePayables } from "./use-payables.ts";
 import { LEGACY_RECURRENCES } from "./routes.ts";
+// Empréstimos (módulo loans): a prestação é uma recorrência — abre-se e cria-se a partir daqui.
+import { useOptionalLoansModule } from "../../../loans/loans.module.tsx";
+import { LoanDetailScreen } from "../../../loans/adapters/in/LoanDetailScreen.tsx";
+import { NewLoanDrawer } from "../../../loans/adapters/in/NewLoanDrawer.tsx";
+import { useLoanRecurrences } from "../../../loans/adapters/in/use-loans.ts";
 
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
@@ -39,6 +44,14 @@ export function RecurrencesPage() {
   // Formulário (fase 2): nova ou a editar.
   const [form, setForm] = useState<{ contract: RecurrenceContract | null; initial: RecurrenceDraft } | null>(null);
   const edit = (c: RecurrenceContract) => setForm({ contract: c, initial: draftFromContract(c) });
+  const newRecurrence = () => setForm({ contract: null, initial: emptyRecurrenceDraft(todayYmd()) });
+  // Empréstimos: só com o módulo loans por cima (na app); nos testes das Recorrências fica tudo como antes.
+  const loans = useOptionalLoansModule();
+  const [loansVersion, setLoansVersion] = useState(0);
+  const loanByRecurrence = useLoanRecurrences(loansVersion);
+  const [loanId, setLoanId] = useState<string | null>(null);
+  const [newLoan, setNewLoan] = useState(false);
+  if (loanId) return <LoanDetailScreen id={loanId} onBack={() => setLoanId(null)} />;
   return (
     <>
     <PageShell
@@ -47,14 +60,36 @@ export function RecurrencesPage() {
       actions={
         <>
           <Link to={LEGACY_RECURRENCES.month(period)} className="text-xs font-medium text-ink-secondary hover:text-navy-900 hover:underline">Página anterior</Link>
-          <Button variant="primary" icon={<IconPlus size={16} />} onClick={() => setForm({ contract: null, initial: emptyRecurrenceDraft(todayYmd()) })}>Nova recorrência</Button>
+          {loans ? (
+            <DropdownMenu
+              label="Nova recorrência"
+              items={[
+                { label: "Recorrência", hint: "Renda, energia, salários, serviços…", onSelect: newRecurrence },
+                { label: "Empréstimo (a partir do contrato)", hint: "Plano, prestações repartidas em capital e juros", onSelect: () => setNewLoan(true) },
+              ]}
+              trigger={({ toggle }) => <Button variant="primary" icon={<IconPlus size={16} />} onClick={toggle}>Nova recorrência</Button>}
+            />
+          ) : (
+            <Button variant="primary" icon={<IconPlus size={16} />} onClick={newRecurrence}>Nova recorrência</Button>
+          )}
         </>
       }
       tabs={<Tabs<Tab> label="Recorrências" value={tab} onChange={setTab} items={[{ key: "month", label: "Este mês" }, { key: "all", label: "Todas" }]} />}
     >
-      {tab === "month" ? <MonthView period={period} onPeriod={setPeriod} onEdit={edit} /> : <AllView onEdit={edit} />}
+      {tab === "month" ? <MonthView period={period} onPeriod={setPeriod} onEdit={edit} /> : <AllView onEdit={edit} loanByRecurrence={loanByRecurrence} onOpenLoan={setLoanId} />}
     </PageShell>
     {form && <RecurrenceFormDrawer key={form.contract?.id ?? "new"} contract={form.contract} initial={form.initial} onClose={() => setForm(null)} />}
+    {loans && (
+      <NewLoanDrawer
+        open={newLoan}
+        onClose={() => setNewLoan(false)}
+        onCreated={(id) => {
+          setNewLoan(false);
+          setLoansVersion((v) => v + 1);
+          setLoanId(id);
+        }}
+      />
+    )}
     </>
   );
 }
@@ -216,7 +251,7 @@ function Progress({ progress }: { progress: RecurrenceMonth["progress"] }) {
   );
 }
 
-function AllView({ onEdit }: { onEdit: (c: RecurrenceContract) => void }) {
+function AllView({ onEdit, loanByRecurrence, onOpenLoan }: { onEdit: (c: RecurrenceContract) => void; loanByRecurrence: Map<string, string>; onOpenLoan: (loanId: string) => void }) {
   const mod = useFinanceV2Module();
   const { categories } = useFinanceData();
   const load = useCallback(() => mod.listRecurrences.execute(), [mod]);
@@ -239,10 +274,13 @@ function AllView({ onEdit }: { onEdit: (c: RecurrenceContract) => void }) {
       <ul className="min-w-[860px] divide-y divide-line-subtle">
         {list.map((c) => (
           <li key={c.id}>
-            <button type="button" onClick={() => onEdit(c)} className={`${ALL_ROW} w-full text-left text-sm hover:bg-surface-soft/60 ${c.status === "closed" ? "opacity-60" : ""}`}>
+            <button type="button" onClick={() => (loanByRecurrence.has(c.id) ? onOpenLoan(loanByRecurrence.get(c.id)!) : onEdit(c))} className={`${ALL_ROW} w-full text-left text-sm hover:bg-surface-soft/60 ${c.status === "closed" ? "opacity-60" : ""}`}>
               <span className="min-w-0 px-3 py-2">
-                <span className="block truncate font-medium text-navy-900">{c.name}</span>
-                <span className="block truncate text-xs text-ink-secondary">{RECURRENCE_KIND_LABEL[c.kind]}</span>
+                <span className="flex items-center gap-2 truncate font-medium text-navy-900">
+                  {c.name}
+                  {loanByRecurrence.has(c.id) && <StatusBadge tone="neutral">Empréstimo</StatusBadge>}
+                </span>
+                <span className="block truncate text-xs text-ink-secondary">{loanByRecurrence.has(c.id) ? "Plano, capital e juros · abrir" : RECURRENCE_KIND_LABEL[c.kind]}</span>
               </span>
               <span className="truncate px-3 py-2 text-ink-secondary" title={c.payeeName}>{shortName(c.payeeName)}</span>
               <span className="truncate px-3 py-2 text-ink-secondary">{categoryName(c.categoryId)}</span>
