@@ -6,7 +6,7 @@ import logo from "./assets/mezza-logo.png";
 import "./finance-v2-themes.css";
 import { PeriodProvider } from "./period-context.tsx";
 import { ReadingBar } from "./ReadingBar.tsx";
-import { INVOICES_PATH, LOANS_PATH, PAYABLES_PATH, SETTINGS_BASE } from "./routes.ts";
+import { INVOICES_PATH, PAYABLES_PATH, SETTINGS_BASE } from "./routes.ts";
 import { urgencyGroup, isOpen } from "../../domain/services/payables.ts";
 import { usePayables } from "./use-payables.ts";
 import { useFinanceData } from "./use-finance-data.ts";
@@ -66,7 +66,6 @@ function PrototypeFrame() {
             A pagar
             {overdue > 0 && <span aria-label={`${overdue} em atraso`} className="ml-1.5 rounded-full bg-red-600 px-1.5 py-0.5 text-[10px] font-semibold text-white">{overdue}</span>}
           </NavLink>
-          <NavLink to={LOANS_PATH} className={tab}>Empréstimos</NavLink>
           <NavLink to={SETTINGS_BASE} className={tab}>Configurações</NavLink>
         </nav>
       </div>

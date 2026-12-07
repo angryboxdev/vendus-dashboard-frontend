@@ -1,10 +1,8 @@
-import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Button, PageShell, StatusBadge } from "../../../../components/ui/index.ts";
-import { stampCents, type Installment, type LoanDetail, type LoanListItem } from "../../domain/entities/loan.ts";
+import { stampCents, type Installment, type LoanDetail } from "../../domain/entities/loan.ts";
 import { dmy, eur, monthLabel } from "./format.ts";
-import { NewLoanDrawer } from "./NewLoanDrawer.tsx";
-import { useLoans } from "./use-loans.ts";
+import { useLoan } from "./use-loans.ts";
 
 /** Cartão de vidro do Financeiro V2 (classe dos temas da moldura). */
 const CARD = "fv2-card";
@@ -15,89 +13,30 @@ const C_INTEREST = "rgb(var(--brand-500))";
 const C_FEES = "rgb(var(--brand-100))";
 const C_STAMP = "#FBBF24";
 
-const LIST_ROW = { gridTemplateColumns: "minmax(0,1.4fr) 150px 190px 120px 120px" };
 const PLAN_ROW = { gridTemplateColumns: "56px 108px 120px 110px 110px 100px 100px 120px 130px minmax(0,1fr)" };
 
 /**
- * Financeiro › Empréstimos (protótipo aprovado: variante A — painel + plano em tabela — com o gráfico das
- * prestações oculto por omissão). Os números vêm do backend: plano calculado e confrontado com o extrato.
+ * Um empréstimo, aberto a partir das Recorrências (a prestação é uma recorrência): variante A do protótipo —
+ * 4 cartões + plano mês a mês, com o gráfico das prestações oculto por omissão. Os números vêm do backend:
+ * plano calculado e confrontado com o extrato.
  */
-export function LoansPage() {
-  const { loans, detail, selectedId, select, reload, error } = useLoans();
-  const [creating, setCreating] = useState(false);
+export function LoanDetailScreen({ id, onBack }: { id: string; onBack: () => void }) {
+  const { detail, error } = useLoan(id);
   return (
     <PageShell
-      title="Empréstimos"
-      description="Dívida, plano e repartição de cada prestação em capital, juros e encargos — confirmados pelo extrato."
+      title={detail?.name ?? "Empréstimo"}
+      description={detail ? [detail.bankName, detail.product, detail.reference].filter(Boolean).join(" · ") : "A carregar…"}
       actions={
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus className="h-4 w-4" aria-hidden /> Novo empréstimo
+        <Button variant="secondary" onClick={onBack}>
+          ‹ Recorrências
         </Button>
       }
     >
       <div className="space-y-4">
         {error && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
-        {loans === null ? (
-          <p className="text-sm text-ink-secondary">A carregar…</p>
-        ) : loans.length === 0 ? (
-          <section className={`${CARD} p-8 text-center`}>
-            <p className="text-base font-semibold text-navy-900">Ainda não há empréstimos registados</p>
-            <p className="mt-1 text-sm text-ink-secondary">Registe um a partir do contrato: a aplicação calcula o plano e reparte cada prestação.</p>
-          </section>
-        ) : (
-          <>
-            <LoanList loans={loans} selectedId={selectedId} onSelect={select} />
-            {detail && detail.id === selectedId && <LoanPanel loan={detail} />}
-          </>
-        )}
+        {detail ? <LoanPanel loan={detail} /> : !error && <p className="text-sm text-ink-secondary">A carregar…</p>}
       </div>
-      <NewLoanDrawer
-        open={creating}
-        onClose={() => setCreating(false)}
-        onCreated={(id) => {
-          setCreating(false);
-          reload(id);
-        }}
-      />
     </PageShell>
-  );
-}
-
-function LoanList({ loans, selectedId, onSelect }: { loans: LoanListItem[]; selectedId: string | null; onSelect: (id: string) => void }) {
-  return (
-    <section className={`${CARD} overflow-hidden`} aria-label="Empréstimos">
-      <div className="grid border-b border-line-subtle text-xs font-medium text-ink-secondary" style={LIST_ROW}>
-        {["Empréstimo", "Dívida em falta", "Próxima prestação", "Termina", "Pago"].map((h) => (
-          <span key={h} className="px-4 py-2">{h}</span>
-        ))}
-      </div>
-      {loans.map((l) => (
-        <button
-          key={l.id}
-          type="button"
-          onClick={() => onSelect(l.id)}
-          aria-pressed={l.id === selectedId}
-          className={`grid w-full items-center divide-x divide-line-subtle/70 border-b border-line-subtle text-left text-sm last:border-0 hover:bg-surface-soft/50 ${l.id === selectedId ? "bg-brand-50/60" : ""}`}
-          style={LIST_ROW}
-        >
-          <span className="px-4 py-3">
-            <span className="block font-medium text-navy-900">{l.name}</span>
-            <span className="block text-xs text-ink-secondary">{[l.bankName, l.product].filter(Boolean).join(" · ")}</span>
-          </span>
-          <span className="px-4 py-3 text-right font-semibold tabular-nums text-navy-900">{eur(l.debtCents)}</span>
-          <span className="px-4 py-3 tabular-nums">
-            {l.next ? `${dmy(l.next.dueDate)} · ${eur(l.next.amountCents)}` : "—"}
-            {l.divergentCount > 0 && <span className="ml-2"><StatusBadge tone="warning">{l.divergentCount} por rever</StatusBadge></span>}
-          </span>
-          <span className="px-4 py-3">{monthLabel(l.endDate)}</span>
-          <span className="px-4 py-3">
-            <span className="block h-1.5 rounded-full bg-surface-soft">
-              <span className="block h-1.5 rounded-full" style={{ width: `${Math.max(l.paidPct * 100, 1.5)}%`, background: C_CAPITAL }} />
-            </span>
-          </span>
-        </button>
-      ))}
-    </section>
   );
 }
 

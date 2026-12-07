@@ -77,6 +77,8 @@ export interface LoanSummary {
 
 export interface LoanListItem extends LoanIdentityInput {
   id: string;
+  /** Recorrência «Prestação» do empréstimo: as Recorrências abrem o empréstimo a partir dela. */
+  recurrenceId: string | null;
   principalCents: number;
   debtCents: number;
   next: { dueDate: string; amountCents: number } | null;
