@@ -1,3 +1,4 @@
+import type { CoverageSummary } from "./statement-coverage.ts";
 /**
  * DRE do mês pela conciliação bancária — contrato de `GET /api/reports/dre/resultado` (módulo backend
  * `cash-flow`). Tudo sem IVA, em cêntimos.
@@ -158,6 +159,8 @@ export interface DreCardFees {
 
 export interface DreReport {
   period: { year: number; month: number; from: string; to: string; isCurrentMonth: boolean };
+  /** Extratos do mês (aviso de mês incompleto); ausente/null em servidores antigos. */
+  coverage?: CoverageSummary | null;
   /** false = pedido rápido sem as vendas do restaurante (Vendus): resultado e margem a null. */
   restaurantSalesLoaded: boolean;
   parameters: ResolvedDreParameters;

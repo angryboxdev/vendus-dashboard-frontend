@@ -3,6 +3,7 @@ import { monthShort } from "../../domain/services/cash-flow-view.ts";
 import { CashFlowChartCard } from "./CashFlowChartCard.tsx";
 import { CashFlowSidePanel } from "./CashFlowSidePanel.tsx";
 import { ExpenseCategoriesCard } from "./ExpenseCategoriesCard.tsx";
+import { StatementCoverageNotice } from "./StatementCoverageNotice.tsx";
 import { useCashFlow } from "./use-cash-flow.ts";
 import { useCashFlowToHandle } from "./use-cash-flow-to-handle.ts";
 
@@ -27,6 +28,10 @@ export function CashFlowView({ year, month }: { year: number; month: number }) {
         </div>
       ) : (
         <>
+          <StatementCoverageNotice summary={report.coverage?.current} year={year} month={month} />
+          {report.coverage && !report.coverage.previous.complete && (
+            <p className="text-xs text-ink-secondary">A comparação usa um mês com extratos em falta: a variação pode não ser fiável.</p>
+          )}
           <div className="grid gap-5 lg:grid-cols-3">
             <div className="lg:col-span-2">
               <CashFlowChartCard report={report} />
