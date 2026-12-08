@@ -8,7 +8,8 @@ import { groupRows, locateLine, type LineToLocate, type TextItem, type TextRow }
 /**
  * Visualizador do documento original (PDF via pdf.js, ou imagem).
  * - Abre com a **página inteira** visível (A4 completo).
- * - **Roda do rato = zoom** no ponto do cursor; com zoom, **arrastar** move a folha.
+ * - **Ctrl + roda do rato** ou **pinçar** no touchpad = zoom no ponto do cursor; roda sozinha ou dois
+ *   dedos = percorrer o documento; com zoom, **arrastar** move a folha.
  * - Páginas: setas, miniaturas ou PageUp/PageDown. Também: largura, rodar, descarregar,
  *   abrir noutro separador e imprimir. O pdf.js é carregado só quando é preciso.
  * - `focusLine`: procura a linha da fatura no texto do PDF, faz zoom até ela e realça-a a amarelo
@@ -136,27 +137,55 @@ export function DocumentViewer({
     return () => io.disconnect();
   }, [pdf, scale, rotation]);
 
-  // Roda do rato = zoom no ponto do cursor (listener não passivo para impedir o scroll).
+  // Zoom no ponto do cursor (2026-12-08): Ctrl + roda do rato, ou pinçar no touchpad (o navegador envia-o
+  // como roda com Ctrl; no Safari como «gesture»). Roda sozinha / dois dedos = percorrer o documento.
+  // A escala corrente vive num ref: os eventos do touchpad chegam mais depressa do que a página redesenha.
+  const scaleNow = useRef(scale);
+  scaleNow.current = scale;
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
-    const onWheel = (e: WheelEvent) => {
-      e.preventDefault();
-      const current = scaleFor(zoom);
-      const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, current * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
+    const zoomAt = (next: number, clientX: number, clientY: number) => {
+      const current = scaleNow.current;
+      next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
       if (next === current) return;
       const rect = el.getBoundingClientRect();
-      const cx = e.clientX - rect.left;
-      const cy = e.clientY - rect.top;
+      const cx = clientX - rect.left;
+      const cy = clientY - rect.top;
       const ratio = next / current;
       const left = (el.scrollLeft + cx) * ratio - cx;
       const top = (el.scrollTop + cy) * ratio - cy;
+      scaleNow.current = next;
       setZoom(next);
       requestAnimationFrame(() => el.scrollTo({ left, top }));
     };
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return; // scroll normal
+      e.preventDefault(); // não deixa o navegador fazer zoom à página toda
+      // Rato: passos de ~100 → ±22 %; pinça: passos pequenos → zoom contínuo.
+      const step = Math.max(-50, Math.min(50, e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY));
+      zoomAt(scaleNow.current * Math.exp(-step * 0.005), e.clientX, e.clientY);
+    };
+    type Gesture = Event & { scale: number; clientX: number; clientY: number };
+    let gestureStart = 1;
+    const onGestureStart = (e: Event) => {
+      e.preventDefault();
+      gestureStart = scaleNow.current;
+    };
+    const onGestureChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as Gesture;
+      zoomAt(gestureStart * g.scale, g.clientX, g.clientY);
+    };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
-  }, [zoom, scaleFor]);
+    el.addEventListener("gesturestart", onGestureStart);
+    el.addEventListener("gesturechange", onGestureChange);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("gesturestart", onGestureStart);
+      el.removeEventListener("gesturechange", onGestureChange);
+    };
+  }, []);
 
   // Texto do PDF com posições (lido uma vez por documento).
   const textRows = useCallback(async (): Promise<TextRow[]> => {
@@ -334,7 +363,7 @@ export function DocumentViewer({
           ref={scroller}
           className={`relative min-h-0 flex-1 select-none overflow-auto px-4 pb-4 pt-16 ${dragging ? "cursor-grabbing" : "cursor-grab"}`}
           tabIndex={0}
-          aria-label="Páginas do documento — roda do rato para zoom, arrastar para mover"
+          aria-label="Páginas do documento — Ctrl + roda do rato ou pinçar para zoom, arrastar para mover"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}

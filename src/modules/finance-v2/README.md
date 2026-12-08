@@ -89,7 +89,7 @@ menu (rota `/prototipo/*`, só Admin).
   banco, linhas, origem, histórico); «Editar» troca o resumo pelo formulário no mesmo ecrã,
   «Registar pagamento» (meio + data), ← → para a vizinha da lista de onde se veio.
 - `DocumentViewer` — pdf.js (carregado à parte), usado na revisão e na ficha: abre com a **página
-  inteira** (A4 completo); **roda do rato = zoom** no ponto do cursor e arrastar move a folha; páginas
+  inteira** (A4 completo); **Ctrl + roda do rato ou pinçar no touchpad = zoom** no ponto do cursor (roda sozinha / dois dedos percorrem o documento, 2026-12-08) e arrastar move a folha; páginas
   por setas, miniaturas ou PageUp/PageDown; largura, rodar, descarregar, abrir, imprimir; imagens igual.
 - **Linha → documento (2026-12-03):** clicar numa linha (Detalhe na revisão/edição, lista na ficha)
   procura-a no texto do PDF (`line-locator.ts`; **passar o rato só realça**, sem zoom: agrupa o texto em linhas visuais e pontua por palavras
