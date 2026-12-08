@@ -1,0 +1,5 @@
+# Falsos positivos (regra generic-api-key): nomes de chaves de localStorage/sessionStorage, não segredos.
+# SplitPane.tsx — largura do painel direito.
+520de00d07265404d59a6cbaa57d440ebbf60097:src/modules/finance-v2/adapters/in/SplitPane.tsx:generic-api-key:3
+# period-context.tsx — período escolhido.
+0e53efb45066a1f959d6007a9318768291952fcd:src/modules/finance-v2/adapters/in/period-context.tsx:generic-api-key:5

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import type {
   GroupedSettlementCombinationDTO,
   GroupedSettlementDocDTO,
@@ -26,6 +26,19 @@ function ExactMatchBadge() {
       Correspondência exata
     </span>
   );
+}
+
+/** «Fornecedor — Nº» → fornecedor (inteiro) e número (pode ser encurtado). */
+function splitDocLabel(label: string): { supplier: string; number: string | null } {
+  const i = label.indexOf(" — ");
+  return i < 0 ? { supplier: label, number: null } : { supplier: label.slice(0, i), number: label.slice(i + 3) };
+}
+
+/** AAAA-MM-DD → dd/mm/aa (as datas da lista de documentos, sem cortar). */
+function shortDate(iso: string | null): string {
+  if (!iso) return "—";
+  const [y, m, d] = iso.slice(0, 10).split("-");
+  return `${d}/${m}/${y!.slice(2)}`;
 }
 
 export function DocumentTypeTag({ documentType }: { documentType: GroupedSettlementDocumentType }) {
@@ -204,6 +217,7 @@ export function ManualMultiSelectSearch({
   excludeEntityIds,
   disabled,
   onAssociate,
+  onSelectionChange,
 }: {
   eligibleDocuments: GroupedSettlementDocDTO[];
   movementAmountCents: number;
@@ -211,11 +225,16 @@ export function ManualMultiSelectSearch({
   excludeEntityIds: Set<string>;
   disabled?: boolean;
   onAssociate: (docs: GroupedSettlementDocDTO[]) => void;
+  /** Quantos documentos estão escolhidos (o painel sabe que há trabalho por gravar). */
+  onSelectionChange?: (count: number) => void;
 }) {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterPill>("all");
   const [sort, setSort] = useState<SortKey>("date_asc");
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    onSelectionChange?.(selectedIds.size);
+  }, [selectedIds, onSelectionChange]);
 
   const pool = useMemo(
     () => eligibleDocuments.filter((d) => !excludeEntityIds.has(d.entityId)),
@@ -282,114 +301,102 @@ export function ManualMultiSelectSearch({
         placeholder="Nome do fornecedor ou nº de documento…"
         className="w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:outline-none focus:border-[#ED5C32]" />
 
-      <div className="flex gap-1.5 mt-2">
+      {/* Filtros numa linha (2026-12-06): o número discreto ao lado, sem partir o texto. */}
+      <div className="mt-2 flex items-center gap-1.5">
         {(
-          [["all", `Todos (${counts.all})`], ["invoice", `Faturas (${counts.invoice})`], ["credit_note", `Notas de crédito (${counts.credit_note})`]] as [FilterPill, string][]
-        ).map(([key, label]) => (
+          [["all", "Todos", counts.all], ["invoice", "Faturas", counts.invoice], ["credit_note", "Notas de crédito", counts.credit_note]] as [FilterPill, string, number][]
+        ).map(([key, label, n]) => (
           <button key={key} type="button" onClick={() => setFilter(key)}
-            className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
+            className={`whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
               filter === key ? "bg-[#ED5C32] text-white" : "bg-stone-100 text-stone-500 hover:bg-stone-200"
             }`}>
-            {label}
+            {label} <span className={filter === key ? "opacity-80" : "text-stone-400"}>{n}</span>
           </button>
         ))}
-        <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}
-          className="ml-auto rounded-md border border-stone-200 bg-white px-2 py-1 text-xs text-stone-600">
-          <option value="date_asc">Data (mais antiga)</option>
-          <option value="date_desc">Data (mais recente)</option>
-          <option value="amount_desc">Valor (maior)</option>
-          <option value="amount_asc">Valor (menor)</option>
+        <select aria-label="Ordenar" value={sort} onChange={(e) => setSort(e.target.value as SortKey)}
+          className="ml-auto min-w-0 rounded-md border border-stone-200 bg-white px-1.5 py-1 text-xs text-stone-600">
+          <option value="date_asc">Mais antigos</option>
+          <option value="date_desc">Mais recentes</option>
+          <option value="amount_desc">Maior valor</option>
+          <option value="amount_asc">Menor valor</option>
         </select>
       </div>
 
       {filtered.length === 0 ? (
         <p className="text-xs text-stone-400 mt-3 text-center py-4 bg-stone-50 rounded-md">
           {pool.length === 0
-            ? "Nenhum documento encontrado. Documentos totalmente liquidados não são apresentados para nova conciliação."
-            : "Nenhum documento encontrado para os filtros aplicados."}
+            ? "Sem documentos em aberto. Os já pagos não aparecem."
+            : "Nada com estes filtros."}
         </p>
       ) : (
         <div className="mt-2 border border-stone-200 rounded-lg overflow-hidden max-h-64 overflow-y-auto">
-          <table className="w-full text-xs">
+          {/* 4 colunas de largura fixa para caber no painel (500 px) sem cortar o fornecedor (2026-12-07). */}
+          <table className="w-full table-fixed text-xs">
+            <colgroup>
+              <col className="w-7" />
+              <col />
+              <col className="w-[84px]" />
+              <col className="w-[88px]" />
+            </colgroup>
             <thead className="bg-stone-50 text-stone-500 sticky top-0">
               <tr>
-                <th className="px-2 py-1.5 w-6"></th>
-                <th className="text-left font-medium px-2 py-1.5">Tipo</th>
-                <th className="text-left font-medium px-2 py-1.5">Nº do documento</th>
-                <th className="text-left font-medium px-2 py-1.5">Data</th>
-                <th className="text-left font-medium px-2 py-1.5">Vencimento</th>
-                <th className="text-right font-medium px-2 py-1.5">Saldo disponível</th>
-                <th className="text-right font-medium px-2 py-1.5">Total original</th>
+                <th className="px-2 py-1.5"></th>
+                <th className="text-left font-medium px-2 py-1.5">Documento</th>
+                <th className="text-left font-medium px-2 py-1.5">Data · vence</th>
+                <th className="text-right font-medium px-2 py-1.5">Em aberto</th>
               </tr>
             </thead>
             <tbody>
-              {filtered.map((d) => (
+              {filtered.map((d) => {
+                const { supplier, number } = splitDocLabel(d.entityLabel);
+                return (
                 <tr key={d.entityId}
-                  className={`border-t border-stone-100 cursor-pointer ${selectedIds.has(d.entityId) ? "bg-[#FDF8F5]" : "hover:bg-stone-50"}`}
+                  className={`border-t border-stone-100 cursor-pointer align-top ${selectedIds.has(d.entityId) ? "bg-[#FDF8F5]" : "hover:bg-stone-50"}`}
                   onClick={() => toggle(d.entityId)}>
                   <td className="px-2 py-1.5" onClick={(e) => e.stopPropagation()}>
-                    <input type="checkbox" checked={selectedIds.has(d.entityId)} onChange={() => toggle(d.entityId)} />
+                    <input type="checkbox" checked={selectedIds.has(d.entityId)} onChange={() => toggle(d.entityId)} aria-label={d.entityLabel} />
                   </td>
-                  <td className="px-2 py-1.5"><DocumentTypeTag documentType={d.documentType} /></td>
-                  <td className="px-2 py-1.5 text-stone-700 truncate max-w-[10rem]">{d.entityLabel}</td>
-                  <td className="px-2 py-1.5 text-stone-500">{formatDate(d.invoiceDate)}</td>
-                  <td className="px-2 py-1.5 text-stone-500">
-                    {formatDate(d.dueDate)}
-                    {d.isOverdue && <span className="ml-1 text-[10px] font-semibold text-red-500">vencida</span>}
+                  <td className="px-2 py-1.5 min-w-0">
+                    <span className="block break-words font-medium text-stone-800">{supplier}</span>
+                    <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-stone-500" title={number ?? undefined}>
+                      <span className={`shrink-0 rounded px-1 text-[10px] font-semibold ${d.documentType === "credit_note" ? "bg-rose-50 text-rose-600" : "bg-blue-50 text-blue-600"}`}>
+                        {d.documentType === "credit_note" ? "NC" : "FT"}
+                      </span>
+                      {number && <span className="truncate">{number}</span>}
+                    </span>
                   </td>
-                  <td className={`px-2 py-1.5 text-right font-medium ${d.openBalanceCents < 0 ? "text-red-600" : "text-stone-800"}`}>
+                  <td className="px-2 py-1.5 text-stone-500 tabular-nums">
+                    <span className="block">{shortDate(d.invoiceDate)}</span>
+                    <span className={`block ${d.isOverdue ? "font-semibold text-red-500" : "text-stone-400"}`}>{d.dueDate ? `vence ${shortDate(d.dueDate)}` : "—"}</span>
+                  </td>
+                  <td className={`px-2 py-1.5 text-right font-medium tabular-nums ${d.openBalanceCents < 0 ? "text-red-600" : "text-stone-800"}`}>
                     {fromCents(d.openBalanceCents)}
                   </td>
-                  <td className="px-2 py-1.5 text-right text-stone-300">—</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
-      {filtered.length > 0 && (
-        <p className="text-[11px] text-stone-400 mt-1">
-          "Total original" não está disponível nesta vista — apenas o saldo em aberto é devolvido pelo backend nesta fase.
-        </p>
-      )}
-
-      {/* Seleção atual */}
-      <div className="mt-3 rounded-lg border border-stone-200 bg-stone-50 px-4 py-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 mb-2">Seleção atual ({selectedDocs.length})</p>
-        <div className="space-y-1 text-xs">
-          <div className="flex justify-between">
-            <span className="text-stone-500">Faturas ({invoiceSelected.length})</span>
-            <span className="font-medium text-stone-800">{fromCents(invoiceSelectedTotal)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-stone-500">Notas de crédito ({creditNoteSelected.length})</span>
-            <span className="font-medium text-red-600">{fromCents(creditNoteSelectedTotal)}</span>
-          </div>
-          <div className="flex justify-between border-t border-stone-200 pt-1 mt-1">
-            <span className="text-stone-500">Total selecionado</span>
-            <span className="font-semibold text-stone-800">{fromCents(selectedTotal)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-stone-500">Valor do movimento</span>
-            <span className="font-semibold text-stone-800">{fromCents(movementAmountCents)}</span>
-          </div>
-          <div className="flex justify-between">
-            <span className="text-stone-500">Diferença</span>
-            <span className={`font-semibold ${difference === 0 ? "text-emerald-600" : "text-red-600"}`}>
-              {fromCents(Math.abs(difference))}{difference !== 0 && difference < 0 ? " (excesso)" : ""}
+      {/* Seleção (2026-12-06): só com algo escolhido, numa linha — soma, diferença e Associar. */}
+      {selectedDocs.length > 0 && (
+        <div className={`mt-3 rounded-lg border px-3 py-2 ${isExactMatch ? "border-emerald-200 bg-emerald-50" : "border-stone-200 bg-stone-50"}`}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <span className="text-stone-600">
+              {selectedDocs.length} {selectedDocs.length === 1 ? "documento" : "documentos"} · <span className="font-semibold text-stone-800">{fromCents(selectedTotal)}</span>
+              {creditNoteSelected.length > 0 && <span className="text-stone-400"> ({fromCents(invoiceSelectedTotal)} − NC {fromCents(Math.abs(creditNoteSelectedTotal))})</span>}
+            </span>
+            <span className={`ml-auto font-semibold ${difference === 0 ? "text-emerald-600" : "text-red-600"}`}>
+              {difference === 0 ? "Bate certo" : `${difference < 0 ? "Excesso" : "Diferença"} ${fromCents(Math.abs(difference))}`}
             </span>
           </div>
+          <button type="button" disabled={disabled} onClick={handleAssociate}
+            className="mt-2 w-full rounded-md bg-gradient-to-r from-[#ED5C32] to-[#EF8935] px-3 py-1.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40">
+            Associar {selectedDocs.length} {selectedDocs.length === 1 ? "documento" : "documentos"}
+          </button>
         </div>
-        {isExactMatch && (
-          <div className="mt-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
-            Valores correspondentes
-          </div>
-        )}
-        <button type="button" disabled={disabled || selectedDocs.length === 0} onClick={handleAssociate}
-          className="mt-3 w-full rounded-md bg-gradient-to-r from-[#ED5C32] to-[#EF8935] px-3 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40">
-          Associar {selectedDocs.length} documento{selectedDocs.length !== 1 ? "s" : ""}
-        </button>
-      </div>
+      )}
     </div>
   );
 }

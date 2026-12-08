@@ -9,6 +9,7 @@ import { composeControleGeral, type ExpenseGroup, type ExpenseGroupKey } from ".
 import { euros, kindLabel } from "./cash-flow-format.ts";
 import { DrePaymentsDrawer, type DrePaymentsTarget } from "./DrePaymentsDrawer.tsx";
 import { useDre } from "./use-dre.ts";
+import { StatementCoverageNotice } from "./StatementCoverageNotice.tsx";
 
 /**
  * Cores dos grupos, por ordem fixa (paleta categórica validada: lightness, croma e separação para
@@ -155,6 +156,7 @@ export function ControleGeralView({ year, month }: { year: number; month: number
               {costsError ?? salesError}
             </AlertBanner>
           )}
+          <StatementCoverageNotice summary={costs?.coverage} year={year} month={month} />
           <div className="grid gap-5 lg:grid-cols-5">
             <div className="space-y-5 lg:col-span-3">
               <section className={`${SURFACE} p-6`} aria-labelledby="cg-groups">

@@ -4,21 +4,29 @@ import { Link, useNavigate } from "react-router-dom";
 import { useI18n } from "../../../../../i18n/I18nProvider.tsx";
 import type { MessageKey } from "../../../../../i18n/i18n.ts";
 import { AlertBanner, Button, Drawer, FIELD, LABEL, StatusBadge } from "../../../../../components/ui/index.ts";
+import type { IdentityAttachment, IdentityImportResult, SuggestedField } from "../../../domain/entities/identity-import.ts";
 import type { ContractInput } from "../../../domain/entities/people.ts";
+import { applyImport, attachmentsFrom, ddmmyyyy } from "../../../domain/services/identity-import.service.ts";
 import { similarPeople } from "../../../domain/services/people-form.service.ts";
 import type { Option } from "../../../domain/ports/out/settings-api.port.ts";
 import { useNovoRh } from "../../../novo-rh.module.tsx";
+import { IdentityImportPanel } from "./IdentityImportPanel.tsx";
 import { PersonFieldInput, SPECIAL_FIELDS } from "./PersonFieldInput.tsx";
 
 const STEPS = ["identity", "work", "contract", "review"] as const;
 type Step = (typeof STEPS)[number];
 const IDENTITY = ["firstName", "lastName", "nif", "email", "phone"] as const;
+/** Campos que só aparecem quando vêm de um documento importado (ou já têm valor). */
+const FROM_DOCUMENT = ["birthDate", "gender", "nationality", "idCardNumber", "niss"] as const;
 const REQUIRED: Record<Step, string[]> = { identity: ["firstName", "lastName", "nif"], work: ["hireDate", "primaryLocationId"], contract: [], review: [] };
 const CONTRACT_TYPES: ContractInput["contractType"][] = ["permanent", "fixed_term", "temporary", "internship", "other"];
 /**
  * Criar colaborador em passos (FE-012): identificação (com aviso de fichas
  * parecidas), trabalho (local, cargo, admissão — mínimo legal D4), contrato e
  * horário opcionais, resumo. O servidor valida tudo de novo (NIF único, RE-2).
+ * «Importar documento» (CC, Título de Residência, Passaporte — vários de uma
+ * vez) pré-preenche a identificação; no fim, os ficheiros vão para os
+ * Documentos da ficha com a validade lida (desmarcáveis no resumo).
  */
 export function NewPersonDrawer({
   open,
@@ -44,6 +52,9 @@ export function NewPersonDrawer({
   const [contract, setContract] = useState<{ on: boolean; type: ContractInput["contractType"]; hours: string; end: string }>({ on: true, type: "permanent", hours: "40", end: "" });
   const [scheduleId, setScheduleId] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [imported, setImported] = useState<{ result: IdentityImportResult; files: File[] } | null>(null);
+  const [filled, setFilled] = useState<SuggestedField[]>([]);
+  const [attachments, setAttachments] = useState<IdentityAttachment[]>([]);
   const positions = useQuery({ queryKey: ["novo-rh", "catalog", "positions"], queryFn: () => people.listPositions(), enabled: open });
   const schedules = useQuery({ queryKey: ["novo-rh", "time", "schedules"], queryFn: () => time.listSchedules(), enabled: open });
   const everyone = useQuery({ queryKey: ["novo-rh", "people", "all", ""], queryFn: () => people.list({ status: "all" }), enabled: open });
@@ -55,6 +66,9 @@ export function NewPersonDrawer({
     setContract({ on: true, type: "permanent", hours: "40", end: "" });
     setScheduleId("");
     setWarnings([]);
+    setImported(null);
+    setFilled([]);
+    setAttachments([]);
   };
   const close = () => {
     reset();
@@ -77,6 +91,15 @@ export function NewPersonDrawer({
           await people.createContract(p.id, { contractType: contract.type, code: null, startDate: form.hireDate!, endDate: contract.end || null, seniorityDate: null, probationEnd: null, weeklyHours: Number(contract.hours.replace(",", ".")) || 40, fte: 1, agreementId: null, remote: false, comment: null });
         } catch (e) {
           issues.push(`${t("people.wizard.contract")}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+      for (const a of attachments.filter((x) => x.save)) {
+        const files = a.fileIndexes.map((i) => imported?.files[i]).filter((f): f is File => !!f);
+        if (files.length === 0) continue;
+        try {
+          await people.attachIdentityDocument(p.id, { files, kind: a.kind, expiresAt: a.expiresAt });
+        } catch (e) {
+          issues.push(`${t(`people.idImport.kind.${a.kind}` as MessageKey)}: ${e instanceof Error ? e.message : String(e)}`);
         }
       }
       if (scheduleId) {
@@ -105,6 +128,7 @@ export function NewPersonDrawer({
       <label htmlFor={`new-${f}`} className={LABEL}>
         {t(`people.field.${f}` as MessageKey)}
         {REQUIRED[step].includes(f) && <span className="text-[#C2410C]"> *</span>}
+        {filled.includes(f as SuggestedField) && <span className="ml-1.5 rounded bg-orange-50 px-1 py-px text-[10px] font-medium text-[#C2410C]">{t("people.idImport.fromDocument")}</span>}
       </label>
       {SPECIAL_FIELDS.has(f) ? (
         <PersonFieldInput field={f} id={`new-${f}`} value={form[f] ?? ""} onChange={(v) => setForm({ ...form, [f]: v })} />
@@ -159,7 +183,20 @@ export function NewPersonDrawer({
 
       {step === "identity" && (
         <div className="space-y-3">
+          <IdentityImportPanel
+            result={imported?.result ?? null}
+            form={form}
+            onImported={(result, files) => {
+              const applied = applyImport(form, result);
+              setForm(applied.form);
+              setFilled(applied.filled);
+              setImported({ result, files });
+              setAttachments(attachmentsFrom(result));
+            }}
+            onChoose={(f, v) => setForm({ ...form, [f]: v })}
+          />
           {IDENTITY.map((f) => field(f, f === "email" ? "email" : "text"))}
+          {(imported || FROM_DOCUMENT.some((f) => form[f])) && FROM_DOCUMENT.map((f) => field(f, f === "birthDate" ? "date" : "text"))}
           {similar.length > 0 && (
             <AlertBanner tone="warning" title={t("people.wizard.similar")}>
               <ul className="mt-1 list-disc pl-4">
@@ -265,10 +302,12 @@ export function NewPersonDrawer({
       )}
 
       {step === "review" && (
+        <div className="space-y-4">
         <dl className="space-y-2 text-sm">
           {[
             [t("people.col.name"), `${form.firstName ?? ""} ${form.lastName ?? ""}`],
             [t("people.field.nif"), form.nif],
+            ...FROM_DOCUMENT.filter((f) => form[f]).map((f) => [t(`people.field.${f}` as MessageKey), f === "birthDate" ? ddmmyyyy(form[f]!) : form[f]]),
             [t("people.field.hireDate"), form.hireDate],
             [t("people.field.primaryLocationId"), label(form.primaryLocationId ?? "", locations)],
             [t("people.col.position"), label(form.positionId ?? "", positions.data ?? [])],
@@ -281,6 +320,25 @@ export function NewPersonDrawer({
             </div>
           ))}
         </dl>
+        {attachments.length > 0 && (
+          <fieldset className="space-y-1.5">
+            <legend className="mb-1 text-sm font-medium text-stone-900">{t("people.idImport.saveTitle")}</legend>
+            {attachments.map((a, i) => (
+              <label key={a.kind} className="flex items-center gap-2 text-sm text-stone-800">
+                <input type="checkbox" checked={a.save} onChange={(e) => setAttachments(attachments.map((x, j) => (j === i ? { ...x, save: e.target.checked } : x)))} />
+                <span>
+                  {t(`people.idImport.kind.${a.kind}` as MessageKey)}
+                  <span className="text-stone-500">
+                    {" "}
+                    · {a.fileIndexes.map((i) => imported?.files[i]?.name).join(" + ")}
+                    {a.expiresAt && ` · ${t("people.idImport.validUntil", { date: ddmmyyyy(a.expiresAt) })}`}
+                  </span>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        )}
+        </div>
       )}
 
       {create.isError && (

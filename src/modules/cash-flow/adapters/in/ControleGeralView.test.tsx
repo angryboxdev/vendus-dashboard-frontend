@@ -26,12 +26,15 @@ beforeAll(() => {
 const fakeModule = (): CashFlowModule => ({
   getCashFlow: { execute: async () => sampleReport() },
   getToHandle: { execute: async () => null },
+  getToClassify: { execute: async () => null },
+  confirmPassThrough: { execute: async () => {} },
   getDre: { execute: async () => sampleDre() },
   getDreRestaurantSales: { execute: async () => sampleRestaurantSales() },
   getDreEntries: { execute: async () => sampleDreEntries() },
   getSalesReconciliation: { execute: async () => sampleReconciliation() },
   getDreParameters: { execute: async () => sampleParameters() },
   saveDreParameters: { execute: async () => sampleParameters() },
+  saveDeliveryExtras: { execute: async () => sampleParameters() },
 });
 
 function renderView() {

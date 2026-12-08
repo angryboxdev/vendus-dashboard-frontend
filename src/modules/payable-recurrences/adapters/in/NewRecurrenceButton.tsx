@@ -5,7 +5,7 @@ import type { CreateRecurrencePayload } from "../../domain/entities/recurrence.t
 import { RecurrenceDrawer } from "./RecurrenceDrawer.tsx";
 
 /** «Nova recorrência» + drawer de criação (com upload opcional do documento base). */
-export function NewRecurrenceButton() {
+export function NewRecurrenceButton({ onCreated }: { onCreated?: () => void } = {}) {
   const { api } = usePayableRecurrencesModule();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -35,6 +35,8 @@ export function NewRecurrenceButton() {
       }
     }
     setOpen(false);
+    // A página nova das Recorrências (finance-v2) não usa estas consultas: avisa-a para reler.
+    onCreated?.();
   }
 
   return (

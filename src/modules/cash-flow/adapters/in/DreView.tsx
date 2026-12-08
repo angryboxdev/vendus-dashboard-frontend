@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { AlertBanner, Button, EmptyState, IconButton, IconChevronDown, IconReceipt, PAGE_BG, SECTION_TITLE, SURFACE, Skeleton, buttonClass } from "../../../../components/ui/index.ts";
 import { useOptionalAuth } from "../../../../contexts/AuthContext";
@@ -6,11 +6,13 @@ import { hasLevel } from "../../../access/domain/services/access-ui.service.ts";
 import type { DreReport } from "../../domain/entities/dre.ts";
 import { monthName } from "../../domain/services/cash-flow-view.ts";
 import { composeDreStatement, type DreStatement, type StatementLine } from "../../domain/services/dre-statement.ts";
-import { dreConfidencePct, platformLabel } from "../../domain/services/dre-view.ts";
+import { deliveryExtrasStatus, dreConfidencePct, platformLabel, type DeliveryExtrasStatus } from "../../domain/services/dre-view.ts";
 import { euros, kindLabel } from "./cash-flow-format.ts";
 import { useDre } from "./use-dre.ts";
+import { StatementCoverageNotice } from "./StatementCoverageNotice.tsx";
 import { DreParametersDrawer } from "./DreParametersDrawer.tsx";
 import { DrePaymentsDrawer, type DrePaymentsTarget } from "./DrePaymentsDrawer.tsx";
+import { DeliveryExtrasDrawer } from "./DeliveryExtrasDrawer.tsx";
 
 /** Vê os pagamentos de cada rubrica: mostram o descritivo do extrato — Admin ou «Bancos & conciliação». */
 function useCanSeePayments(): boolean {
@@ -26,7 +28,7 @@ const Pending = ({ className = "h-4 w-20" }: { className?: string }) => <Skeleto
 const pctText = (pct: number | null) => (pct === null ? "" : `${pct.toLocaleString("pt-PT", { maximumFractionDigits: 1 })}%`);
 
 /** Uma linha da DRE: valores com «−» nos custos, subtotais a negrito, detalhe abrível e, nas rubricas do banco, os pagamentos. */
-function StatementRow({ line, onPayments, showRunning }: { line: StatementLine; onPayments?: (line: StatementLine) => void; showRunning: boolean }) {
+function StatementRow({ line, onPayments, showRunning, footer }: { line: StatementLine; onPayments?: (line: StatementLine) => void; showRunning: boolean; footer?: ReactNode }) {
   const [open, setOpen] = useState(false);
   if (line.kind === "heading") {
     return <li className="px-3 pb-1 pt-5 text-xs font-semibold uppercase tracking-wide text-ink-secondary">{line.label}</li>;
@@ -85,6 +87,7 @@ function StatementRow({ line, onPayments, showRunning }: { line: StatementLine; 
         </span>
       )}
       </div>
+      {footer}
       {open && (
         <ul className="mb-2 ml-9 mr-16 space-y-1.5 border-l border-line-subtle pl-3">
           {line.children.map((ch) => (
@@ -99,6 +102,39 @@ function StatementRow({ line, onPayments, showRunning }: { line: StatementLine; 
         </ul>
       )}
     </li>
+  );
+}
+
+/**
+ * Debaixo de «Vendas das plataformas»: dias guardados na Análise de Vendas (o Mapa só lê o que lá está) e
+ * o atalho para lançar no fim do mês os ads e a mercadoria oferecida.
+ */
+function DeliverySalesFooter({ status, onExtras }: { status: DeliveryExtrasStatus; onExtras: () => void }) {
+  const c = status.coverage;
+  return (
+    <p className="-mt-1.5 px-3 pb-2.5 text-xs text-ink-secondary">
+      {c && c.closedDays > 0 && (
+        <>
+          <span className={c.missingDays > 0 ? "text-amber-700" : undefined}>
+            Análise de Vendas: {c.storedDays} de {c.closedDays} dias
+          </span>
+          {c.missingDays > 0 && (
+            <>
+              {" ("}
+              <Link to="/analise-vendas" className="text-brand-600 hover:underline">
+                buscar {c.missingDays} em falta
+              </Link>
+              {")"}
+            </>
+          )}
+          {" · "}
+        </>
+      )}
+      <button type="button" onClick={onExtras} className="text-brand-600 hover:underline">
+        {status.confirmed ? "Editar ads e oferecidas" : "Lançar ads e oferecidas"}
+      </button>
+      {status.pending && <span className="text-amber-700"> · por lançar</span>}
+    </p>
   );
 }
 
@@ -126,8 +162,19 @@ function useRunningColumn(): [boolean, () => void] {
 }
 
 /** Demonstração de resultados em cascata, até ao lucro líquido da operação. */
-function Statement({ statement, costs, onPayments }: { statement: DreStatement; costs: DreReport | null; onPayments?: (line: StatementLine) => void }) {
+function Statement({
+  statement,
+  costs,
+  onPayments,
+  onDeliveryExtras,
+}: {
+  statement: DreStatement;
+  costs: DreReport | null;
+  onPayments?: (line: StatementLine) => void;
+  onDeliveryExtras?: () => void;
+}) {
   const p = costs?.parameters;
+  const delivery = deliveryExtrasStatus(costs);
   const [showRunning, toggleRunning] = useRunningColumn();
   return (
     <section className={`${SURFACE} p-6`} aria-labelledby="dre-statement">
@@ -144,7 +191,13 @@ function Statement({ statement, costs, onPayments }: { statement: DreStatement; 
       </div>
       <ul className="mt-3 divide-y divide-line-subtle">
         {statement.lines.map((line) => (
-          <StatementRow key={line.key} line={line} onPayments={onPayments} showRunning={showRunning} />
+          <StatementRow
+            key={line.key}
+            line={line}
+            onPayments={onPayments}
+            showRunning={showRunning}
+            footer={line.key === "platforms" && delivery && onDeliveryExtras ? <DeliverySalesFooter status={delivery} onExtras={onDeliveryExtras} /> : undefined}
+          />
         ))}
       </ul>
       {p && (
@@ -273,6 +326,8 @@ export function DreView({ year, month }: { year: number; month: number }) {
   const { costs, sales, costsLoading, salesLoading, costsError, salesError, future } = useDre(year, month);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [payments, setPayments] = useState<DrePaymentsTarget | null>(null);
+  const [extrasOpen, setExtrasOpen] = useState(false);
+  const delivery = deliveryExtrasStatus(costs);
   const canSeePayments = useCanSeePayments();
   const openPayments = (line: StatementLine) =>
     line.entriesSection && setPayments({ section: line.entriesSection, title: line.label, labels: new Map(line.children.map((c) => [c.key, c.label])) });
@@ -308,11 +363,20 @@ export function DreView({ year, month }: { year: number; month: number }) {
               {salesError}
             </AlertBanner>
           )}
+          {delivery?.pending && (
+            <AlertBanner tone="warning" title="Ads e mercadoria oferecida do delivery por lançar">
+              No fim do mês, lance os ads e a mercadoria oferecida das plataformas — a AirMenu não os dá.{" "}
+              <button type="button" className="font-medium text-brand-600 underline" onClick={() => setExtrasOpen(true)}>
+                Lançar agora
+              </button>
+            </AlertBanner>
+          )}
           {costsError && (
             <AlertBanner tone="danger" title="Não foi possível carregar os custos do banco">
               {costsError}
             </AlertBanner>
           )}
+          <StatementCoverageNotice summary={costs?.coverage} year={year} month={month} />
           <section className={`${SURFACE} grid gap-6 p-6 sm:grid-cols-5`}>
             <div className="sm:col-span-1">
               <h2 className={`${SECTION_TITLE} first-letter:uppercase`}>{monthName(month)}</h2>
@@ -342,7 +406,8 @@ export function DreView({ year, month }: { year: number; month: number }) {
           </section>
           <div className="grid gap-5 lg:grid-cols-3">
             <div className="lg:col-span-2">
-              <Statement statement={statement} costs={costs} onPayments={canSeePayments ? openPayments : undefined} />
+              <Statement statement={statement} costs={costs} onPayments={canSeePayments ? openPayments : undefined} onDeliveryExtras={() => setExtrasOpen(true)} />
+              <DeliveryExtrasDrawer year={year} month={month} open={extrasOpen} onClose={() => setExtrasOpen(false)} costs={costs} />
               <DrePaymentsDrawer year={year} month={month} target={payments} onClose={() => setPayments(null)} />
             </div>
             <SidePanel statement={statement} costs={costs} />

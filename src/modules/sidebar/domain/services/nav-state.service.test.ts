@@ -16,9 +16,9 @@ describe("buildTree", () => {
   it("Menu V1: módulos na ordem proposta; Configurações no fim (junto ao utilizador)", () => {
     const tree = buildTree({ email: "a@b.com", role: "manager" });
     expect(tree.map((e) => (e.kind === "item" ? e.label : e.label))).toEqual([
-      "Mapa de rentabilidade", "Gestão de Stock", "Recursos Humanos", "CRM", "Financeiro", "Operação", "Configurações",
+      "Mapa de rentabilidade", "Gestão de Stock", "Recursos Humanos", "CRM", "Financeiro", "Fornecedores", "Operação", "Configurações",
     ]);
-    expect(settings("manager").map((i) => i.label)).toEqual(["Empresa e Estrutura", "Integrações"]);
+    expect(settings("manager").map((i) => i.label)).toEqual(["Empresa e Estrutura", "Categorias", "Integrações"]);
   });
 
   it("para o Admin: Utilizadores e permissões; Integrações é um só destino (sem terceiro nível)", () => {
@@ -26,6 +26,7 @@ describe("buildTree", () => {
     expect(items.map((i) => [i.label, i.path, i.subgroup ?? null])).toEqual([
       ["Empresa e Estrutura", "/empresa", null],
       ["Utilizadores e permissões", "/admin/users", null],
+      ["Categorias", "/financial/cost-centers", null],
       ["Integrações", "/configuracoes/integracoes", null],
     ]);
   });
@@ -38,8 +39,8 @@ describe("buildTree", () => {
     };
     expect(group("stock")).toContain("Fichas técnicas");
     expect(tree.some((e) => e.kind === "item" && e.label === "Fichas técnicas")).toBe(false);
-    expect(group("financial")).toEqual(["Categorias", "Fornecedores", "Faturas", "Recorrências", "Conciliação bancária", "Fluxo de caixa", "Conferência de vendas", "Plataformas de delivery", "Contabilidade"]);
-    expect(group("operations")).toEqual(["Fechos de Caixa", "Declaração de Vendas", "Air Menu", "Vendus"]);
+    expect(group("financial")).toEqual(["Faturas", "Recorrências", "Conciliação bancária", "Fluxo de caixa", "Conferência de vendas", "Plataformas de delivery", "Contabilidade"]);
+    expect(group("operations")).toEqual(["Fechos de Caixa", "Declaração de Vendas", "Air Menu", "Vendus", "Análise de Vendas"]);
     const paths = tree.flatMap((e) => (e.kind === "item" ? [e.path] : e.items.map((i) => i.path)));
     expect(paths).not.toContain("/dre/receita-bruta");
     expect(paths).not.toContain("/dre/custos-fixos");
@@ -71,8 +72,11 @@ describe("resolveActiveGroup", () => {
     ["/hr/calendar", "hr"],
     ["/crm", "crm"],
     ["/crm/customers", "crm"],
-    ["/financial/cost-centers", "financial"],
-    ["/financial/suppliers", "financial"],
+    // Categorias passou para Configurações (2026-12-06).
+    ["/financial/cost-centers", "settings"],
+    // Fornecedores é uma entrada própria (2026-12-06): nenhum grupo abre, nem no detalhe.
+    ["/financial/suppliers", null],
+    ["/financial/suppliers/abc", null],
     ["/financial/invoices", "financial"],
     ["/financial/payable-entries", "financial"],
   ])("path %s → group %s", (path, expected) => {
@@ -141,6 +145,15 @@ describe("buildTree com acesso efetivo (Utilizadores & Perfis 2.0)", () => {
     expect(hr && hr.kind === "group" ? hr.items.map((i) => i.label) : []).toEqual(["Visão geral", "Colaboradores", "Escalas", "Assiduidade", "Ausências", "Mais"]);
     const noHr = buildTree({ email: "x@example.com", role: "manager", access: { isAdmin: false, portalOnly: false, permissions: { "crm.customers": "READ" } } });
     expect(noHr.some((e) => e.kind === "group" && e.id === "hr")).toBe(false);
+  });
+
+  it("Vendas (faturação certificada, testes): só com sales.invoicing — por omissão, só o Admin", () => {
+    const sales = (tree: ReturnType<typeof buildTree>) => tree.find((e) => e.kind === "group" && e.id === "sales");
+    const admin = sales(buildTree({ email: "a@example.com", role: "admin", access: { isAdmin: true, portalOnly: false, permissions: {} } }));
+    expect(admin && admin.kind === "group" ? admin.items.map((i) => i.path) : []).toEqual(["/pos", "/vendas/emitir", "/vendas/documentos", "/vendas/series", "/vendas/saft", "/vendas/produtos", "/vendas/caixa"]);
+    expect(sales(buildTree({ email: "m@example.com", role: "manager", access: { isAdmin: false, portalOnly: false, permissions: { "sales.dashboard": "READ" } } }))).toBeUndefined();
+    expect(sales(buildTree({ email: "m@example.com", role: "manager", access: { isAdmin: false, portalOnly: false, permissions: { "sales.invoicing": "READ" } } }))).toBeDefined();
+    expect(sales(buildTree({ email: "m@example.com", role: "manager" }))).toBeUndefined();
   });
 });
 

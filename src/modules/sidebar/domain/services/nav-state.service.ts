@@ -6,6 +6,9 @@ import { canOpenPath } from "../../../access/domain/services/access-ui.service.t
  * Menu V1 (protótipo, 2026-10-27): Rentabilidade é um clique direto para o Mapa. Receitas, Custos Fixos e Custos
  * Variáveis saem do MENU — as rotas e os dados ficam (os ajustes manuais da DRE continuam nessas páginas).
  */
+/** Fornecedores: módulo próprio, fora do Financeiro (2026-12-06). Mesma rota (e permissão) de sempre. */
+const SUPPLIERS_ITEM: NavItem = { kind: "item", path: "/financial/suppliers", label: "Fornecedores", icon: "suppliers" };
+
 const PROFITABILITY_ITEM: NavItem = {
   kind: "item",
   path: "/dre/demonstrativo",
@@ -57,9 +60,8 @@ const CRM_ITEMS: NavItem[] = [
 ];
 
 // Fluxo de caixa passa para o Financeiro (mesma página e rota). Declaração de Vendas passa para Operação.
+// Categorias passou para Configurações e Fornecedores para uma entrada própria (2026-12-06).
 const FINANCIAL_ITEMS: NavItem[] = [
-  { kind: "item", path: "/financial/cost-centers", label: "Categorias" },
-  { kind: "item", path: "/financial/suppliers", label: "Fornecedores" },
   { kind: "item", path: "/financial/invoices", label: "Faturas" },
   { kind: "item", path: "/financial/recurrences", label: "Recorrências" },
   { kind: "item", path: "/financial/bank-statements", label: "Conciliação bancária" },
@@ -75,6 +77,18 @@ const OPERATIONS_ITEMS: NavItem[] = [
   { kind: "item", path: "/financial/sales-declaration", label: "Declaração de Vendas" },
   { kind: "item", path: "/air-menu", label: "Air Menu" },
   { kind: "item", path: "/vendus", label: "Vendus" },
+  { kind: "item", path: "/analise-vendas", label: "Análise de Vendas" },
+];
+
+// Vendas: faturação certificada AT (testes). Só aparece a quem tem `sales.invoicing` (por omissão, só o Admin).
+const SALES_ITEMS: NavItem[] = [
+  { kind: "item", path: "/pos", label: "Abrir POS" },
+  { kind: "item", path: "/vendas/emitir", label: "Emitir documento" },
+  { kind: "item", path: "/vendas/documentos", label: "Documentos" },
+  { kind: "item", path: "/vendas/series", label: "Séries" },
+  { kind: "item", path: "/vendas/saft", label: "SAF-T" },
+  { kind: "item", path: "/vendas/produtos", label: "Produtos" },
+  { kind: "item", path: "/vendas/caixa", label: "Caixa (POS)" },
 ];
 
 /**
@@ -84,6 +98,8 @@ const OPERATIONS_ITEMS: NavItem[] = [
 const SETTINGS_ITEMS: NavItem[] = [
   { kind: "item", path: "/empresa", label: "Empresa e Estrutura" },
   { kind: "item", path: "/admin/users", label: "Utilizadores e permissões", match: ["/admin/access-profiles"] },
+  // Categorias do financeiro (2026-12-06: «vai para dentro de Configurações»). Mesma rota e permissão.
+  { kind: "item", path: "/financial/cost-centers", label: "Categorias" },
   // Um destino único (sem terceiro nível): a página Integrações lista Faturas por email e Tokens de dispositivo.
   { kind: "item", path: "/configuracoes/integracoes", label: "Integrações", match: ["/configuracoes/integracoes/faturas-por-email", "/admin/location-tokens"] },
 ];
@@ -123,6 +139,7 @@ export function buildTree(user: SidebarUser): SidebarNavEntry[] {
       basePath: "/financial",
       items: FINANCIAL_ITEMS,
     },
+    SUPPLIERS_ITEM,
     {
       kind: "group",
       id: "operations",
@@ -130,6 +147,14 @@ export function buildTree(user: SidebarUser): SidebarNavEntry[] {
       icon: "cashClosings",
       basePath: "/operacao",
       items: OPERATIONS_ITEMS,
+    },
+    {
+      kind: "group",
+      id: "sales",
+      label: "Vendas",
+      icon: "documents",
+      basePath: "/vendas",
+      items: SALES_ITEMS,
     },
     {
       kind: "group",
@@ -144,7 +169,10 @@ export function buildTree(user: SidebarUser): SidebarNavEntry[] {
   const access = user.access;
   // Sem acesso efetivo carregado: comportamento antigo (itens de administração só para admin).
   const allowed = (path: string) =>
-    access ? canOpenPath({ isAdmin: access.isAdmin, portalOnly: access.portalOnly, permissions: { ...access.permissions } }, path) : !path.startsWith("/admin") || user.role === "admin";
+    access
+      ? canOpenPath({ isAdmin: access.isAdmin, portalOnly: access.portalOnly, permissions: { ...access.permissions } }, path)
+      : // Sem acesso carregado: administração, a faturação em testes (/vendas) e o POS só para admin.
+        !(path.startsWith("/admin") || path.startsWith("/vendas") || path.startsWith("/pos")) || user.role === "admin";
 
   return entries.flatMap((entry): SidebarNavEntry[] => {
     if (entry.kind === "item") return allowed(entry.path) ? [entry] : [];
@@ -164,6 +192,8 @@ export function resolveActiveGroup(
       return entry.id;
     }
   }
+  // Uma entrada de topo que corresponde (ex.: Fornecedores em /financial/suppliers) não abre o grupo do prefixo.
+  if (tree.some((e) => e.kind === "item" && [e.path, ...(e.match ?? [])].some((p) => isItemActive(p, currentPath)))) return null;
   for (const entry of tree) {
     if (entry.kind === "group" && currentPath.startsWith(entry.basePath)) {
       return entry.id;
