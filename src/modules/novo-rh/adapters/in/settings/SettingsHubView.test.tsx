@@ -100,12 +100,28 @@ describe("Configurações por tema (FE-090)", () => {
     expect(api.createProfile).toHaveBeenCalledWith({ domain: "time_tracking", name: "Geral", kind: "global" });
   });
 
-  it("catálogos e empresa são atalhos para os ecrãs que já existem", async () => {
+  it("Calendários e ausências: horários, feriados, férias, tipos e fluxos geridos só aqui", async () => {
+    const m = fakeNovoRhModule({ settings: { listDefinitions: vi.fn(async () => DEFS), listProfiles: vi.fn(async () => [GLOBAL]) } as unknown as SettingsApiPort });
+    m.time.listHolidayCalendars = vi.fn(async () => [{ id: "hc1", name: "Porto", country: "PT", compensationCoefficient: 1, approvalRequired: false, accruedExpires: false, halfDayCompensation: false, days: [] }]);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <NovoRhProvider module={m} modeStore={{ load: () => "real", save: () => {} }}>
+          <MemoryRouter initialEntries={["/hr/novo/configuracoes"]}>
+            <SettingsHubView />
+          </MemoryRouter>
+        </NovoRhProvider>
+      </QueryClientProvider>,
+    );
+    const nav = await screen.findByRole("navigation", { name: "Configurações" });
+    for (const n of ["Horários", "Feriados", "Calendários de férias", "Tipos de ausência", "Fluxos de aprovação"]) expect(within(nav).getByRole("button", { name: n })).toBeInTheDocument();
+    await userEvent.click(within(nav).getByRole("button", { name: "Feriados" }));
+    expect(await screen.findByRole("region", { name: "Porto" })).toBeInTheDocument();
+  });
+
+  it("empresa é atalho para os ecrãs que já existem; «Catálogos» saiu (cada um gere-se na sua área)", async () => {
     setup([GLOBAL]);
     const nav = await screen.findByRole("navigation", { name: "Configurações" });
-    await userEvent.click(within(nav).getByRole("button", { name: "Catálogos" }));
-    expect(screen.getByRole("link", { name: /Pausas/ })).toHaveAttribute("href", "/hr/novo/assiduidade");
-    expect(screen.queryByRole("link", { name: /Tipos de ausência|Feriados|Tipos de registo/ })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole("button", { name: "Catálogos" })).not.toBeInTheDocument();
     await userEvent.click(within(nav).getByRole("button", { name: "Empresa, locais e papéis" }));
     expect(screen.getByRole("link", { name: /Locais/ })).toHaveAttribute("href", "/empresa/locais");
   });

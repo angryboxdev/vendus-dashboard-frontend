@@ -4,6 +4,7 @@ import { useI18n } from "../../../../../i18n/I18nProvider.tsx";
 import { SURFACE } from "../../../../../components/ui/index.ts";
 import type { SettingData, SettingDomain } from "../../../domain/entities/settings.ts";
 import { FEATURES, featureSubDefinitions, type Feature } from "../../../domain/services/features.service.ts";
+import { OPTION_LIST } from "../../../domain/services/settings-options.service.ts";
 import { todayIn } from "../../../domain/services/settings-format.service.ts";
 import { useNovoRh } from "../../../novo-rh.module.tsx";
 import { DataModeCard } from "../DemoMode.tsx";
@@ -59,6 +60,32 @@ export function FeaturesPage() {
         {FEATURES.map((f) => {
           const def = defs.find((d) => d.key === f.key);
           if (!def) return null;
+          return renderFeature(f, def);
+        })}
+      </ul>
+      <div className={`${SURFACE} p-4`}>
+        <h2 className="text-base font-semibold text-stone-900">Opções avançadas</h2>
+        <p className="mt-1 text-sm text-stone-600">
+          Para uma empresa de restauração, o essencial está sempre visível. Ligue só o que usa: desligado, desaparece do menu. Desligar não apaga nem muda os valores já definidos.
+        </p>
+      </div>
+      <ul className="space-y-2" aria-label="Opções avançadas">
+        {OPTION_LIST.map((o) => {
+          const def = defs.find((d) => d.key === o.key);
+          if (!def) return null;
+          return renderFeature({ key: o.key, domain: def.domain, sub: () => false }, def);
+        })}
+      </ul>
+      {toggle.isError && (
+        <p role="alert" className="text-sm text-red-700">
+          {toggle.error instanceof Error ? toggle.error.message : t("common.error")}
+        </p>
+      )}
+      <DataModeCard />
+    </div>
+  );
+
+  function renderFeature(f: Feature, def: (typeof defs)[number]) {
           const own = detailOf(f.domain)?.detail.values.find((v) => v.key === f.key)?.value;
           const on = ((own ?? def.defaultValue) as SettingData | null) === true;
           const sub = featureSubDefinitions(f, defs);
@@ -99,14 +126,5 @@ export function FeaturesPage() {
               )}
             </li>
           );
-        })}
-      </ul>
-      {toggle.isError && (
-        <p role="alert" className="text-sm text-red-700">
-          {toggle.error instanceof Error ? toggle.error.message : t("common.error")}
-        </p>
-      )}
-      <DataModeCard />
-    </div>
-  );
+  }
 }

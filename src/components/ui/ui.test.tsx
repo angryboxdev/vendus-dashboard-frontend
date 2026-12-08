@@ -50,6 +50,19 @@ describe("components/ui — identidade visual Mezza ERP", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
+  it("painel lateral abre num portal (fora de um cabeçalho com backdrop-blur), com o tema .ds", () => {
+    const { container } = render(
+      <header className="sticky top-0 z-20 backdrop-blur">
+        <Drawer open title="Pedidos" onClose={() => {}}>
+          <p>lista</p>
+        </Drawer>
+      </header>,
+    );
+    const dialog = screen.getByRole("dialog", { name: "Pedidos" });
+    expect(container.contains(dialog)).toBe(false);
+    expect(dialog.closest(".ds")?.parentElement).toBe(document.body);
+  });
+
   it("estado e alerta com semântica", () => {
     render(
       <>

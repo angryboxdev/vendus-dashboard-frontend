@@ -61,9 +61,9 @@ export const SCREENS: Screen[] = [
   { path: "/hr/novo/configuracoes", label: "novoRh.tab.settingsGeneral", area: "settings", tab: true },
   { path: "/hr/novo/estrutura", label: "novoRh.tab.structure", area: "settings", tab: true },
   { path: "/hr/novo/acessos", label: "novoRh.tab.access", area: "settings", tab: true },
-  { path: "/hr/novo/convites", label: "novoRh.tab.invitations", area: "settings", tab: true },
-  { path: "/hr/novo/alertas", label: "novoRh.tab.alerts", area: "settings", tab: true },
-  { path: "/hr/novo/auditoria", label: "novoRh.tab.audit", area: "settings", tab: true },
+  { path: "/hr/novo/convites", label: "novoRh.tab.invitations", area: "settings", tab: true, feature: "security.options.invitations" },
+  { path: "/hr/novo/alertas", label: "novoRh.tab.alerts", area: "settings", tab: true, feature: "security.options.custom_alerts" },
+  { path: "/hr/novo/auditoria", label: "novoRh.tab.audit", area: "settings", tab: true, feature: "security.options.audit" },
   // Ocultos no MVP (implementação mantida; abrem por ligação ou pesquisa).
   { path: "/hr/novo/comunicados", label: "novoRh.tab.announcements", area: "other", tab: false },
   { path: "/hr/novo/tarefas", label: "novoRh.tab.workspace", area: "other", tab: false },
