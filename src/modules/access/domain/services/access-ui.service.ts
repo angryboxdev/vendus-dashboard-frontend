@@ -124,9 +124,6 @@ const PATH_PERMISSIONS: Array<[RegExp, PathPermission]> = [
   [/^\/analise-vendas/, "sales.analysis"],
   // Protótipo do novo Financeiro (dados fictícios) — só Admin até ser aprovado.
   [/^\/prototipo/, "admin"],
-  // Faturação certificada AT (testes) — só Admin por omissão.
-  [/^\/vendas/, "sales.invoicing"],
-  [/^\/pos(\/|$)/, "sales.invoicing"],
   [/^\/dre\/(demonstrativo|receita-bruta|fluxo-caixa|conferencia-vendas|plataformas|controle-geral)/, "dre.statement"],
   [/^\/dre\/custos-fixos/, "dre.fixed_costs"],
   [/^\/dre\/custos-variaveis/, "dre.variable_costs"],

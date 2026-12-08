@@ -147,13 +147,9 @@ describe("buildTree com acesso efetivo (Utilizadores & Perfis 2.0)", () => {
     expect(noHr.some((e) => e.kind === "group" && e.id === "hr")).toBe(false);
   });
 
-  it("Vendas (faturação certificada, testes): só com sales.invoicing — por omissão, só o Admin", () => {
-    const sales = (tree: ReturnType<typeof buildTree>) => tree.find((e) => e.kind === "group" && e.id === "sales");
-    const admin = sales(buildTree({ email: "a@example.com", role: "admin", access: { isAdmin: true, portalOnly: false, permissions: {} } }));
-    expect(admin && admin.kind === "group" ? admin.items.map((i) => i.path) : []).toEqual(["/pos", "/vendas/emitir", "/vendas/documentos", "/vendas/series", "/vendas/saft", "/vendas/produtos", "/vendas/caixa"]);
-    expect(sales(buildTree({ email: "m@example.com", role: "manager", access: { isAdmin: false, portalOnly: false, permissions: { "sales.dashboard": "READ" } } }))).toBeUndefined();
-    expect(sales(buildTree({ email: "m@example.com", role: "manager", access: { isAdmin: false, portalOnly: false, permissions: { "sales.invoicing": "READ" } } }))).toBeDefined();
-    expect(sales(buildTree({ email: "m@example.com", role: "manager" }))).toBeUndefined();
+  it("sem a área «Vendas» (faturação certificada e POS retirados)", () => {
+    const admin = buildTree({ email: "a@example.com", role: "admin", access: { isAdmin: true, portalOnly: false, permissions: {} } });
+    expect(admin.some((e) => e.kind === "group" && e.id === "sales")).toBe(false);
   });
 });
 
