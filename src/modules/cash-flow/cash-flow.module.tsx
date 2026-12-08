@@ -2,6 +2,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { HttpCashFlowApiAdapter } from "./adapters/out/http-cash-flow-api.adapter.ts";
 import { GetCashFlowUseCase } from "./application/use-cases/get-cash-flow.use-case.ts";
 import { GetCashFlowToHandleUseCase } from "./application/use-cases/get-cash-flow-to-handle.use-case.ts";
+import { ConfirmPassThroughUseCase, GetCashFlowToClassifyUseCase } from "./application/use-cases/cash-flow-to-classify.use-case.ts";
 import { GetDreUseCase } from "./application/use-cases/get-dre.use-case.ts";
 import { GetDreRestaurantSalesUseCase } from "./application/use-cases/get-dre-restaurant-sales.use-case.ts";
 import { GetDreEntriesUseCase } from "./application/use-cases/get-dre-entries.use-case.ts";
@@ -9,6 +10,7 @@ import { GetSalesReconciliationUseCase } from "./application/use-cases/sales-rec
 import { GetDreParametersUseCase, SaveDreDeliveryExtrasUseCase, SaveDreParametersUseCase } from "./application/use-cases/dre-parameters.use-case.ts";
 import type { GetCashFlowPort } from "./domain/ports/in/get-cash-flow.port.ts";
 import type { GetCashFlowToHandlePort } from "./domain/ports/in/get-cash-flow-to-handle.port.ts";
+import type { ConfirmPassThroughPort, GetCashFlowToClassifyPort } from "./domain/ports/in/cash-flow-to-classify.port.ts";
 import type { GetDrePort } from "./domain/ports/in/get-dre.port.ts";
 import type { GetDreRestaurantSalesPort } from "./domain/ports/in/get-dre-restaurant-sales.port.ts";
 import type { GetDreEntriesPort } from "./domain/ports/in/get-dre-entries.port.ts";
@@ -18,6 +20,8 @@ import type { GetDreParametersPort, SaveDreDeliveryExtrasPort, SaveDreParameters
 export interface CashFlowModule {
   getCashFlow: GetCashFlowPort;
   getToHandle: GetCashFlowToHandlePort;
+  getToClassify: GetCashFlowToClassifyPort;
+  confirmPassThrough: ConfirmPassThroughPort;
   getDre: GetDrePort;
   getDreRestaurantSales: GetDreRestaurantSalesPort;
   getDreEntries: GetDreEntriesPort;
@@ -33,6 +37,8 @@ function buildModule(): CashFlowModule {
   return {
     getCashFlow: new GetCashFlowUseCase(api),
     getToHandle: new GetCashFlowToHandleUseCase(api),
+    getToClassify: new GetCashFlowToClassifyUseCase(api),
+    confirmPassThrough: new ConfirmPassThroughUseCase(api),
     getDre: new GetDreUseCase(api),
     getDreRestaurantSales: new GetDreRestaurantSalesUseCase(api),
     getDreEntries: new GetDreEntriesUseCase(api),

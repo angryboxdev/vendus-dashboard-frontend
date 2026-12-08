@@ -1,7 +1,7 @@
 # Módulo: cash-flow
 
 > Status: ativo
-> Última atualização: 2026-12-07 (aviso de mês incompleto: `StatementCoverageNotice` no Fluxo de caixa, na DRE e no Controle geral — backend `.scratch/aviso-mes-incompleto/spec.md`). Antes: 2026-12-02 (vendas do delivery pela Análise de Vendas; «Ads e oferecidas» lançados à mão no fim do mês — ADR-0048 do backend). Antes: 2026-10-27 (conferência de vendas; parâmetros do mês no Mapa; DRE com delivery em bruto)
+> Última atualização: 2026-12-08 (Fluxo de caixa V2 no novo desenho: «Operacional | Real», saldo nos bancos, passagens — backend `.scratch/fluxo-caixa-v2/spec.md`). Antes: 2026-12-07 (aviso de mês incompleto: `StatementCoverageNotice` no Fluxo de caixa, na DRE e no Controle geral — backend `.scratch/aviso-mes-incompleto/spec.md`). Antes: 2026-12-02 (vendas do delivery pela Análise de Vendas; «Ads e oferecidas» lançados à mão no fim do mês — ADR-0048 do backend). Antes: 2026-10-27 (conferência de vendas; parâmetros do mês no Mapa; DRE com delivery em bruto)
 
 ## Propósito
 
@@ -21,10 +21,12 @@ Página **Mapa de rentabilidade → Fluxo de caixa** (`/dre/fluxo-caixa`), só a
 - `GetCashFlowPort` — relatório de um mês.
 - `GetDrePort`, `GetSalesReconciliationPort`, `GetDreParametersPort` / `SaveDreParametersPort` — DRE, conferência de vendas e parâmetros do mês.
 - `SaveDreDeliveryExtrasPort` — ads e mercadoria oferecida do mês por plataforma.
+- `GetCashFlowToClassifyPort` — maiores movimentos por classificar e passagens prováveis do mês (null sem permissão de Bancos).
+- `ConfirmPassThroughPort` — confirma uma passagem (entrada + saída).
 
 ### Saída (dependências do domínio)
 
-- `CashFlowApiPort` — `getCashFlow`, `getToHandle`, `getDre`, `getSalesReconciliation`, `getDreParameters`, `saveDreParameters`, `saveDeliveryExtras`.
+- `CashFlowApiPort` — `getCashFlow`, `getToHandle`, `getDre`, `getSalesReconciliation`, `getDreParameters`, `saveDreParameters`, `saveDeliveryExtras`, `getToClassify`, `confirmPassThrough`.
 
 ## Adapters
 
@@ -32,13 +34,16 @@ Página **Mapa de rentabilidade → Fluxo de caixa** (`/dre/fluxo-caixa`), só a
 
 - `CashFlowView` + `useCashFlow` (React Query, chave `["cash-flow", ano, mês]`; mês futuro não faz pedido).
 - `CashFlowChartCard` (recharts), `CashFlowSidePanel`, `ExpenseCategoriesCard`.
+- `CashFlowV2View` (novo desenho, atrás do `NewScreenOr` em `pages/dre/FluxoCaixaPage.tsx`; `?anterior=1` → `CashFlowView`) + cartões em `cash-flow-v2-cards.tsx`; `useCashFlowMode` (localStorage `cash-flow:mode`) e `useCashFlowToClassify` (chave `["cash-flow-to-classify", ano, mês]`; confirmar refaz o relatório). Contas em `domain/services/cash-flow-flows.ts` (puras).
 - `StatementCoverageNotice` — topo do Fluxo de caixa, da DRE e do Controle geral: ✓ discreto «Extratos completos», ou aviso com as contas em falta (dias em DD/MM) e «Importar extrato» → `/financial/bank-statements/banks/:bankId/accounts/:accountId/:ano/:mês`. Regras em `statement-coverage-view.ts` (puras).
 
 ### Saída
 
-- `HttpCashFlowApiAdapter` → `GET /api/reports/dre/fluxo-caixa`, `/resultado`, `/conferencia-vendas`, `GET|PUT /parametros`, `PUT /plataformas-extras` (sempre `?year&month`) e `/fluxo-caixa/para-tratar`.
+- `HttpCashFlowApiAdapter` → `GET /api/reports/dre/fluxo-caixa`, `/resultado`, `/conferencia-vendas`, `GET|PUT /parametros`, `PUT /plataformas-extras` (sempre `?year&month`) e `/fluxo-caixa/para-tratar`; `GET /fluxo-caixa/por-classificar` (403 → null) e `POST /fluxo-caixa/passagens` (204).
 
 ## Decisões de design
+
+- **Fluxo de caixa V2 (2026-12-08, decisões do utilizador):** variante A «Painel» do protótipo; abre em **Operacional** (só a operação) e o browser lembra-se de **Real** (operação + investimento + financiamento + por classificar); substitui a página atrás do interruptor do novo desenho, com «Página anterior». O servidor manda as linhas por atividade (`flows`) e o ecrã só filtra pelo modo — trocar de modo não faz pedidos. Os descritivos dos movimentos (nomes de pessoas/empresas) só chegam por `por-classificar`, com a permissão de Bancos; sem ela aparecem só as contagens. Passagem provável → «Confirmar passagem» (os dois movimentos deixam de contar). Sem `flows` (servidor antigo) mostra a página anterior.
 
 - **Aviso de mês incompleto (2026-12-07, decisões do utilizador Q1–Q6 na spec do backend):** o servidor decide a severidade — `info` (neutro) no mês corrente, porque os extratos chegam com atraso e se conta só até ontem; `warning` (âmbar) num mês fechado; completo → ✓ discreto (Q5). Não bloqueia nada. No Fluxo de caixa, se o mês de comparação estiver incompleto, uma nota curta avisa que a variação pode não ser fiável. Sem `coverage` na resposta, não se mostra nada.
 
