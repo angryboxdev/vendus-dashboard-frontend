@@ -9,7 +9,7 @@ const allOn = Object.fromEntries(OPTION_LIST.map((o) => [o.key, true]));
 describe("Configurações simplificadas — opções avançadas", () => {
   it("desligadas: só ficam os separadores essenciais (Geral, Estrutura, Acessos)", () => {
     expect(areaTabs("settings", allOff).map((s) => s.path)).toEqual(["/hr/novo/configuracoes", "/hr/novo/estrutura", "/hr/novo/acessos"]);
-    expect(areaTabs("settings", allOn)).toHaveLength(7);
+    expect(areaTabs("settings", allOn)).toHaveLength(6);
   });
 
   it("desligadas: escondem temas, parâmetros avançados, fluxos e exceções", () => {
@@ -23,7 +23,7 @@ describe("Configurações simplificadas — opções avançadas", () => {
 
   it("sem resposta do servidor: tudo visível (como antes)", () => {
     expect(topicHidden("legal", undefined)).toBe(false);
-    expect(areaTabs("settings", undefined)).toHaveLength(7);
+    expect(areaTabs("settings", undefined)).toHaveLength(6);
   });
 
   it("as chaves das opções nunca aparecem como parâmetros soltos no tema Segurança", () => {

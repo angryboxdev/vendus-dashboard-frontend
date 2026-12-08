@@ -15,7 +15,6 @@ export interface SettingsOption {
 }
 
 export const OPTIONS = {
-  legalEntities: { key: "security.options.legal_entities", label: "Várias entidades (NIF)", hint: "Separador Entidades: mais do que uma empresa com NIF próprio." },
   invitations: { key: "security.options.invitations", label: "Convites de adesão", hint: "Separador Convites: o colaborador preenche os próprios dados por um link." },
   customAlerts: { key: "security.options.custom_alerts", label: "Alertas personalizados", hint: "Separador Alertas: regras de alerta à medida." },
   approvalFlows: { key: "security.options.approval_flows", label: "Aprovações em vários níveis", hint: "Fluxos de aprovação de ausências e correções com mais de um aprovador." },
