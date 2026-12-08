@@ -84,6 +84,8 @@ export function fakeNovoRhModule(over: Partial<NovoRhModule> = {}): NovoRhModule
       list: none(),
       get: vi.fn(),
       create: vi.fn(),
+      readIdentityDocuments: vi.fn(),
+      attachIdentityDocument: vi.fn(async () => {}),
       update: vi.fn(),
       deactivate: vi.fn(),
       reactivate: vi.fn(),

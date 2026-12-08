@@ -11,6 +11,7 @@ export function Dialog({
   onClose,
   children,
   actions,
+  size = "sm",
 }: {
   open: boolean;
   title: ReactNode;
@@ -18,6 +19,8 @@ export function Dialog({
   onClose: () => void;
   children?: ReactNode;
   actions: ReactNode;
+  /** `md` para listas curtas (ex.: confirmar um lote de faturas). */
+  size?: "sm" | "md";
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -37,7 +40,7 @@ export function Dialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="relative w-full max-w-sm rounded-2.5xl border border-line bg-surface-card p-5 shadow-pop motion-safe:animate-motion-pop-in"
+        className={`relative w-full ${size === "md" ? "max-w-lg" : "max-w-sm"} rounded-2.5xl border border-line bg-surface-card p-5 shadow-pop motion-safe:animate-motion-pop-in`}
       >
         <h2 id={titleId} className="text-base font-semibold text-navy-900">
           {title}

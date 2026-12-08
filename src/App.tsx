@@ -32,6 +32,17 @@ import { UserEditorView } from "./modules/access/adapters/in/UserEditorView.tsx"
 import { ProfilesView } from "./modules/access/adapters/in/ProfilesView.tsx";
 import { HomeRedirect } from "./modules/access/adapters/in/HomeRedirect.tsx";
 import { PrintOrdersPage } from "./pages/orders/PrintOrdersPage";
+import { FinanceV2Layout } from "./modules/finance-v2/adapters/in/FinanceV2Layout";
+import { InvoicesPage as FinanceV2InvoicesPage } from "./modules/finance-v2/adapters/in/InvoicesPage";
+import { ReviewPage as FinanceV2ReviewPage } from "./modules/finance-v2/adapters/in/ReviewPage";
+import { SettingsInvoicesPage as FinanceV2SettingsInvoicesPage } from "./modules/finance-v2/adapters/in/SettingsInvoicesPage";
+import { SettingsLayout as FinanceV2SettingsLayout } from "./modules/finance-v2/adapters/in/SettingsLayout";
+import { SettingsCategoriesPage as FinanceV2SettingsCategoriesPage } from "./modules/finance-v2/adapters/in/SettingsCategoriesPage";
+import { SettingsAccountingPage as FinanceV2SettingsAccountingPage } from "./modules/finance-v2/adapters/in/SettingsAccountingPage";
+import { SettingsBranchPage as FinanceV2SettingsBranchPage } from "./modules/finance-v2/adapters/in/SettingsBranchPage";
+import { InvoiceSheetPage as FinanceV2InvoiceSheetPage } from "./modules/finance-v2/adapters/in/InvoiceSheetPage";
+import { LoansProvider } from "./modules/loans/loans.module";
+import { PayablesPage as FinanceV2PayablesPage } from "./modules/finance-v2/adapters/in/PayablesPage";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { CrmLayout } from "./pages/crm/CrmLayout";
 import { CrmDashboardPage } from "./pages/crm/CrmDashboardPage";
@@ -44,6 +55,10 @@ import { SuppliersView } from "./modules/financial-base/adapters/in/SuppliersVie
 import { SupplierDetailView } from "./modules/financial-base/adapters/in/SupplierDetailView.tsx";
 import { InvoicesProvider } from "./modules/invoices/invoices.module.tsx";
 import { InvoicesView } from "./modules/invoices/adapters/in/InvoicesView.tsx";
+import { InvoicesScreenGate, NewScreenOr, RecurrencesScreenGate } from "./modules/finance-v2/adapters/in/LiveInvoicesScreen.tsx";
+import { BanksPage } from "./modules/bank-statements/adapters/in/v2/BanksPage.tsx";
+import { AccountPage } from "./modules/bank-statements/adapters/in/v2/AccountPage.tsx";
+import { MonthPage } from "./modules/bank-statements/adapters/in/v2/MonthPage.tsx";
 import { EmailIntakeSettingsView } from "./modules/invoices/adapters/in/EmailIntakeSettingsView.tsx";
 import { IntegrationsPage } from "./pages/settings/IntegrationsPage.tsx";
 import { AccountingProvider } from "./modules/accounting/accounting.module.tsx";
@@ -347,7 +362,8 @@ export default function App() {
                                     <Route path="cost-centers" element={<CostCentersView />} />
                                     <Route path="suppliers" element={<SuppliersView />} />
                                     <Route path="suppliers/:id" element={<SupplierDetailView />} />
-                                    <Route path="invoices" element={<InvoicesView />} />
+                                    {/* Fase 4: o interruptor da empresa escolhe o novo ecrã ou a página atual (sempre em /anterior). */}
+                                    <Route path="invoices/*" element={<InvoicesScreenGate legacy={<InvoicesView />} />} />
                                     <Route path="accounting" element={<AccountingView />} />
                                     <Route
                                       path="sales-declaration"
@@ -358,15 +374,17 @@ export default function App() {
                                       }
                                     />
                                     <Route path="payable-entries" element={<PayableEntriesView />} />
-                                    <Route path="recurrences" element={<RecurrencesMonthlyView />} />
+                                    {/* Novo desenho (fase 1) com o mesmo interruptor das Faturas; desligado → a página atual. */}
+                                    <Route path="recurrences" element={<LoansProvider><RecurrencesScreenGate legacy={<RecurrencesMonthlyView />} /></LoansProvider>} />
                                     <Route path="recurrences/history" element={<RecurrencesView />} />
                                     <Route path="recurrences/monthly/:year/:month" element={<RecurrencesMonthlyView />} />
                                     <Route path="recurrences/:id" element={<RecurrenceDetailView />} />
-                                    <Route path="bank-statements" element={<BanksView />} />
+                                    {/* Conciliação V4 (2026-12-06): novo desenho com o mesmo interruptor por empresa; ?anterior=1 → a página atual. */}
+                                    <Route path="bank-statements" element={<NewScreenOr legacy={<BanksView />}><BanksPage /></NewScreenOr>} />
                                     <Route path="bank-statements/banks/:bankId" element={<BankAccountsView />} />
                                     <Route path="bank-statements/banks/:bankId/recurring" element={<RecurringMovementsView />} />
-                                    <Route path="bank-statements/banks/:bankId/accounts/:accountId" element={<BankAccountCalendarView />} />
-                                    <Route path="bank-statements/banks/:bankId/accounts/:accountId/:year/:month" element={<MonthDetailView />} />
+                                    <Route path="bank-statements/banks/:bankId/accounts/:accountId" element={<NewScreenOr legacy={<BankAccountCalendarView />}><AccountPage /></NewScreenOr>} />
+                                    <Route path="bank-statements/banks/:bankId/accounts/:accountId/:year/:month" element={<NewScreenOr legacy={<MonthDetailView />}><MonthPage /></NewScreenOr>} />
                                   </Routes>
                                 </BankAccountsProvider>
                               </BankStatementsProvider>
@@ -385,6 +403,21 @@ export default function App() {
                     </AirMenuProvider>
                   }
                 />
+                {/* Protótipo do novo Financeiro (só Admin, dados fictícios, sem entrada no menu). */}
+                <Route element={<FinanceV2Layout />}>
+                  <Route path="/prototipo/financeiro" element={<Navigate to="/prototipo/financeiro/faturas" replace />} />
+                  <Route path="/prototipo/financeiro/faturas" element={<FinanceV2InvoicesPage />} />
+                  <Route path="/prototipo/financeiro/faturas/rever/:id" element={<FinanceV2ReviewPage />} />
+                  <Route path="/prototipo/financeiro/faturas/:id" element={<FinanceV2InvoiceSheetPage />} />
+                  <Route path="/prototipo/financeiro/a-pagar" element={<FinanceV2PayablesPage />} />
+                  <Route element={<FinanceV2SettingsLayout />}>
+                    <Route path="/prototipo/configuracoes" element={<Navigate to="/prototipo/configuracoes/categorias" replace />} />
+                    <Route path="/prototipo/configuracoes/categorias" element={<FinanceV2SettingsCategoriesPage />} />
+                    <Route path="/prototipo/configuracoes/faturas" element={<FinanceV2SettingsInvoicesPage />} />
+                    <Route path="/prototipo/configuracoes/contabilidade" element={<FinanceV2SettingsAccountingPage />} />
+                    <Route path="/prototipo/configuracoes/ramo" element={<FinanceV2SettingsBranchPage />} />
+                  </Route>
+                </Route>
                 <Route
                   path="/analise-vendas"
                   element={

@@ -1,4 +1,5 @@
-import { apiGet, apiGetBlob, apiGetVersioned, apiPatch, apiPost, apiWrite } from "../../../../lib/api.ts";
+import { apiGet, apiGetBlob, apiGetVersioned, apiPatch, apiPost, apiPostFormData, apiWrite } from "../../../../lib/api.ts";
+import type { IdentityDocumentKind, IdentityImportResult } from "../../domain/entities/identity-import.ts";
 import type {
   Agreement,
   CompensationAssignment,
@@ -14,11 +15,27 @@ import type {
   PositionDetail,
 } from "../../domain/entities/people.ts";
 import type { PeopleApiPort } from "../../domain/ports/out/people-api.port.ts";
+import { combineIdentityFiles } from "./identity-files.combiner.ts";
 
 const P = "/api/novo-rh/people";
 const C = "/api/novo-rh/catalog";
 
 export class HttpPeopleApiAdapter implements PeopleApiPort {
+  readIdentityDocuments(files: File[]) {
+    const form = new FormData();
+    for (const f of files) form.append("files", f);
+    return apiPostFormData<IdentityImportResult>("/api/novo-rh/identity-documents/read", form);
+  }
+  async attachIdentityDocument(id: string, input: { files: File[]; kind: IdentityDocumentKind; expiresAt: string | null }) {
+    // Mesmo endpoint do separador Documentos da ficha; a identificação conta para o requisito obrigatório.
+    const form = new FormData();
+    form.append("file", await combineIdentityFiles(input.files, input.kind));
+    form.append("category", input.kind);
+    form.append("mandatory", "true");
+    form.append("origin", "rh");
+    if (input.expiresAt) form.append("expiresAt", input.expiresAt);
+    await apiPostFormData<unknown>(`${P}/${id}/documents`, form);
+  }
   list(filter: { status?: "active" | "inactive" | "all"; q?: string }) {
     const q = new URLSearchParams();
     if (filter.status) q.set("status", filter.status);

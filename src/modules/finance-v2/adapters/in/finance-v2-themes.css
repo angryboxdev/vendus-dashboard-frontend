@@ -1,0 +1,267 @@
+/*
+ * Temas do protótipo do Financeiro (2026-12-04). Paleta da Mezza (mezza.rest): laranja #e84e10,
+ * tinta #1e2733, creme #fcf8f3, pêssego #ffe5d4, creme quente #f6e2ca, queijo #ffde7e, crosta #e78c08.
+ * Tudo dentro de [data-fv2-theme] — o resto da app não muda. Estilo vidro: pedido do utilizador
+ * (exceção ao Design System só neste módulo).
+ *
+ *   moderna   vidro claro e nítido, textura de pontos e o brilho laranja do site
+ *   ousada    escuro, grelha da marca, brilhos fortes de laranja e crosta
+ *   criativa  aurora animada com as cores «pizza» da marca, bordas em degradé, botões com brilho
+ */
+
+/* ── Paleta Mezza (comum) ── */
+[data-fv2-theme] {
+  --navy-950: 18 22 30;
+  --navy-900: 30 39 51; /* #1e2733 */
+  --navy-800: 58 67 80;
+  --brand-600: 232 78 16; /* #e84e10 */
+  --brand-500: 240 106 52;
+  --brand-100: 255 229 212; /* #ffe5d4 */
+  --brand-50: 255 244 236;
+  --surface-app: 252 248 243; /* #fcf8f3 */
+  --surface-soft: 248 236 224;
+  --surface-card: 255 255 255;
+  --text-primary: 30 39 51;
+  --text-secondary: 86 94 105;
+  --text-muted: 150 156 164;
+  --border-soft: 216 205 194;
+  --border-subtle: 234 225 215;
+  --fv2-glass-blur: 20px;
+  color: rgb(var(--text-primary));
+}
+
+/* O fundo do tema vê-se através das páginas */
+[data-fv2-theme] .bg-surface-app {
+  background-color: transparent;
+}
+[data-fv2-theme] header.bg-white {
+  background-color: rgb(255 255 255 / 0.55);
+  backdrop-filter: blur(var(--fv2-glass-blur)) saturate(1.5);
+}
+
+/* ── Peças (MODERNA por omissão) ── */
+.fv2-backdrop {
+  background:
+    radial-gradient(60% 60% at 78% 8%, rgb(232 78 16 / 0.16), transparent 70%),
+    radial-gradient(45% 45% at 5% 95%, rgb(255 229 212 / 0.7), transparent 70%),
+    radial-gradient(rgb(30 39 51 / 0.07) 1px, transparent 1px) 0 0 / 22px 22px,
+    #fcf8f3;
+}
+.fv2-panel {
+  background: rgb(255 255 255 / 0.38);
+  backdrop-filter: blur(24px) saturate(1.5);
+}
+.fv2-card {
+  border-radius: 24px;
+  border: 1px solid rgb(255 255 255 / 0.8);
+  background: rgb(255 255 255 / 0.62);
+  backdrop-filter: blur(var(--fv2-glass-blur)) saturate(1.5);
+  box-shadow: 0 1px 2px rgb(30 39 51 / 0.06), 0 12px 40px -12px rgb(30 39 51 / 0.18);
+}
+.fv2-bar {
+  background: rgb(255 255 255 / 0.66);
+  backdrop-filter: blur(var(--fv2-glass-blur)) saturate(1.5);
+  border-color: rgb(255 255 255 / 0.6);
+}
+.fv2-pill {
+  border-radius: 18px;
+  border: 1px solid rgb(255 255 255 / 0.8);
+  background: rgb(255 255 255 / 0.78);
+  backdrop-filter: blur(var(--fv2-glass-blur)) saturate(1.5);
+  box-shadow: 0 8px 24px -6px rgb(30 39 51 / 0.14);
+}
+.fv2-seg {
+  border: 1px solid rgb(255 255 255 / 0.8);
+  background: rgb(30 39 51 / 0.06);
+  box-shadow: inset 0 1px 3px rgb(30 39 51 / 0.08);
+  backdrop-filter: blur(var(--fv2-glass-blur)) saturate(1.5);
+}
+.fv2-seg-pill {
+  background: rgb(255 255 255 / 0.95);
+  box-shadow: 0 2px 8px rgb(30 39 51 / 0.12), 0 0 0 0.5px rgb(30 39 51 / 0.06);
+}
+.fv2-seg [aria-checked="true"] {
+  color: rgb(30 39 51);
+}
+.fv2-mark {
+  background: rgb(232 78 16 / 0.22);
+  box-shadow: 0 0 0 2px rgb(232 78 16);
+}
+.fv2-mark-hover {
+  background: rgb(232 78 16 / 0.13);
+  box-shadow: 0 0 0 1px rgb(232 78 16 / 0.6);
+}
+.fv2-floatbar {
+  background: #1e2733;
+  color: #fff;
+}
+.fv2-tool[aria-pressed="true"] {
+  background: #1e2733;
+  color: #fff;
+}
+.fv2-paper {
+  background: #fff;
+}
+/* Faixa de sugestão («Possível fatura») e valores a favor (notas de crédito) — legíveis em todos os temas */
+.fv2-hint {
+  background: rgb(255 251 235 / 0.6);
+  color: #92400e;
+}
+.fv2-credit {
+  color: #047857;
+}
+
+/* ── OUSADA: escuro, grelha da marca, brilhos fortes ── */
+[data-fv2-theme="ousada"] {
+  color-scheme: dark;
+  --navy-950: 255 255 255;
+  --navy-900: 250 246 240;
+  --navy-800: 228 222 214;
+  --text-primary: 245 240 233;
+  --text-secondary: 172 178 185; /* #acb2b9 */
+  --text-muted: 128 136 146;
+  --surface-app: 18 22 30;
+  --surface-soft: 42 50 62;
+  --surface-card: 30 37 48;
+  --border-soft: 58 67 80; /* #3a4350 */
+  --border-subtle: 46 54 66;
+  --brand-50: 64 32 20;
+  --brand-100: 96 42 18;
+}
+[data-fv2-theme="ousada"] .fv2-backdrop,
+[data-fv2-theme="ousada"].fv2-backdrop {
+  background:
+    radial-gradient(55% 55% at 88% -5%, rgb(232 78 16 / 0.5), transparent 70%),
+    radial-gradient(40% 45% at -5% 105%, rgb(231 140 8 / 0.3), transparent 70%),
+    linear-gradient(rgb(58 67 80 / 0.35) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgb(58 67 80 / 0.35) 1px, transparent 1px) 0 0 / 32px 32px,
+    #12161d;
+}
+[data-fv2-theme="ousada"] .fv2-panel {
+  background: rgb(18 22 30 / 0.5);
+}
+[data-fv2-theme="ousada"] .fv2-card {
+  border-color: rgb(255 255 255 / 0.1);
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: 0 20px 60px -20px rgb(0 0 0 / 0.6), inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+[data-fv2-theme="ousada"] .fv2-bar {
+  background: rgb(18 22 30 / 0.62);
+  border-color: rgb(255 255 255 / 0.08);
+}
+[data-fv2-theme="ousada"] .fv2-pill {
+  border-color: rgb(255 255 255 / 0.12);
+  background: rgb(30 37 48 / 0.78);
+  box-shadow: 0 16px 40px -12px rgb(0 0 0 / 0.6);
+}
+[data-fv2-theme="ousada"] .fv2-seg {
+  border-color: rgb(255 255 255 / 0.1);
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.4);
+}
+[data-fv2-theme="ousada"] .fv2-seg-pill {
+  background: #e84e10;
+  box-shadow: 0 6px 20px -6px rgb(232 78 16 / 0.8);
+}
+[data-fv2-theme="ousada"] .fv2-seg [aria-checked="true"] {
+  color: #fff;
+}
+[data-fv2-theme="ousada"] .fv2-floatbar,
+[data-fv2-theme="ousada"] .fv2-tool[aria-pressed="true"] {
+  background: #e84e10;
+  color: #fff;
+}
+/* Fundos brancos fixos ficam escuros (exceto a folha do documento) */
+[data-fv2-theme="ousada"] .bg-white:not(.fv2-paper) {
+  background-color: rgb(30 37 48);
+}
+[data-fv2-theme="ousada"] header.bg-white {
+  background-color: rgb(18 22 30 / 0.6);
+}
+[data-fv2-theme="ousada"] .fv2-hint {
+  background: rgb(231 140 8 / 0.12);
+  color: #f6c768;
+}
+[data-fv2-theme="ousada"] .fv2-credit {
+  color: #5fd3a0;
+}
+[data-fv2-theme="ousada"] .fv2-logo {
+  filter: invert(1) hue-rotate(180deg) brightness(1.15);
+}
+
+/* ── CRIATIVA: aurora com as cores «pizza» da marca, bordas em degradé ── */
+[data-fv2-theme="criativa"] {
+  --fv2-glass-blur: 28px;
+}
+[data-fv2-theme="criativa"] .fv2-backdrop,
+[data-fv2-theme="criativa"].fv2-backdrop {
+  background:
+    radial-gradient(38% 48% at 18% 22%, rgb(255 222 126 / 0.6), transparent 70%),
+    radial-gradient(42% 52% at 82% 12%, rgb(232 78 16 / 0.38), transparent 70%),
+    radial-gradient(48% 58% at 72% 88%, rgb(255 229 212 / 0.95), transparent 70%),
+    radial-gradient(36% 46% at 8% 92%, rgb(231 140 8 / 0.3), transparent 70%),
+    #fdf1e6;
+  background-size: 170% 170%;
+  animation: fv2-aurora 26s ease-in-out infinite alternate;
+}
+@keyframes fv2-aurora {
+  0% {
+    background-position: 0% 0%, 100% 0%, 100% 100%, 0% 100%, 0 0;
+  }
+  100% {
+    background-position: 35% 25%, 65% 35%, 55% 65%, 25% 55%, 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-fv2-theme="criativa"] .fv2-backdrop,
+  [data-fv2-theme="criativa"].fv2-backdrop {
+    animation: none;
+  }
+}
+[data-fv2-theme="criativa"] .fv2-panel {
+  background: rgb(255 255 255 / 0.22);
+}
+[data-fv2-theme="criativa"] .fv2-card {
+  border-radius: 28px;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(rgb(255 255 255 / 0.55), rgb(255 255 255 / 0.55)) padding-box,
+    linear-gradient(135deg, rgb(232 78 16 / 0.55), rgb(255 222 126 / 0.6), rgb(255 255 255 / 0.85)) border-box;
+  box-shadow: 0 20px 60px -24px rgb(232 78 16 / 0.45);
+}
+[data-fv2-theme="criativa"] .fv2-pill {
+  border-radius: 22px;
+  box-shadow: 0 16px 44px -14px rgb(232 78 16 / 0.45);
+}
+[data-fv2-theme="criativa"] .fv2-seg-pill {
+  background: linear-gradient(135deg, #e84e10, #e78c08);
+  box-shadow: 0 8px 22px -6px rgb(232 78 16 / 0.7);
+}
+[data-fv2-theme="criativa"] .fv2-seg [aria-checked="true"] {
+  color: #fff;
+}
+[data-fv2-theme="criativa"] .fv2-floatbar {
+  background: linear-gradient(135deg, #1e2733, #3a2418);
+}
+[data-fv2-theme="criativa"] .fv2-tool[aria-pressed="true"] {
+  background: linear-gradient(135deg, #e84e10, #e78c08);
+  color: #fff;
+}
+[data-fv2-theme="criativa"] .fv2-mark {
+  background: linear-gradient(90deg, rgb(232 78 16 / 0.25), rgb(255 222 126 / 0.35));
+}
+/* Botão principal com degradé e brilho */
+[data-fv2-theme="criativa"] .bg-brand-600 {
+  background-image: linear-gradient(135deg, #e84e10, #e78c08);
+  box-shadow: 0 10px 30px -10px rgb(232 78 16 / 0.7);
+}
+
+/* Calendário de pagamentos: carga do dia (0–4) e saldo abaixo do limite. */
+.fv2-heat-1 { background: rgb(var(--brand-600) / 0.06); }
+.fv2-heat-2 { background: rgb(var(--brand-600) / 0.12); }
+.fv2-heat-3 { background: rgb(var(--brand-600) / 0.2); }
+.fv2-heat-4 { background: rgb(var(--brand-600) / 0.3); }
+.fv2-low { color: #b91c1c; }
+.fv2-low-ring { box-shadow: inset 0 0 0 2px rgb(220 38 38 / 0.55); }
+[data-fv2-theme="ousada"] .fv2-low { color: #fca5a5; }
+.fv2-estimated { border-style: dashed !important; }

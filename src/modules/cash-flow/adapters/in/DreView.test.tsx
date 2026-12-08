@@ -32,12 +32,15 @@ function fakeModule(costs: () => Promise<DreReport> = async () => sampleDre(), s
   return {
     getCashFlow: { execute: async () => sampleReport() },
     getToHandle: { execute: async () => null },
+    getToClassify: { execute: async () => null },
+    confirmPassThrough: { execute: async () => {} },
     getDre: { execute: costs },
     getDreRestaurantSales: { execute: sales },
     getDreEntries: { execute: async () => sampleDreEntries() },
     getSalesReconciliation: { execute: async () => sampleReconciliation() },
     getDreParameters: { execute: async () => sampleParameters() },
     saveDreParameters: { execute: async () => sampleParameters() },
+    saveDeliveryExtras: { execute: async () => sampleParameters() },
   };
 }
 
@@ -136,4 +139,36 @@ describe("DreView", () => {
     expect((await screen.findAllByText(/Pessoal/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /Ver pagamentos/ })).toBeNull();
   });
+
+  it("vendas do delivery: dias da Análise de Vendas, aviso «por lançar» e lançar ads e oferecidas grava e fecha", async () => {
+    const saved: unknown[] = [];
+    const dre = sampleDre();
+    dre.revenue.salesAnalysis = { closedDays: 31, storedDays: 30 };
+    dre.revenue.byPlatform = [{ ...dre.revenue.byPlatform[0]!, source: "sales_analysis" }];
+    const mod = fakeModule(async () => dre);
+    mod.saveDeliveryExtras = { execute: async (y, m, extras) => (saved.push([y, m, extras]), sampleParameters()) };
+    renderView(mod);
+
+    expect(await screen.findByText("Ads e mercadoria oferecida do delivery por lançar")).toBeInTheDocument();
+    expect(screen.getByText(/Análise de Vendas: 30 de 31 dias/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "buscar 1 em falta" })).toHaveAttribute("href", "/analise-vendas");
+    expect(screen.getByText("· por lançar")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Lançar ads e oferecidas" }));
+    const ads = await screen.findAllByLabelText("Ads (marketing)");
+    const offered = screen.getAllByLabelText("Mercadoria oferecida");
+    await userEvent.clear(ads[0]!);
+    await userEvent.type(ads[0]!, "120,50");
+    await userEvent.clear(offered[1]!);
+    await userEvent.type(offered[1]!, "35");
+    await userEvent.click(screen.getByRole("button", { name: "Gravar" }));
+
+    await vi.waitFor(() => expect(saved).toHaveLength(1));
+    expect(saved[0]).toEqual([
+      2026,
+      3,
+      { marketingNetCents: { uber_eats: 12_050, glovo: 0, bolt_food: 0 }, offeredNetCents: { uber_eats: 0, glovo: 3_500, bolt_food: 0 } },
+    ]);
+  });
 });
+

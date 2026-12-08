@@ -56,6 +56,8 @@ padrão novo, abra o `README.md` dele e veja o campo `Status`; sem README ou com
   da Empresa sobre o motor único de documentos)
 - `sales-declaration` (outubro 2026) — Financeiro → Declaração de Vendas
   (Excel para o Mercado Bom Sucesso a partir dos SAF-T enviados)
+- `loans` (dezembro 2026) — Financeiro › Empréstimos (plano, prestações
+  repartidas em capital/juros/encargos, validação pelo extrato)
 - `cash-flow` (outubro 2026) — Mapa de rentabilidade → Fluxo de caixa (só
   banco: entradas vs saídas, despesas por categoria, % justificada) e Mapa
   (DRE pela conciliação bancária, sem IVA)
@@ -69,6 +71,9 @@ padrão novo, abra o `README.md` dele e veja o campo `Status`; sem README ou com
   da task faseada, separado do RH atual; só Admin. Usa `src/i18n` (pt-PT/es-ES)
 - `invoicing` (novembro 2026) — Vendas (`/vendas`): faturação certificada AT em
   testes (emitir, documentos com ATCUD/QR, séries); só `sales.invoicing` (Admin)
+- `finance-v2` (dezembro 2026) — PROTÓTIPO do novo Financeiro (`/prototipo/*`,
+  só Admin, dados fictícios): Faturas (documentos recebidos, revisão em ecrã
+  inteiro, barra de leitura) e Configurações › Faturas
 - `sales-analysis` (novembro 2026) — Operação → Análise de Vendas
   (`/analise-vendas`): vendas por dia/hora/canal, mapa de calor, detalhe e
   previsão do mês; só `sales.analysis` (Admin e Gerência)
