@@ -32,6 +32,8 @@ function fakeModule(costs: () => Promise<DreReport> = async () => sampleDre(), s
   return {
     getCashFlow: { execute: async () => sampleReport() },
     getToHandle: { execute: async () => null },
+    getToClassify: { execute: async () => null },
+    confirmPassThrough: { execute: async () => {} },
     getDre: { execute: costs },
     getDreRestaurantSales: { execute: sales },
     getDreEntries: { execute: async () => sampleDreEntries() },

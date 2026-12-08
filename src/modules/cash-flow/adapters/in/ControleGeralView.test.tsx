@@ -26,6 +26,8 @@ beforeAll(() => {
 const fakeModule = (): CashFlowModule => ({
   getCashFlow: { execute: async () => sampleReport() },
   getToHandle: { execute: async () => null },
+  getToClassify: { execute: async () => null },
+  confirmPassThrough: { execute: async () => {} },
   getDre: { execute: async () => sampleDre() },
   getDreRestaurantSales: { execute: async () => sampleRestaurantSales() },
   getDreEntries: { execute: async () => sampleDreEntries() },
