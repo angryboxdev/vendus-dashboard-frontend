@@ -1,4 +1,5 @@
 import type { DreExpenseSection, DreReport, DreRestaurantSales, DreSectionKey } from "../entities/dre.ts";
+import { PLATFORM_SOURCE_LABELS } from "./dre-view.ts";
 
 /**
  * DRE do Mapa em cascata, composta com o que já chegou: os custos (DRE rápida do banco, sem o
@@ -77,6 +78,14 @@ const ENTRY_SECTIONS = new Set<DreSectionKey>(["cmv", "variable", "personnel", "
 
 const add = (...xs: (number | null)[]) => (xs.some((x) => x === null) ? null : xs.reduce<number>((a, x) => a + (x as number), 0));
 
+/** Texto da linha «Vendas das plataformas» quando todas vêm da mesma origem. */
+const SOURCE_HINTS: Record<DreReport["revenue"]["byPlatform"][number]["source"], string> = {
+  statements: "Pelos extratos importados (preço de tabela)",
+  sales_analysis: "Pela Análise de Vendas (vendas da AirMenu já guardadas)",
+  saft: "Pelo SAF-T do AirMenu (faturado do mês, repartido pelo recebido no banco)",
+  bank: "Reconstituídas do recebido no banco",
+};
+
 export function composeDreStatement(costs: DreReport | null, sales: DreRestaurantSales | null, l: Labeler): DreStatement {
   const section = (k: DreSectionKey): DreExpenseSection | undefined => costs?.expenses.sections.find((s) => s.key === k);
   const sectionAmount = (k: DreSectionKey) => (costs ? (section(k)?.netCents ?? 0) : null);
@@ -91,21 +100,23 @@ export function composeDreStatement(costs: DreReport | null, sales: DreRestauran
   const platforms = costs ? costs.revenue.platformsNetCents : null;
   const grossRevenue = add(restaurant, platforms);
   const commissions = costs ? costs.platformCosts.commissionNetCents : null;
+  // Marketing das plataformas: retido na liquidação como a comissão, por isso sai antes da receita líquida (decisão do utilizador, 2026-11-02).
+  const platformMarketing = costs ? costs.platformCosts.marketingNetCents : null;
   // Promoções, reembolsos e outras taxas das plataformas: só existem quando há extratos importados.
   const platformDeductions = costs ? costs.platformCosts.promotionsNetCents + costs.platformCosts.otherFeesNetCents : null;
   // Comissão do TPA: o banco liquida o cartão já sem ela; vem com as vendas do restaurante.
   const cardFees = sales ? sales.cardFees.netCents : null;
   const netRevenue =
-    grossRevenue === null || commissions === null || platformDeductions === null || cardFees === null
+    grossRevenue === null || commissions === null || platformMarketing === null || platformDeductions === null || cardFees === null
       ? null
-      : grossRevenue - commissions - platformDeductions - cardFees;
+      : grossRevenue - commissions - platformMarketing - platformDeductions - cardFees;
   const pct = (v: number | null) => (v === null || netRevenue === null || netRevenue <= 0 ? null : Math.round((v / netRevenue) * 1000) / 10);
 
   const cmv = sectionAmount("cmv");
   const grossProfit = netRevenue === null || cmv === null ? null : netRevenue - cmv;
   const variable = sectionAmount("variable");
   const contribution = grossProfit === null || variable === null ? null : grossProfit - variable;
-  const marketing = costs ? (section("marketing")?.netCents ?? 0) + costs.platformCosts.marketingNetCents : null;
+  const marketing = costs ? (section("marketing")?.netCents ?? 0) : null;
   const opex: (number | null)[] = [sectionAmount("personnel"), sectionAmount("structure"), sectionAmount("administrative"), marketing, sectionAmount("other"), sectionAmount("unclassified")];
   const opexTotal = add(...opex);
   const operating = contribution === null || opexTotal === null ? null : contribution - opexTotal;
@@ -116,20 +127,34 @@ export function composeDreStatement(costs: DreReport | null, sales: DreRestauran
   const platformChildren: StatementChild[] = byPlatform.map((p) => ({
     key: p.platform,
     label: `Venda plataforma ${l.platform(p.platform)}`,
-    hint: `${p.source === "statements" ? "Pelos extratos" : "Pelo banco"} · recebido ${l.euros(p.receivedCents)} · margem ${l.euros(p.contributionCents)}`,
+    hint: `${PLATFORM_SOURCE_LABELS[p.source]} · − comissão ${l.euros(p.commissionNetCents)} · − marketing ${l.euros(p.marketingNetCents)}${p.promotionsNetCents + p.otherFeesNetCents !== 0 ? ` · − ${p.source === "statements" ? "promoções e taxas" : "oferecida"} ${l.euros(p.promotionsNetCents + p.otherFeesNetCents)}` : ""} = líquido ${l.euros(p.contributionCents)} · recebido ${l.euros(p.receivedCents)}`,
     amountCents: p.netCents,
   }));
-  const fromStatements = byPlatform.filter((p) => p.source === "statements");
+  const names = (ps: typeof byPlatform) => ps.map((p) => l.platform(p.platform)).join(", ");
+  const sources = [...new Set(byPlatform.map((p) => p.source))];
   const platformsHint =
-    fromStatements.length === 0
-      ? "Reconstituídas do recebido no banco, sem IVA"
-      : fromStatements.length === byPlatform.length
-        ? "Pelos extratos importados (preço de tabela), sem IVA"
-        : `Pelos extratos: ${fromStatements.map((p) => l.platform(p.platform)).join(", ")}; as outras pelo banco · sem IVA`;
-  const deductionChildren: StatementChild[] = fromStatements.flatMap((p) => [
-    { key: `promo-${p.platform}`, label: `Promoções ${l.platform(p.platform)}`, amountCents: p.promotionsNetCents },
+    sources.length === 0
+      ? undefined
+      : sources.length === 1
+        ? `${SOURCE_HINTS[sources[0]!]}, sem IVA`
+        : sources.map((s, i) => `${i === 0 ? PLATFORM_SOURCE_LABELS[s] : PLATFORM_SOURCE_LABELS[s].toLowerCase()}: ${names(byPlatform.filter((p) => p.source === s))}`).join("; ") + " · sem IVA";
+  const deductionChildren: StatementChild[] = byPlatform.flatMap((p) => [
+    {
+      key: `promo-${p.platform}`,
+      label: p.source === "statements" ? `Promoções ${l.platform(p.platform)}` : `Mercadoria oferecida ${l.platform(p.platform)}`,
+      amountCents: p.promotionsNetCents,
+    },
     { key: `other-${p.platform}`, label: `Reembolsos e outras taxas ${l.platform(p.platform)}`, amountCents: p.otherFeesNetCents },
   ]).filter((c) => c.amountCents !== 0);
+  // Mercadoria oferecida (sem extratos): o faturado já vem sem ela; soma-se à venda e sai aqui (resultado igual).
+  const manualPromotions = byPlatform.some((p) => p.source !== "statements" && p.promotionsNetCents !== 0);
+  const statementPromotions = byPlatform.some((p) => p.source === "statements" && p.promotionsNetCents + p.otherFeesNetCents !== 0);
+  const deductionsHint =
+    manualPromotions && statementPromotions
+      ? "Pelos extratos e mercadoria oferecida lançada à mão (a preço de venda)"
+      : manualPromotions
+        ? "Mercadoria oferecida, a preço de venda — não foi faturada; o custo dos ingredientes já está nas compras"
+        : "Pelos extratos importados";
   const restaurantChildren: StatementChild[] = sales
     ? [
         { key: "card", label: "Venda restaurante cartão", amountCents: sales.byPayment.cardNetCents },
@@ -137,12 +162,9 @@ export function composeDreStatement(costs: DreReport | null, sales: DreRestauran
         { key: "other", label: "Outros (Eatz, MB Way…)", amountCents: sales.byPayment.otherNetCents },
       ].filter((c) => c.amountCents !== 0)
     : [];
-  const marketingChildren: StatementChild[] = [
-    ...sectionChildren("marketing"),
-    ...(costs?.revenue.byPlatform ?? [])
-      .filter((p) => p.marketingNetCents > 0)
-      .map((p) => ({ key: `mkt-${p.platform}`, label: `Marketing ${l.platform(p.platform)}`, amountCents: p.marketingNetCents })),
-  ];
+  const platformMarketingChildren: StatementChild[] = (costs?.revenue.byPlatform ?? [])
+    .filter((p) => p.marketingNetCents > 0)
+    .map((p) => ({ key: `mkt-${p.platform}`, label: `Marketing ${l.platform(p.platform)}`, amountCents: p.marketingNetCents }));
 
   const line = (key: string, label: string, kind: StatementLine["kind"], amountCents: number | null, children: StatementChild[] = [], hint?: string): StatementLine => ({
     key,
@@ -168,7 +190,8 @@ export function composeDreStatement(costs: DreReport | null, sales: DreRestauran
     line("platforms", "Vendas das plataformas", "revenue", platforms, platformChildren, platformsHint),
     line("gross-revenue", "Receita bruta", "subtotal", grossRevenue),
     line("commissions", "Comissões das plataformas", "cost", commissions),
-    line("platform-deductions", "Promoções e reembolsos das plataformas", "cost", platformDeductions, deductionChildren, "Pelos extratos importados"),
+    line("platform-marketing", "Marketing das plataformas", "cost", platformMarketing, platformMarketingChildren),
+    line("platform-deductions", "Promoções e reembolsos das plataformas", "cost", platformDeductions, deductionChildren, deductionsHint),
     line("card-fees", "Comissões do TPA", "cost", cardFees, [], sales ? `${sales.cardFees.ratePct.toLocaleString("pt-PT")}% de ${l.euros(sales.cardFees.cardGrossCents)} vendidos em cartão` : undefined),
     line("net-revenue", "Receita líquida", "subtotal", netRevenue),
     costLine("cmv"),
@@ -178,7 +201,7 @@ export function composeDreStatement(costs: DreReport | null, sales: DreRestauran
     costLine("personnel"),
     costLine("structure"),
     costLine("administrative"),
-    line("marketing", SECTION_LABELS.marketing, "cost", marketing, marketingChildren),
+    line("marketing", SECTION_LABELS.marketing, "cost", marketing, sectionChildren("marketing")),
     costLine("other"),
     costLine("unclassified"),
     line("operating", "Resultado operacional", "subtotal", operating),

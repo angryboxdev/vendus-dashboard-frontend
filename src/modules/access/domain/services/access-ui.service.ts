@@ -120,6 +120,10 @@ const PATH_PERMISSIONS: Array<[RegExp, PathPermission]> = [
   [/^\/(vendus|analytics)/, "sales.dashboard"],
   [/^\/cash-closings/, "sales.cash_closings"],
   [/^\/air-menu/, "sales.air_menu"],
+  // Análise de Vendas (Operação) — só Admin e Gerência por omissão.
+  [/^\/analise-vendas/, "sales.analysis"],
+  // Protótipo do novo Financeiro (dados fictícios) — só Admin até ser aprovado.
+  [/^\/prototipo/, "admin"],
   [/^\/dre\/(demonstrativo|receita-bruta|fluxo-caixa|conferencia-vendas|plataformas|controle-geral)/, "dre.statement"],
   [/^\/dre\/custos-fixos/, "dre.fixed_costs"],
   [/^\/dre\/custos-variaveis/, "dre.variable_costs"],

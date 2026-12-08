@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { NumericInput } from "../../../../components/NumericInput.tsx";
 import { createPortal } from "react-dom";
 import { useBankStatementsModule } from "../../bank-statements.module.tsx";
@@ -7,6 +7,10 @@ import { isSameAccount, maskIban } from "../../domain/services/statement-account
 
 const eur = (cents: number) => (cents / 100).toLocaleString("pt-PT", { style: "currency", currency: "EUR" });
 const fmtDate = (iso: string) => iso.split("-").reverse().join("/");
+
+const ACCEPTED_EXT = [".pdf", ".txt", ".csv", ".xlsx", ".xls"];
+const ACCEPT_ATTR = ".pdf,application/pdf,.txt,text/plain,.csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel";
+const isAcceptedFile = (f: File) => ACCEPTED_EXT.some((ext) => f.name.toLowerCase().endsWith(ext));
 
 export function ImportModal({
   open,
@@ -31,6 +35,9 @@ export function ImportModal({
 
   const [step, setStep] = useState<1 | 2>(1);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [dropNotice, setDropNotice] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [previewing, setPreviewing] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [detectedAccount, setDetectedAccount] = useState<string | null>(null);
@@ -57,6 +64,8 @@ export function ImportModal({
     if (!open) {
       setStep(1);
       setSelectedFile(null);
+      setDragging(false);
+      setDropNotice(null);
       setPreviewing(false);
       setPreviewError(null);
       setDetectedAccount(null);
@@ -82,6 +91,22 @@ export function ImportModal({
   // Fora do contexto de uma conta: para que conta vai o extrato (existente ou a criar).
   const resolution = !inAccountContext ? (pdfPreview?.accountResolution ?? null) : null;
   const warnings = (pdfPreview?.issues ?? []).filter((i) => !i.blocking);
+
+  /** Ficheiro escolhido no explorador ou arrastado: um extrato de cada vez, só formatos suportados. */
+  function chooseFiles(files: FileList | null) {
+    const list = Array.from(files ?? []);
+    setPreviewError(null);
+    setDropNotice(null);
+    if (list.length === 0) return;
+    const file = list.find(isAcceptedFile);
+    if (!file) {
+      setSelectedFile(null);
+      setPreviewError("Formato não suportado. Use PDF, TXT, CSV ou Excel (.xlsx / .xls).");
+      return;
+    }
+    setSelectedFile(file);
+    if (list.length > 1) setDropNotice(`Um extrato de cada vez: foi escolhido «${file.name}». Importe os outros a seguir.`);
+  }
 
   async function handleAnalyse() {
     if (!selectedFile) return;
@@ -165,14 +190,45 @@ export function ImportModal({
             )}
             <div>
               <label className={labelCls}>Ficheiro do extrato (PDF, TXT, CSV ou XLSX)</label>
-              <input
-                type="file"
-                accept=".pdf,application/pdf,.txt,text/plain,.csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
-                className="w-full text-sm text-stone-600"
-                onChange={(e) => { setSelectedFile(e.target.files?.[0] ?? null); setPreviewError(null); }}
-              />
+              <div
+                role="button"
+                tabIndex={0}
+                aria-label="Escolher ou arrastar o ficheiro do extrato"
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setDragging(true); }}
+                onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false); }}
+                onDrop={(e) => { e.preventDefault(); setDragging(false); chooseFiles(e.dataTransfer.files); }}
+                onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInputRef.current?.click(); } }}
+                className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-6 text-center transition-colors ${
+                  dragging ? "border-[#ED5C32] bg-orange-50" : selectedFile ? "border-[#ED5C32]/40 bg-[#FDF8F5]" : "border-stone-200 bg-stone-50 hover:border-[#ED5C32]/50"
+                }`}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept={ACCEPT_ATTR}
+                  aria-label="Ficheiro do extrato"
+                  className="hidden"
+                  onChange={(e) => { chooseFiles(e.target.files); e.target.value = ""; }}
+                />
+                <svg className={`h-8 w-8 ${dragging || selectedFile ? "text-[#ED5C32]" : "text-stone-300"}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5}>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                </svg>
+                {selectedFile ? (
+                  <>
+                    <p className="max-w-full truncate text-sm font-medium text-stone-800">{selectedFile.name}</p>
+                    <p className="text-xs text-stone-400">Arraste outro ficheiro ou clique para trocar</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm font-medium text-stone-700">{dragging ? "Largue o ficheiro aqui" : "Arraste o extrato aqui"}</p>
+                    <p className="text-xs text-stone-400">ou clique para escolher no computador</p>
+                  </>
+                )}
+              </div>
+              {dropNotice && <p className="mt-1.5 text-xs text-amber-700">{dropNotice}</p>}
               <p className="mt-1 text-xs text-stone-400">
-                PDF do Millennium BCP («Extrato Combinado»), TXT do Millennium («Relatório de movimentos» — para o mês em curso, com os saldos), CSV (Millennium BCP ou genérico PT) e Excel (.xlsx / .xls).
+                PDF do Millennium BCP («Extrato Combinado» ou extrato do cartão de crédito — pode juntar vários meses) e da Caixa Geral de Depósitos («Consultar extrato»), TXT do Millennium («Relatório de movimentos» — para o mês em curso, com os saldos), CSV (Millennium BCP ou genérico PT) e Excel (.xlsx / .xls).
               </p>
             </div>
             {previewError && (
@@ -236,11 +292,11 @@ export function ImportModal({
                 {resolution.status === "existing" ? (
                   <p>
                     Vai para a conta <span className="font-semibold">{resolution.accountName}</span> do banco{" "}
-                    <span className="font-semibold">{resolution.bankName}</span> (reconhecida pelo IBAN / nº de conta).
+                    <span className="font-semibold">{resolution.bankName}</span> ({pdfPreview?.template === "millennium_card_pdf" ? "reconhecida pelo cartão" : "reconhecida pelo IBAN / nº de conta"}).
                   </p>
                 ) : (
                   <>
-                    <p className="font-semibold">Conta nova — será criada ao importar</p>
+                    <p className="font-semibold">{pdfPreview?.template === "millennium_card_pdf" ? "Cartão de crédito novo — será criado ao importar" : "Conta nova — será criada ao importar"}</p>
                     <p className="mt-0.5">
                       {resolution.bankIsNew ? <>Banco <span className="font-semibold">{resolution.bankName}</span> (novo)</> : <>No banco <span className="font-semibold">{resolution.bankName}</span></>}
                       {" · "}conta <span className="font-semibold">{resolution.accountName}</span>

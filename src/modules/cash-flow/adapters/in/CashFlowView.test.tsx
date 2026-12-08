@@ -35,12 +35,15 @@ const toHandle = { payables: { dueCents: 278_672, overdueCents: 238_535 }, invoi
 const fakeModule = (handle: typeof toHandle | null = toHandle): CashFlowModule => ({
   getCashFlow: { execute: async () => sampleReport() },
   getToHandle: { execute: async () => handle },
+  getToClassify: { execute: async () => null },
+  confirmPassThrough: { execute: async () => {} },
   getDre: { execute: async () => sampleDre() },
   getDreRestaurantSales: { execute: async () => sampleRestaurantSales() },
   getDreEntries: { execute: async () => null },
   getSalesReconciliation: { execute: async () => sampleReconciliation() },
   getDreParameters: { execute: async () => sampleParameters() },
   saveDreParameters: { execute: async () => sampleParameters() },
+  saveDeliveryExtras: { execute: async () => sampleParameters() },
 });
 
 describe("CashFlowView", () => {

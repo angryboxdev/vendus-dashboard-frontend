@@ -25,6 +25,7 @@ export function sampleDre(): DreReport {
       platformsGrossCents: 100_000,
       platformsNetCents: 86_957,
       platformsReceivedCents: 63_100,
+      salesAnalysis: null,
       byPlatform: [
         {
           platform: "uber_eats",

@@ -8,7 +8,9 @@ export type ReconciliationStatus =
   | "saida_nao_justificada"
   | "transferencia_interna"
   | "divergente"
-  | "ignorado_com_motivo";
+  | "ignorado_com_motivo"
+  /** Entrada que parece devolução/estorno, por classificar. */
+  | "devolucao_por_classificar";
 
 export type JustificationType =
   | "fatura"
@@ -17,7 +19,9 @@ export type JustificationType =
   | "despesa_bancaria_automatica"
   | "transferencia_interna"
   | "emprestimo_financiamento"
-  | "sem_justificativa";
+  | "sem_justificativa"
+  /** Entrada que devolve um gasto (compra devolvida, estorno, débito revertido): abate à categoria. */
+  | "devolucao";
 
 export type RiskLevel = "low" | "medium" | "high" | "critical";
 export type MovementType = "debit" | "credit";
@@ -44,6 +48,7 @@ export const RECONCILIATION_STATUS_LABELS: Record<ReconciliationStatus, string> 
   transferencia_interna: "Transferência Interna",
   divergente: "Divergente",
   ignorado_com_motivo: "Ignorado",
+  devolucao_por_classificar: "Devolução por classificar",
 };
 
 export const JUSTIFICATION_TYPE_LABELS: Record<JustificationType, string> = {
@@ -54,6 +59,7 @@ export const JUSTIFICATION_TYPE_LABELS: Record<JustificationType, string> = {
   transferencia_interna: "Transferência Interna",
   emprestimo_financiamento: "Empréstimo / Financiamento",
   sem_justificativa: "Sem Justificativa",
+  devolucao: "Devolução / Estorno",
 };
 
 export const RISK_LEVEL_LABELS: Record<RiskLevel, string> = {
@@ -378,6 +384,8 @@ export interface RepeatJustificationSuggestionDTO {
   riskLevel: RiskLevel;
   vatRate: number | null;
   vatIncluded: boolean | null;
+  /** «refund»: a entrada parece devolver o gasto `sourceMovementId` (sugere «Devolução / Estorno»). */
+  kind?: "repeat" | "refund";
 }
 
 /** Ocorrência de recorrência sem fatura (salário, renda…) que bate com o movimento; conciliar deixa-a paga. */

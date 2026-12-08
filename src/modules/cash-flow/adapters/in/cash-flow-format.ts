@@ -7,5 +7,8 @@ export const CHART_COLORS = { inflow: "#059669", outflow: "#E11D48", grid: "#E6E
 
 export const euros = (cents: number) => formatEUR(cents / 100);
 
+/** Valor com sinal: «+1100,00 €», «−133,14 €». */
+export const signed = (cents: number) => `${cents > 0 ? "+" : cents < 0 ? "−" : ""}${euros(Math.abs(cents))}`;
+
 /** Nome do tipo genérico do banco (as mesmas etiquetas da conciliação bancária). */
 export const kindLabel = (kind: string | null) => (kind && MOVEMENT_KIND_LABELS[kind as MovementKind]) || "Por rever";

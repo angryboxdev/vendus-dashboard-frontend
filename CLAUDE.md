@@ -45,9 +45,7 @@ padrão novo, abra o `README.md` dele e veja o campo `Status`; sem README ou com
 - `vendus` (agosto 2026)
 - `locations` (agosto 2026)
 - `sales-summary` (setembro 2026)
-- `hr` (setembro 2026) — só a área "Pessoas & Documentos" (lista, perfil 360º,
-  dossiê documental, foto); turnos/pagamentos/férias/kiosk/auditoria
-  continuam em `src/pages/hr/*` (legacy)
+- ~~`hr`~~ — removido com `src/pages/hr/*` e `src/pages/kiosk/*` (ADR-0040, fase 5, 2026-10-24); o RH vive em `src/modules/novo-rh` e `src/modules/documents`.
 - `stock-purchase-review` (setembro 2026) — "Compras por rever" (Fase 1:
   lista + formulário simples, sem wizard)
 - `stock-count` (setembro 2026) — "Contagens de stock" (Fase 1: funcional
@@ -58,6 +56,8 @@ padrão novo, abra o `README.md` dele e veja o campo `Status`; sem README ou com
   da Empresa sobre o motor único de documentos)
 - `sales-declaration` (outubro 2026) — Financeiro → Declaração de Vendas
   (Excel para o Mercado Bom Sucesso a partir dos SAF-T enviados)
+- `loans` (dezembro 2026) — Financeiro › Empréstimos (plano, prestações
+  repartidas em capital/juros/encargos, validação pelo extrato)
 - `cash-flow` (outubro 2026) — Mapa de rentabilidade → Fluxo de caixa (só
   banco: entradas vs saídas, despesas por categoria, % justificada) e Mapa
   (DRE pela conciliação bancária, sem IVA)
@@ -69,6 +69,14 @@ padrão novo, abra o `README.md` dele e veja o campo `Status`; sem README ou com
   picagem com geolocalização)
 - `novo-rh` (outubro 2026) — RH → Novo RH (`/hr/novo`): o novo modelo de RH
   da task faseada, separado do RH atual; só Admin. Usa `src/i18n` (pt-PT/es-ES)
+- `invoicing` (novembro 2026) — Vendas (`/vendas`): faturação certificada AT em
+  testes (emitir, documentos com ATCUD/QR, séries); só `sales.invoicing` (Admin)
+- `finance-v2` (dezembro 2026) — PROTÓTIPO do novo Financeiro (`/prototipo/*`,
+  só Admin, dados fictícios): Faturas (documentos recebidos, revisão em ecrã
+  inteiro, barra de leitura) e Configurações › Faturas
+- `sales-analysis` (novembro 2026) — Operação → Análise de Vendas
+  (`/analise-vendas`): vendas por dia/hora/canal, mapa de calor, detalhe e
+  previsão do mês; só `sales.analysis` (Admin e Gerência)
 
 ## Stack
 

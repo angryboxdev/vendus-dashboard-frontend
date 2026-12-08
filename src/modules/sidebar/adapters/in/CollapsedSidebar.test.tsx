@@ -37,7 +37,7 @@ describe("Barra lateral recolhida (72 px, só ícones)", () => {
     renderAt("/vendus");
     const vendus = screen.getByRole("link", { name: "Vendus" });
     expect(vendus).toHaveAttribute("href", "/vendus");
-    expect(vendus.className).toContain("shadow-[inset_3px_0_0_#C9643A]");
+    expect(vendus).toHaveClass("is-active");
   });
 
   it("grupo abre menu flutuante com os sub-itens (contador incluído); Esc fecha e devolve o foco", async () => {
