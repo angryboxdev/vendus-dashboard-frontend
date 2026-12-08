@@ -164,7 +164,8 @@ export function ReviewPage() {
 }
 
 function FullScreen({ children }: { children: ReactNode }) {
-  return <div className={`fixed inset-0 z-30 flex flex-col ${GLASS_BACKDROP}`}>{children}</div>;
+  // Ecrã inteiro à direita da barra lateral (que recolhe sozinha aqui): nunca por baixo dela.
+  return <div className={`fixed inset-y-0 left-0 right-0 z-30 flex flex-col md:left-[var(--app-sidebar-w,0px)] ${GLASS_BACKDROP}`}>{children}</div>;
 }
 
 /** Fatura lida só pelo QR da AT (decisão A, 2026-12-05): as linhas são as bases por taxa; «Ler linhas» pede o detalhe à IA. */

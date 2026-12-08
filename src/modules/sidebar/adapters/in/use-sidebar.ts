@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSidebarModule } from "../../sidebar.module.tsx";
 import type { SidebarNavEntry } from "../../domain/entities/nav-item.ts";
+import { autoCollapsesSidebar } from "../../domain/services/auto-collapse.ts";
 
 export interface UseSidebarResult {
   tree: SidebarNavEntry[];
@@ -37,9 +38,17 @@ export function useSidebar(): UseSidebarResult {
   const navigate = useNavigate();
   const [choice, setChoice] = useState<{ pathname: string; groupId: string | null } | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(loadCollapsed);
+  const [stored, setCollapsed] = useState(loadCollapsed);
+  // Nos ecrãs de documento a barra recolhe sozinha; abrir à mão vale só para esse ecrã (não é guardado).
+  const [expandedOn, setExpandedOn] = useState<string | null>(null);
+  const auto = autoCollapsesSidebar(location.pathname);
+  const collapsed = auto ? expandedOn !== location.pathname : stored;
 
   function toggleCollapsed(): void {
+    if (auto) {
+      setExpandedOn((p) => (p === location.pathname ? null : location.pathname));
+      return;
+    }
     setCollapsed((c) => {
       try {
         localStorage.setItem(COLLAPSED_KEY, c ? "0" : "1");

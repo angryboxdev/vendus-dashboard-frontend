@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from "react-router-dom";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { chunkBySubgroup, isItemActive, splitBottom } from "../../domain/services/nav-state.service.ts";
 import { useSidebar } from "./use-sidebar.ts";
 import type { NavGroup, NavItem, SidebarNavEntry } from "../../domain/entities/nav-item.ts";
@@ -290,6 +290,15 @@ export function Sidebar() {
     toggleCollapsed,
   }: UseSidebarResult = useSidebar();
   const [skin] = useAppearance();
+  // Largura atual da barra para os ecrãs em ecrã inteiro (ex.: ficha da fatura) começarem ao lado dela
+  // em vez de ficarem por baixo (2026-12-08).
+  useEffect(() => {
+    const root = window.document.documentElement;
+    root.style.setProperty("--app-sidebar-w", collapsed ? "72px" : "240px");
+    return () => {
+      root.style.removeProperty("--app-sidebar-w");
+    };
+  }, [collapsed]);
 
   const bodyProps: SidebarBodyProps = {
     tree,
