@@ -1,11 +1,20 @@
 import { act, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentViewer } from "./DocumentViewer.tsx";
 
 // Imagem fictícia: chega para testar os gestos (o PDF precisaria do pdf.js).
 const doc = { kind: "image", url: "data:image/png;base64,AAAA", fileName: "exemplo.png" } as never;
 
 describe("Visualizador do documento — gestos (2026-12-08)", () => {
+  // O jsdom não tem `scrollTo` (o zoom no cursor reposiciona a folha no frame seguinte).
+  const original = Element.prototype.scrollTo;
+  beforeEach(() => {
+    Element.prototype.scrollTo = vi.fn() as never;
+  });
+  afterEach(() => {
+    Element.prototype.scrollTo = original;
+  });
+
   it("roda sozinha não faz zoom (percorre); Ctrl + roda / pinçar faz zoom e não deixa o navegador ampliar a página", () => {
     render(<DocumentViewer document={doc} />);
     const pages = screen.getByLabelText(/Páginas do documento/);
