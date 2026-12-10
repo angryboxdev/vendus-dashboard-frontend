@@ -1,7 +1,7 @@
 import { InvoiceNotConfirmableError } from "../../domain/entities/errors.ts";
 import type { Category, FinanceInvoice, Supplier } from "../../domain/entities/invoice.ts";
 import { hasLinesToCategorize, reviewIssues, supplierWithSameNif } from "../../domain/services/review.ts";
-import { batchExclusion } from "../../domain/services/batch-confirm.ts";
+import { batchExclusion, type BatchExclusion } from "../../domain/services/batch-confirm.ts";
 import { canRegisterPayment, PaymentNotAllowedError, type RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
 import type { InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import type {
@@ -15,6 +15,7 @@ import type {
   ReadInvoiceLinesPort,
   DeleteDraftInvoicePort,
   BatchConfirmPort,
+  BatchPrepared,
   BatchConfirmResult,
 } from "../../domain/ports/in/finance.ports.ts";
 import type { InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
@@ -131,14 +132,21 @@ export class BatchConfirmUseCase implements BatchConfirmPort {
     this.confirm = confirm;
   }
 
-  async prepare(pendingLines: ReadonlySet<string>): Promise<{ ready: FinanceInvoice[]; heldBack: number }> {
+  async prepare(pendingLines: ReadonlySet<string>): Promise<BatchPrepared> {
     const before = await this.api.list();
     const worthSuggesting = before.filter((i) => hasLinesToCategorize(i) && i.readSource === "qr_at" && i.supplier.id && !pendingLines.has(i.id));
     for (const inv of worthSuggesting) await this.api.suggestCategories(inv.id).catch(() => []);
     const all = await this.api.list();
     const toReview = all.filter((i) => i.reviewStatus === "to_review");
-    const ready = toReview.filter((i) => batchExclusion(i, { pendingLines, all }) === null);
-    return { ready, heldBack: toReview.length - ready.length };
+    const ready: FinanceInvoice[] = [];
+    const reasons = new Map<BatchExclusion, number>();
+    for (const i of toReview) {
+      const why = batchExclusion(i, { pendingLines, all });
+      if (why === null) ready.push(i);
+      else reasons.set(why, (reasons.get(why) ?? 0) + 1);
+    }
+    const heldBackReasons = [...reasons].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count);
+    return { ready, heldBack: toReview.length - ready.length, heldBackReasons };
   }
 
   /**

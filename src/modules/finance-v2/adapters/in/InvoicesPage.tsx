@@ -88,7 +88,7 @@ export function InvoicesPage() {
     return sortByArrival(invoices.filter((i) => i.reviewStatus === "to_review" && !hidden.has(i.id)));
   }, [invoices, hiddenKey]);
   const attention = useMemo(() => documents.filter(needsAttention), [documents]);
-  // «Confirmar as prontas»: faturas com linhas ainda a ler ficam de fora; as linhas sem categoria podem
+  // «Rever todas»: faturas com linhas ainda a ler ficam de fora; as linhas sem categoria podem
   // ganhar a sugestão ao preparar, por isso contam para mostrar o botão (o número exato sai na janela).
   const pendingLines = useMemo(() => new Set(documents.filter((d) => d.status === "ready" && d.linesPending && d.invoiceId).map((d) => d.invoiceId!)), [documents]);
   const batchCount = useMemo(() => toReview.filter((i) => [null, "lines_uncategorized"].includes(batchExclusion(i, { pendingLines, all: invoices }))).length, [toReview, pendingLines, invoices]);
@@ -363,7 +363,7 @@ export function InvoicesPage() {
   );
 }
 
-/** Progresso e resultado de «Confirmar as prontas» (em segundo plano). */
+/** Progresso e resultado de «Rever todas» (em segundo plano). */
 function BatchRunBanner({ state, onDismiss, invoices }: { state: BatchRunState; onDismiss: () => void; invoices: FinanceInvoice[] }) {
   if (state.running) {
     return (
@@ -413,7 +413,7 @@ function ReviewInbox({
   onRetry: (docId: string) => void;
   onManual: (docId: string) => void;
   onAdd: () => void;
-  /** Quantas podem entrar em «Confirmar as prontas» (o número exato sai ao preparar). */
+  /** Quantas podem entrar em «Rever todas» (o número exato sai ao preparar). */
   batchCount: number;
   onBatch: () => void;
 }) {
@@ -453,12 +453,11 @@ function ReviewInbox({
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle px-4 py-3">
             <p className="text-sm text-ink-secondary">{invoices.length} {invoices.length === 1 ? "fatura lida, à espera" : "faturas lidas, à espera"} de confirmação</p>
             <div className="flex flex-wrap items-center gap-2">
-              {batchCount > 0 && (
-                <Button variant="secondary" size="sm" icon={<IconCheck size={14} />} onClick={onBatch}>
-                  Confirmar as prontas
-                </Button>
-              )}
-              <Button variant="primary" size="sm" onClick={() => onOpen(invoices[0]!.id)}>Rever {invoices.length === 1 ? "" : `as ${invoices.length}`}</Button>
+              {/* «Rever todas» (2026-12-10): confirma de uma vez só as 100% prontas; a janela diz porque ficam as outras. */}
+              <Button variant="primary" size="sm" icon={<IconCheck size={14} />} onClick={onBatch}>
+                Rever todas{batchCount > 0 ? ` (${batchCount} ${batchCount === 1 ? "pronta" : "prontas"})` : ""}
+              </Button>
+              <Button variant="secondary" size="sm" onClick={() => onOpen(invoices[0]!.id)}>Uma a uma</Button>
             </div>
           </div>
           <ul>

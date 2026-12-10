@@ -172,10 +172,12 @@ describe("«Confirmar as prontas» (2026-12-06)", () => {
     const api = new InMemoryInvoiceApiAdapter(store);
     const uc = new BatchConfirmUseCase(api, new ConfirmInvoiceUseCase(api));
     const toReviewBefore = store.invoices.filter((i) => i.reviewStatus === "to_review").length;
-    const { ready, heldBack } = await uc.prepare(new Set());
+    const prepared = await uc.prepare(new Set());
+    const { ready, heldBack } = prepared;
     expect(ready.length).toBeGreaterThan(0);
     expect(ready.every((i) => i.readSource === "qr_at" && i.supplier.id)).toBe(true);
     expect(ready.length + heldBack).toBe(toReviewBefore);
+    expect(prepared.heldBackReasons.reduce((a, r) => a + r.count, 0)).toBe(heldBack);
     // A que tem linhas a ler fica de fora, mesmo que cumpra o resto.
     const [first, ...rest] = ready;
     const r = await uc.execute(ready.map((i) => i.id), new Set([first!.id]));

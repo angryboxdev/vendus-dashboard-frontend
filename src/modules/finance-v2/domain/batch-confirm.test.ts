@@ -24,8 +24,13 @@ describe("«Confirmar as prontas» — quem entra no lote (2026-12-06)", () => {
     expect(batchExclusion(invoice({ lines: [line(10_000, "cat-ing"), line(2_300, null, "Água")] }), ctx())).toBe("lines_uncategorized");
   });
 
+  it("entra: lida pelo modelo do fornecedor (sem IA, ao cêntimo) — 2026-12-10", () => {
+    expect(batchExclusion(invoice({ readSource: "layout" }), ctx())).toBeNull();
+  });
+
   it("fica de fora: lida pela IA, fornecedor novo, com aviso, linhas a ler, já confirmada", () => {
     expect(batchExclusion(invoice({ readSource: "ai" }), ctx())).toBe("not_qr");
+    expect(batchExclusion(invoice({ readSource: "unknown" }), ctx())).toBe("not_qr");
     expect(batchExclusion(invoice({ supplier: { id: null, name: "Nova", nif: "509999999" } }), ctx())).toBe("new_supplier");
     expect(batchExclusion(invoice({ lowConfidenceFields: ["dueDate"] }), ctx())).toBe("issues");
     expect(batchExclusion(invoice({ possibleDuplicateOf: "x" }), ctx())).toBe("issues");

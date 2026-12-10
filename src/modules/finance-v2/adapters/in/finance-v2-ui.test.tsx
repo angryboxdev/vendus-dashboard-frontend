@@ -130,7 +130,7 @@ describe("«Confirmar as prontas» na lista (2026-12-06)", () => {
         </MemoryRouter>
       </FinanceV2Provider>,
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Confirmar as prontas" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Rever todas/ }));
     const dialog = await screen.findByRole("dialog");
     const confirm = await within(dialog).findByRole("button", { name: /^Confirmar (1 fatura|as \d+)$/ });
     expect(dialog).toHaveTextContent(/ficam para rever/);

@@ -1,3 +1,4 @@
+import type { BatchExclusion } from "../../services/batch-confirm.ts";
 import type { Holiday } from "../../entities/holiday.ts";
 import type { RecurrenceContract, RecurrenceDraft, RecurrenceEmployee, RecurrenceOccurrence } from "../../entities/recurrence.ts";
 import type { RecurrenceMonth } from "../../services/recurrence-month.ts";
@@ -195,7 +196,7 @@ export interface ListHolidaysPort {
 
 /** «Confirmar as prontas» (2026-12-06): preparar o lote (sugere categorias e revê) e confirmar. */
 export interface BatchConfirmPort {
-  prepare(pendingLines: ReadonlySet<string>): Promise<{ ready: FinanceInvoice[]; heldBack: number }>;
+  prepare(pendingLines: ReadonlySet<string>): Promise<BatchPrepared>;
   execute(ids: readonly string[], pendingLines: ReadonlySet<string>, onProgress?: (done: number, total: number) => void): Promise<BatchConfirmResult>;
 }
 export interface BatchConfirmResult {
@@ -212,4 +213,11 @@ export interface DeleteDraftInvoicePort {
 
 export interface SuggestCategoriesPort {
   execute(invoiceId: string): Promise<Array<{ lineId: string; categoryId: string }>>;
+}
+
+/** Lote de «Rever todas»: as prontas e, das outras, quantas ficam de fora por cada motivo. */
+export interface BatchPrepared {
+  ready: FinanceInvoice[];
+  heldBack: number;
+  heldBackReasons: Array<{ reason: BatchExclusion; count: number }>;
 }
