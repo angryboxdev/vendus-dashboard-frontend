@@ -60,7 +60,8 @@ export function useReviewDraft(id: string | null) {
       await mod.confirmInvoice.execute(current);
       return isConfirmed ? null : position.nextId;
     } catch (e) {
-      setError(e instanceof InvoiceNotConfirmableError ? e.reasons.join(" · ") : "Não foi possível confirmar. Tente de novo.");
+      // O motivo do servidor (ex.: valores que não fecham, documento já registado) — nunca escondê-lo.
+      setError(e instanceof InvoiceNotConfirmableError ? e.reasons.join(" · ") : e instanceof Error && e.message ? `Não foi possível confirmar: ${e.message}` : "Não foi possível confirmar. Tente de novo.");
       return false;
     } finally {
       setBusy(false);
