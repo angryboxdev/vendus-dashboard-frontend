@@ -318,12 +318,17 @@ describe("Linha → pedido (o servidor recalcula pelo preço sem IVA × quantida
     expect(toPayloadLine({ ...base, quantity: 9, unitCents: 192, vatRate: 6, totalCents: 1_836 })).toEqual({ description: "Consumo de água", quantity: 9, unitCostWithoutVat: 192, vatRate: 6, vatAmount: 108, totalWithVat: 1_836, costCenterCategoryId: "c1" });
   });
   it("valor da linha mudado no ecrã (preço = total com IVA) → preço sem IVA tirado do total, com 6 casas", () => {
-    const p = toPayloadLine({ ...base, quantity: 9, unitCents: 1_836, vatRate: 6, totalCents: 1_836 });
+    const p = toPayloadLine({ ...base, quantity: 9, unitCents: 1_836, vatRate: 6, totalCents: 1_836, valueEdited: true });
     expect(p).toMatchObject({ quantity: 9, unitCostWithoutVat: 192, unitPriceText: "1,924444", vatAmount: 104, totalWithVat: 1_836 });
     expect(Math.round(9 * 1.924444 * 100)).toBe(1_732);
   });
   it("quantidade 1 com o total com IVA no preço → não cobra o IVA duas vezes", () => {
-    expect(toPayloadLine({ ...base, quantity: 1, unitCents: 1_230, vatRate: 23, totalCents: 1_230 })).toMatchObject({ unitCostWithoutVat: 1_000, unitPriceText: "10,000000", vatAmount: 230 });
+    expect(toPayloadLine({ ...base, quantity: 1, unitCents: 1_230, vatRate: 23, totalCents: 1_230, valueEdited: true })).toMatchObject({ unitCostWithoutVat: 1_000, unitPriceText: "10,000000", vatAmount: 230 });
+  });
+  it("linha com desconto (3 × 37,17 € − 53,67 €; total 71,15 €) vinda do servidor → vai tal como está (o servidor recalcula com o desconto)", () => {
+    const p = toPayloadLine({ ...base, quantity: 3, unitCents: 3_717, vatRate: 23, totalCents: 7_115 });
+    expect(p).toMatchObject({ quantity: 3, unitCostWithoutVat: 3_717, totalWithVat: 7_115 });
+    expect(p).not.toHaveProperty("unitPriceText");
   });
   it("sem IVA (0%), preço igual ao total → vai tal como está", () => {
     expect(toPayloadLine({ ...base, quantity: 1, unitCents: 2_267, vatRate: 0, totalCents: 2_267 })).toMatchObject({ unitCostWithoutVat: 2_267, vatAmount: 0 });

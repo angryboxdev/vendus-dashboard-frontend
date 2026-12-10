@@ -441,10 +441,10 @@ function LinesTable({ invoice: i, categories, onLocate, onHover, activeLineId, c
     setBusy(true);
     setError(null);
     try {
-      await onSaveLine({ ...editing.line, totalCents: cents, unitCents: cents });
+      await onSaveLine({ ...editing.line, totalCents: cents, unitCents: cents, valueEdited: true });
       setEditing(null);
     } catch (e) {
-      setError(e instanceof InvoiceNotConfirmableError ? e.reasons.join(" · ") : "Não foi possível guardar.");
+      setError(e instanceof InvoiceNotConfirmableError ? e.reasons.join(" · ") : e instanceof Error && e.message ? `Não foi possível guardar: ${e.message}` : "Não foi possível guardar.");
     } finally {
       setBusy(false);
     }
