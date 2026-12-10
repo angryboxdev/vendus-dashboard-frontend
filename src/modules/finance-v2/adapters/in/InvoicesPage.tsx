@@ -23,7 +23,7 @@ import {
   Tabs,
 } from "../../../../components/ui/index.ts";
 import type { FinanceInvoice } from "../../domain/entities/invoice.ts";
-import { inPeriod, periodLabel, shiftPeriod } from "../../domain/entities/period.ts";
+import { inPeriod, periodLabel, shiftPeriod, type Period } from "../../domain/entities/period.ts";
 import { outstandingCents } from "../../domain/entities/payment-state.ts";
 import { needsAttention, RECEIVED_STATUS_LABEL, ACCEPTED_TYPES, type ReceivedDocument } from "../../domain/entities/received-document.ts";
 import { reviewIssues } from "../../domain/services/review.ts";
@@ -65,7 +65,8 @@ export function InvoicesPage() {
   const cameraInput = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [search, setSearch] = useState("");
-  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("all");
+  // Abre em «Por pagar» (pedido de 2026-12-10).
+  const [paymentFilter, setPaymentFilter] = useState<PaymentFilter>("open");
   // Ordenar por qualquer coluna (pedido de 2026-12-04); «Lançada em» = ordem de lançamento.
   const [sort, setSort] = useState<{ key: InvoiceSortKey; dir: SortDir }>({ key: "issueDate", dir: "desc" });
   const [basis, setBasis] = useState<PeriodBasis>("issue");
@@ -92,11 +93,11 @@ export function InvoicesPage() {
   const pendingLines = useMemo(() => new Set(documents.filter((d) => d.status === "ready" && d.linesPending && d.invoiceId).map((d) => d.invoiceId!)), [documents]);
   const batchCount = useMemo(() => toReview.filter((i) => [null, "lines_uncategorized"].includes(batchExclusion(i, { pendingLines, all: invoices }))).length, [toReview, pendingLines, invoices]);
   const [batchOpen, setBatchOpen] = useState(false);
-  // Abre em «Por rever» quando há algo para rever (decidido depois de carregar).
+  // Abre sempre em «Todas» (pedido de 2026-12-10); «Por rever» mostra o número e abre-se com um clique.
   // O separador fica no URL (?tab=todas | por-rever) para se poder ligar diretamente a ele.
   const [params, setParams] = useSearchParams();
   const tabParam = params.get("tab");
-  const tab: Tab = tabParam === "todas" ? "all" : tabParam === "por-rever" ? "review" : toReview.length > 0 || attention.length > 0 ? "review" : "all";
+  const tab: Tab = tabParam === "todas" ? "all" : tabParam === "por-rever" ? "review" : "all";
   const setTab = (t: Tab) => setParams((p) => { p.set("tab", t === "all" ? "todas" : "por-rever"); return p; }, { replace: true });
   const today = todayYmd();
   const categoryName = (id: string | null, lines: FinanceInvoice["lines"] = []) => {
@@ -270,6 +271,9 @@ export function InvoicesPage() {
                     // Faturas e recorrências (2026-12-06); as notas de crédito não vencem.
                     items={payables.items.filter((i) => i.kind !== "credit_note" && (!search.trim() || `${i.payeeName} ${i.reference}`.toLowerCase().includes(search.trim().toLowerCase())))}
                     today={payables.today}
+                    // Abre no mês da lista; o mês navegado no calendário passa a ser o da lista (2026-12-10).
+                    initialAnchor={anchorOfPeriod(period, payables.today)}
+                    onAnchorChange={(a) => setPeriod({ kind: "month", year: Number(a.slice(0, 4)), index: Number(a.slice(5, 7)) })}
                     // Uma recorrência abre a página de Recorrências (ainda a anterior); o resto, a ficha da fatura.
                     onOpen={(i) => navigate(i.kind === "occurrence" ? "/financial/recurrences" : mod.paths.sheet(i.sourceId))}
                     onPay={setPaying}
@@ -506,4 +510,14 @@ function SortTh({ label, col, sort, onSort, align, title }: { label: string; col
       </button>
     </th>
   );
+}
+
+/** Dia em que o calendário abre para o período da lista: hoje, se estiver nele; senão o dia 1 do primeiro mês. */
+function anchorOfPeriod(period: Period, today: string): string {
+  const firstMonth = period.kind === "month" ? period.index : period.kind === "quarter" ? (period.index - 1) * 3 + 1 : 1;
+  const months = period.kind === "month" ? 1 : period.kind === "quarter" ? 3 : 12;
+  const ty = Number(today.slice(0, 4));
+  const tm = Number(today.slice(5, 7));
+  if (ty === period.year && tm >= firstMonth && tm < firstMonth + months) return today;
+  return `${period.year}-${String(firstMonth).padStart(2, "0")}-01`;
 }

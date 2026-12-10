@@ -17,14 +17,22 @@ import { DayPanel, OverdueBand, PeriodSummary, type Selection } from "./calendar
  * e o mapa + semana foram experimentados e retirados). Sem saldo previsto (2026-12-06, decisão do
  * utilizador: num restaurante o dinheiro entra todos os dias, sem entradas programadas — só as saídas).
  */
-export function PaymentCalendarView({ items, today, onOpen, onPay }: {
+export function PaymentCalendarView({ items, today, initialAnchor, onAnchorChange, onOpen, onPay }: {
   items: PayableItem[];
   today: string;
+  /** Dia em que abre (ex.: o mês da lista de faturas); sem ele, hoje. */
+  initialAnchor?: string;
+  /** Avisado quando se muda de mês/semana, para o ecrã que o contém acompanhar. */
+  onAnchorChange?: (anchor: string) => void;
   onOpen: (i: PayableItem) => void;
   onPay: (items: PayableItem[]) => void;
 }) {
   const [scope, setScope] = useState<CalendarScope>("month");
-  const [anchor, setAnchor] = useState(today);
+  const [anchor, setAnchorState] = useState(initialAnchor ?? today);
+  const setAnchor = (a: string) => {
+    setAnchorState(a);
+    onAnchorChange?.(a);
+  };
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [showPaid, setShowPaid] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);

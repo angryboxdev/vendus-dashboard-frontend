@@ -45,6 +45,7 @@ export function ImportModal({
   const [bankName, setBankName] = useState(contextBankName ?? "");
   const [accountNumber, setAccountNumber] = useState(contextAccountIdentifier ?? "");
   const [openingBalance, setOpeningBalance] = useState("");
+  const [balancesFromAccount, setBalancesFromAccount] = useState(false);
   const [closingBalance, setClosingBalance] = useState("");
   const [periodStart, setPeriodStart] = useState("");
   const [periodEnd, setPeriodEnd] = useState("");
@@ -113,7 +114,8 @@ export function ImportModal({
     setPreviewing(true);
     setPreviewError(null);
     try {
-      const preview: StatementPreview = await api.previewStatement(selectedFile);
+      const preview: StatementPreview = await api.previewStatement(selectedFile, bankAccountId);
+      setBalancesFromAccount(preview.balancesFromAccount === true);
       if (!inAccountContext) {
         if (preview.bankName) setBankName(preview.bankName);
         if (preview.accountNumber) setAccountNumber(preview.accountNumber);
@@ -350,6 +352,12 @@ export function ImportModal({
             )}
             {!pdfPreview && (
             <>
+            {balancesFromAccount && (
+              <p className="rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                Este ficheiro não traz saldos: foram calculados a partir do último extrato desta conta. Pode importar só parte do
+                mês — os movimentos que já estiverem na conta não se repetem quando importar o mês inteiro.
+              </p>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelCls}>Saldo inicial (€) *</label>
