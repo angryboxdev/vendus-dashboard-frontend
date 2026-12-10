@@ -70,14 +70,37 @@ export class HttpLiveFinanceSource extends HttpReadOnlyFinanceSource {
 
 // ── Comandos para o servidor (o mesmo formato da página atual) ──
 
-const toPayloadLine = (l: InvoiceLine) => {
+/**
+ * Linha → pedido. O servidor recalcula a linha pelo preço SEM IVA × quantidade. Quando o valor da linha
+ * foi mudado no ecrã, o preço passa a ser o valor com IVA (`unitCents = totalCents`): mandá-lo como preço
+ * sem IVA cobraria o IVA duas vezes (e × quantidade). Nesse caso o preço sem IVA sai do total da linha.
+ * Exportada para os testes.
+ */
+export const toPayloadLine = (l: InvoiceLine) => {
   const net = Math.round(l.quantity * l.unitCents);
+  const priceIsNet = l.quantity > 0 && (l.totalCents === 0 || (l.vatRate > 0 ? net < l.totalCents : net === l.totalCents));
+  if (priceIsNet) {
+    return {
+      description: l.description.trim(),
+      quantity: l.quantity,
+      unitCostWithoutVat: l.unitCents,
+      vatRate: l.vatRate,
+      vatAmount: l.totalCents - net,
+      totalWithVat: l.totalCents,
+      costCenterCategoryId: l.categoryId,
+    };
+  }
+  const quantity = l.quantity > 0 ? l.quantity : 1;
+  const lineNet = Math.round(l.totalCents / (1 + l.vatRate / 100));
+  const unit = lineNet / quantity / 100;
   return {
     description: l.description.trim(),
-    quantity: l.quantity,
-    unitCostWithoutVat: l.unitCents,
+    quantity,
+    unitCostWithoutVat: Math.round(lineNet / quantity),
+    // Preço com 6 casas: «9 × 1,924444» dá a base certa (17,32 €), o que 1,92 € não dá.
+    unitPriceText: unit.toFixed(6).replace(".", ","),
     vatRate: l.vatRate,
-    vatAmount: l.totalCents - net,
+    vatAmount: l.totalCents - lineNet,
     totalWithVat: l.totalCents,
     costCenterCategoryId: l.categoryId,
   };
