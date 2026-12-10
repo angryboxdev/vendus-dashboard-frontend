@@ -32,8 +32,9 @@ import type {
 const BASE = "/api/bank-statements";
 
 export class HttpBankStatementsApiAdapter implements BankStatementsApiPort {
-  async previewStatement(file: File): Promise<StatementPreview> {
+  async previewStatement(file: File, bankAccountId?: string): Promise<StatementPreview> {
     const fd = new FormData();
+    if (bankAccountId) fd.append("bankAccountId", bankAccountId);
     fd.append("file", file);
     return apiPostFormData(`${BASE}/preview`, fd);
   }

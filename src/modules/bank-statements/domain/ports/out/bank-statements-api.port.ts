@@ -39,6 +39,8 @@ export interface GetStatementParams {
 }
 
 export interface StatementPreview {
+  /** Ficheiro sem saldos (extrato parcial): saldos calculados a partir dos extratos anteriores da conta. */
+  balancesFromAccount?: boolean;
   bankName: string | null;
   accountNumber: string | null;
   openingBalance: number | null;  // cents
@@ -64,7 +66,8 @@ export interface StatementPreview {
 
 export interface BankStatementsApiPort {
   /** Parse file without saving — returns detected metadata. */
-  previewStatement(file: File): Promise<StatementPreview>;
+  /** `bankAccountId`: para um extrato parcial sem saldos, os saldos saem do que a conta já tem. */
+  previewStatement(file: File, bankAccountId?: string): Promise<StatementPreview>;
 
   /** Upload CSV/XLSX file + metadata. */
   importStatement(formData: FormData): Promise<ImportStatementResult>;

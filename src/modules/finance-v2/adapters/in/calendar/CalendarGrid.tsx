@@ -38,7 +38,6 @@ export function CalendarGrid({ cal, holidays, selectedDay, onSelectDay, showPaid
                 week ? "min-h-[320px]" : "min-h-[112px]",
                 k % 7 > 0 ? "border-l" : "",
                 k >= 7 ? "border-t" : "",
-                d.load ? `fv2-heat-${d.load}` : "",
                 d.inScope ? "" : "opacity-45",
                 selectedDay === d.date ? "ring-2 ring-inset ring-brand-500" : "hover:bg-white/40",
               ].join(" ")}
