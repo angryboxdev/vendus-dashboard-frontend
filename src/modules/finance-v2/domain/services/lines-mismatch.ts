@@ -123,11 +123,12 @@ export function applyMismatchFix(invoice: FinanceInvoice, fix: MismatchFix, newL
       };
       return { ...invoice, lines: [...invoice.lines, line] };
     }
+    // Só o total com IVA muda: o preço unitário é sem IVA (e o servidor recalcula a linha).
     case "gross_up_lines":
-      return { ...invoice, lines: invoice.lines.map((l) => ({ ...l, totalCents: gross(l.totalCents, l.vatRate), unitCents: gross(l.unitCents, l.vatRate) })) };
+      return { ...invoice, lines: invoice.lines.map((l) => ({ ...l, totalCents: gross(l.totalCents, l.vatRate) })) };
     case "adjust_last_line": {
       const last = invoice.lines.at(-1)!;
-      return { ...invoice, lines: invoice.lines.map((l) => (l.id === last.id ? { ...l, totalCents: l.totalCents + fix.amountCents, unitCents: l.unitCents + fix.amountCents } : l)) };
+      return { ...invoice, lines: invoice.lines.map((l) => (l.id === last.id ? { ...l, totalCents: l.totalCents + fix.amountCents } : l)) };
     }
   }
 }

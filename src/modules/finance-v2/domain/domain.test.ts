@@ -259,6 +259,8 @@ describe("Linhas que não batem com o total — diagnóstico e correção", () =
     expect(d.cause).toBe("net_lines");
     const fixed = applyMismatchFix(inv, d.fixes[0]!, "x");
     expect(fixed.lines.map((x) => x.totalCents)).toEqual([12_300, 7_380]);
+    // O preço unitário é sem IVA: não se mexe (antes ficava com o IVA e o servidor cobrava-o duas vezes).
+    expect(fixed.lines.map((x) => x.unitCents)).toEqual([10_000, 6_000]);
     expect(diagnoseLinesMismatch(fixed)).toBeNull();
   });
 

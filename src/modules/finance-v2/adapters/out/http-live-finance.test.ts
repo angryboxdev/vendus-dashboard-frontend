@@ -26,7 +26,7 @@ vi.mock("../../../../lib/api.ts", () => ({ ...api, ApiError }));
 
 import type { FinanceInvoice } from "../../domain/entities/invoice.ts";
 import { StockReviewRemovalRequiredError } from "../../domain/entities/errors.ts";
-import { HttpLiveBankSuggestionsAdapter, HttpLiveFinanceSource, HttpLiveIntakeAdapter, HttpLiveInvoiceApiAdapter, HttpScreenSwitchAdapter, toLiveInvoice } from "./http-live-finance.adapters.ts";
+import { HttpLiveBankSuggestionsAdapter, HttpLiveFinanceSource, HttpLiveIntakeAdapter, HttpLiveInvoiceApiAdapter, HttpScreenSwitchAdapter, toLiveInvoice, toPayloadLine } from "./http-live-finance.adapters.ts";
 import { GetScreenSwitchUseCase } from "../../application/use-cases/screen-switch.use-cases.ts";
 
 const dto = (over: Record<string, unknown> = {}) => ({
@@ -309,5 +309,23 @@ describe("Lista rápida (2026-12-06)", () => {
     release();
     await vi.waitFor(() => expect(notified).toBe(1));
     expect((await adapter.list())[0]!.supplier.name).toBe("Nome Novo");
+  });
+});
+
+describe("Linha → pedido (o servidor recalcula pelo preço sem IVA × quantidade)", () => {
+  const base = { id: "l1", description: "Consumo de água", categoryId: "c1" };
+  it("preço sem IVA coerente com o total → vai tal como está", () => {
+    expect(toPayloadLine({ ...base, quantity: 9, unitCents: 192, vatRate: 6, totalCents: 1_836 })).toEqual({ description: "Consumo de água", quantity: 9, unitCostWithoutVat: 192, vatRate: 6, vatAmount: 108, totalWithVat: 1_836, costCenterCategoryId: "c1" });
+  });
+  it("valor da linha mudado no ecrã (preço = total com IVA) → preço sem IVA tirado do total, com 6 casas", () => {
+    const p = toPayloadLine({ ...base, quantity: 9, unitCents: 1_836, vatRate: 6, totalCents: 1_836 });
+    expect(p).toMatchObject({ quantity: 9, unitCostWithoutVat: 192, unitPriceText: "1,924444", vatAmount: 104, totalWithVat: 1_836 });
+    expect(Math.round(9 * 1.924444 * 100)).toBe(1_732);
+  });
+  it("quantidade 1 com o total com IVA no preço → não cobra o IVA duas vezes", () => {
+    expect(toPayloadLine({ ...base, quantity: 1, unitCents: 1_230, vatRate: 23, totalCents: 1_230 })).toMatchObject({ unitCostWithoutVat: 1_000, unitPriceText: "10,000000", vatAmount: 230 });
+  });
+  it("sem IVA (0%), preço igual ao total → vai tal como está", () => {
+    expect(toPayloadLine({ ...base, quantity: 1, unitCents: 2_267, vatRate: 0, totalCents: 2_267 })).toMatchObject({ unitCostWithoutVat: 2_267, vatAmount: 0 });
   });
 });
