@@ -290,7 +290,7 @@ export function DetailSection({ invoice, categories, onLines, onFix, onLocate, o
                 <IconTrash size={16} />
               </button>
               <CategorySelect value={l.categoryId} categories={categories} invalid={l.addedToReconcile && !l.categoryId} onChange={(categoryId) => setLine(l.id, { categoryId })} />
-              <MoneyInput cents={l.totalCents} onChange={(totalCents) => setLine(l.id, { totalCents, unitCents: totalCents })} />
+              <MoneyInput cents={l.totalCents} onChange={(totalCents) => setLine(l.id, { totalCents, unitCents: totalCents, valueEdited: true })} />
             </div>
           ))}
           <Button size="sm" variant="tertiary" icon={<IconPlus size={14} />} onClick={() => onLines([...invoice.lines, { id: `line-${Date.now()}`, description: "", quantity: 1, unitCents: 0, vatRate: 23, totalCents: 0, categoryId: invoice.categoryId }])}>
@@ -414,7 +414,7 @@ function CompactLines({ invoice, categories, onLines, onLocate, onHover, activeL
                     onChange={(e) => setLine(l.id, { description: e.target.value })}
                   />
                   <CategorySelect value={l.categoryId} categories={categories} invalid={l.addedToReconcile && !l.categoryId} onChange={(categoryId) => setLine(l.id, { categoryId })} />
-                  <MoneyInput cents={l.totalCents} onChange={(totalCents) => setLine(l.id, { totalCents, unitCents: totalCents })} />
+                  <MoneyInput cents={l.totalCents} onChange={(totalCents) => setLine(l.id, { totalCents, unitCents: totalCents, valueEdited: true })} />
                   <button type="button" aria-label="Remover linha" className="rounded-lg p-2 text-ink-muted hover:bg-white hover:text-red-700" onClick={() => { onLines(invoice.lines.filter((x) => x.id !== l.id)); setEditing(null); }}>
                     <IconTrash size={16} />
                   </button>

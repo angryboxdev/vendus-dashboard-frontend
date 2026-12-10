@@ -71,15 +71,15 @@ export class HttpLiveFinanceSource extends HttpReadOnlyFinanceSource {
 // ── Comandos para o servidor (o mesmo formato da página atual) ──
 
 /**
- * Linha → pedido. O servidor recalcula a linha pelo preço SEM IVA × quantidade. Quando o valor da linha
- * foi mudado no ecrã, o preço passa a ser o valor com IVA (`unitCents = totalCents`): mandá-lo como preço
- * sem IVA cobraria o IVA duas vezes (e × quantidade). Nesse caso o preço sem IVA sai do total da linha.
- * Exportada para os testes.
+ * Linha → pedido. O servidor recalcula a linha pelo preço SEM IVA × quantidade (com os textos lidos do
+ * documento: descontos, preços com mais casas). Linha como veio do servidor → segue tal como está (o
+ * preço pode ser o de antes do desconto: quantidade × preço > total NÃO quer dizer que traga IVA).
+ * Linha com o valor escrito no ecrã (`valueEdited`) ou acrescentada para acertar → o preço sem IVA sai do
+ * total (6 casas). Exportada para os testes.
  */
 export const toPayloadLine = (l: InvoiceLine) => {
   const net = Math.round(l.quantity * l.unitCents);
-  const priceIsNet = l.quantity > 0 && (l.totalCents === 0 || (l.vatRate > 0 ? net < l.totalCents : net === l.totalCents));
-  if (priceIsNet) {
+  if (!l.valueEdited && !l.addedToReconcile) {
     return {
       description: l.description.trim(),
       quantity: l.quantity,

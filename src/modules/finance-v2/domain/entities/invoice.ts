@@ -35,6 +35,12 @@ export interface InvoiceLine {
    * fica fora do Stock. Fica registada no histórico.
    */
   addedToReconcile?: boolean;
+  /**
+   * O valor da linha foi escrito no ecrã (o preço passa a ser o total com IVA). Ao gravar, o preço sem
+   * IVA sai do total. Sem esta marca, a linha segue com o preço lido do documento e o servidor recalcula-a
+   * com os textos do documento (descontos, preços com mais casas) — nunca se adivinha pelo valor.
+   */
+  valueEdited?: boolean;
 }
 
 export interface FinanceInvoice {
