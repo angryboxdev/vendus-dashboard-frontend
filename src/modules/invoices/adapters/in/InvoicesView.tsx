@@ -966,6 +966,7 @@ function InvoiceDetailDrawer({
   // Invoice completo (com classificationSummary calculado a partir das linhas reais)
   const [fullInvoice, setFullInvoice] = useState<InvoiceDTO | null>(null);
   const [undoingPaid, setUndoingPaid] = useState(false);
+  const [undoPaidError, setUndoPaidError] = useState<string | null>(null);
   const [showUndoPaidConfirm, setShowUndoPaidConfirm] = useState(false);
   const [editingNumber, setEditingNumber] = useState(false);
   const [editNumberValue, setEditNumberValue] = useState("");
@@ -1591,7 +1592,7 @@ function InvoiceDetailDrawer({
                                 </button>
                                 <button
                                   disabled={undoingPaid}
-                                  onClick={() => setShowUndoPaidConfirm(true)}
+                                  onClick={() => { setUndoPaidError(null); setShowUndoPaidConfirm(true); }}
                                   className="flex-1 rounded-md border border-red-200 px-3 py-1.5 text-xs font-medium text-red-500 hover:bg-red-50 disabled:opacity-50"
                                 >
                                   {undoingPaid ? "A desfazer…" : "Desfazer"}
@@ -2417,6 +2418,11 @@ function InvoiceDetailDrawer({
                 pagamento registado será removido. Esta ação não pode ser
                 desfeita.
               </p>
+              {undoPaidError && (
+                <p role="alert" className="mt-2 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {undoPaidError}
+                </p>
+              )}
             </div>
             <div className="flex gap-2">
               <button
@@ -2437,6 +2443,9 @@ function InvoiceDetailDrawer({
                     setShowUndoPaidConfirm(false);
                     onInvoiceUpdated?.(updated);
                     qc.invalidateQueries({ queryKey: ["invoices"] });
+                  } catch (e) {
+                    // Ex.: pago pelo banco — o servidor diz que se anula a associação na Conciliação bancária.
+                    setUndoPaidError(e instanceof Error ? e.message : "Não foi possível desfazer o pagamento.");
                   } finally {
                     setUndoingPaid(false);
                   }
