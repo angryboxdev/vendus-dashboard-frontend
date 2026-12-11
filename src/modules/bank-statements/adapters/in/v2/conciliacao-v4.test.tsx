@@ -63,7 +63,7 @@ describe("Conciliação V4 — mês (2026-12-06)", () => {
 
     const probRow = within(list).getByText("TRF GROSSISTA 2").closest("[style]") as HTMLElement;
     // A provável (80 %) não grava: o botão é «Rever…» e abre o painel preenchido (o painel precisa da app toda montada).
-    expect(within(probRow).getByRole("button", { name: "Rever…" })).toHaveAttribute("title", "Abre o painel preenchido para rever");
+    expect(within(probRow).getByRole("button", { name: "Rever…" })).toHaveAttribute("title", "Abre o painel preenchido para rever: FT 0540");
     expect(within(probRow).queryByRole("button", { name: "Confirmar" })).toBeNull();
     expect(api.reconcileMovement).toHaveBeenCalledTimes(1);
   });

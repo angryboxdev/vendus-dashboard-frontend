@@ -146,6 +146,12 @@ Definidos em `domain/entities/bank-statement.ts`:
   «repetir classificação» não tem confiança → nunca é de um clique (abre o painel preenchido). As gravações do
   mês vivem em `use-month-reconciliation.ts` (extraído tal e qual do `MonthDetailView`, partilhado pelas duas
   páginas). O painel (`ClassifyDrawer`) é o de sempre até à fase 2.
+  **Mês mais limpo (2026-12-11, pedido do utilizador):** a linha inteira abre o painel (Enter/Espaço no
+  teclado; saiu o botão «Resolver…», ficam «Confirmar»/«Rever…» das sugestões); descrição completa com quebra
+  de linha em vez de cortar; com o painel aberto ao lado a coluna «Sugestão» sai e «Valor» estreita
+  (`ROW_COMPACT`); o painel **não fecha ao rolar** (substitui a decisão de 2026-12-07 de fechar quando a linha
+  saía do ecrã) — fecha só à mão ou trocando de movimento, e com a linha fora do ecrã mostra «↑ Ir para a
+  linha». A barra lateral recolhe sozinha neste ecrã (`autoCollapsesSidebar`, módulo sidebar).
 
 - **Classificar sem conciliar (2026-10-29)** — o `ClassifyDrawer` tem três separadores: «Classificar» (categoria, fornecedor e IVA para a DRE; `mode: "classify"`, o movimento fica `pendente_de_documento` = «Classificado · aguarda fatura», selo azul «Classificado» na lista; «Remover classificação» envia `mode: "clear"`), «Conciliar com documento» (avisa que a categoria e o IVA da fatura passam a valer) e «Justificar sem documento». Os meses e o ano mostram «x% classificado» (`classifiedPercent`; conciliados + só classificados) ao lado da % conciliada. Nas regras, a justificação «Só classificar — fica à espera da fatura» envia `classifyOnly` (exige categoria; incompatível com recorrência) e o cartão mostra «Só classifica · aguarda fatura».
 - **Movimentos recorrentes que pagam uma recorrência (2026-10-27)** — com «Contrato / Recorrência», «Classificar sempre assim» pede a recorrência a pagar (`useRuleRecurrences`: não encerradas e sem fatura obrigatória; por defeito a da ocorrência escolhida) e cria a regra com `recurrenceId`. Sem ocorrência escolhida, o `MonthDetailView` não classifica: cria a regra com `applyToExisting`, e é o backend que liga este movimento à ocorrência do mês certo (a recorrência diz se é o próprio mês ou o anterior). No ecrã «Movimentos recorrentes» a regra mostra «Paga «recorrência»» e o editor permite ligar/desligar a recorrência (com ela, a justificação é sempre «Contrato / Recorrência»).

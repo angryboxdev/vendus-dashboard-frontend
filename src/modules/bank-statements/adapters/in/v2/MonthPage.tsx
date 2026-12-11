@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { AlertBanner, Button, Dialog, EmptyState, IconCheck, IconRepeat, SearchInput, Skeleton, StatusBadge } from "../../../../../components/ui/index.ts";
 import { ToastContainer, useToast } from "../../../../../components/Toast.tsx";
@@ -13,7 +13,10 @@ import { Confidence, DayCell, Page, ReconBar } from "./parts.tsx";
 import { BANKS_PATH, accountPath, eurC, legacy, monthPath } from "./paths.ts";
 
 type Tab = "pending" | "suggested" | "done";
-const ROW = { gridTemplateColumns: "56px minmax(0,1.3fr) 120px minmax(0,1.5fr) 140px" };
+const ROW = { gridTemplateColumns: "56px minmax(0,1.3fr) 120px minmax(0,1.5fr) 128px" };
+// Com o painel aberto ao lado (2026-12-11): sem a coluna «Sugestão» e «Valor» só com a largura do valor —
+// o espaço vai para a descrição do movimento.
+const ROW_COMPACT = { gridTemplateColumns: "56px minmax(0,1fr) 112px 120px" };
 const FILTERS: Array<{ key: MovementFilter; label: string }> = [{ key: "all", label: "Todos" }, { key: "outflows", label: "Saídas" }, { key: "inflows", label: "Entradas" }, { key: "transfers", label: "Transferências" }];
 const justLabel = (t: string) => (JUSTIFICATION_TYPE_LABELS as Record<string, string>)[t] ?? t;
 
@@ -35,32 +38,24 @@ export function MonthPage() {
   const [tab, setTab] = useState<Tab>("pending");
   const [filter, setFilter] = useState<MovementFilter>("all");
   const [search, setSearch] = useState("");
-  // Painel ao lado: se a linha aberta sai do ecrã, fecha sozinho — exceto com alterações por gravar, em que
-  // fica e mostra «↑ ir para a linha» (2026-12-07). Estado por movimento: muda de linha → recomeça.
+  // Painel ao lado: fica aberto ao rolar a lista (2026-12-11 — antes fechava quando a linha saía do ecrã);
+  // só fecha à mão ou ao abrir outro movimento. Com a linha fora do ecrã mostra «↑ Ir para a linha».
   const openId = r.classifying?.id ?? null;
-  const dirtyRef = useRef<{ id: string | null; dirty: boolean }>({ id: null, dirty: false });
   const [offscreen, setOffscreen] = useState<string | null>(null);
   const goToRow = (id: string) => document.querySelector(`[data-movement-row="${id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   const [confirmAll, setConfirmAll] = useState(false);
   // Painel ao lado em ecrãs largos (≥1280 px); senão em gaveta. Sem `matchMedia` (testes) → gaveta.
   const [wide, setWide] = useState(() => typeof window.matchMedia === "function" && window.matchMedia("(min-width: 1280px)").matches);
-  // Depois do 1.º painel aberto, a coluna da direita fica reservada (vazia quando o painel fecha): a lista
-  // não alarga nem encolhe a cada abrir/fechar (2026-12-07).
-  const [panelSlot, setPanelSlot] = useState(false);
-  if (openId && wide && !panelSlot) setPanelSlot(true);
+  const side = wide && !!r.drawerProps;
   useEffect(() => {
     if (!openId || !wide || typeof IntersectionObserver === "undefined") return;
     const row = document.querySelector(`[data-movement-row="${openId}"]`);
     if (!row) return;
     const obs = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) return setOffscreen((cur) => (cur === openId ? null : cur));
-      const dirty = dirtyRef.current.id === openId && dirtyRef.current.dirty;
-      if (dirty) setOffscreen(openId);
-      else r.drawerProps?.onClose();
+      setOffscreen(entry?.isIntersecting ? null : openId);
     });
     obs.observe(row);
     return () => obs.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openId, wide]);
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
@@ -104,8 +99,8 @@ export function MonthPage() {
 
   const list = (
     <section className="fv2-card overflow-hidden" aria-label="Movimentos do mês">
-      <div className="grid border-b border-line-subtle text-xs font-medium text-ink-secondary" style={ROW}>
-        {["Dia", "Movimento", "Valor", tab === "done" ? "Estado" : "Sugestão", ""].map((h, i) => <span key={i} className={`px-3 py-2 ${i === 0 ? "text-center" : i === 2 ? "text-right" : ""}`}>{h}</span>)}
+      <div className="grid border-b border-line-subtle text-xs font-medium text-ink-secondary" style={side ? ROW_COMPACT : ROW}>
+        {["Dia", "Movimento", "Valor", ...(side ? [] : [tab === "done" ? "Estado" : "Sugestão"]), ""].map((h, i) => <span key={i} className={`px-3 py-2 ${i === 0 ? "text-center" : i === 2 ? "text-right" : ""}`}>{h}</span>)}
       </div>
       {r.isLoading ? (
         <div className="space-y-2 p-3">{[0, 1, 2].map((k) => <Skeleton key={k} className="h-10 w-full" />)}</div>
@@ -121,11 +116,13 @@ export function MonthPage() {
           const active = r.classifying?.id === m.id;
           const debit = m.movementType === "debit";
           return (
-            <div key={m.id} data-movement-row={m.id} aria-current={active || undefined} onClick={() => r.setClassifying(m)} className={`grid cursor-pointer items-center divide-x divide-line-subtle/70 border-b border-line-subtle text-sm last:border-0 ${active ? "bg-brand-50 shadow-[inset_3px_0_0_rgb(var(--brand-500))]" : "hover:bg-surface-soft/50"}`} style={ROW}>
+            // A linha inteira abre o painel (sem botão «Resolver…», 2026-12-11); teclado: Enter/Espaço.
+            <div key={m.id} data-movement-row={m.id} role="button" tabIndex={0} aria-current={active || undefined} onClick={() => r.setClassifying(m)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); r.setClassifying(m); } }} className={`grid cursor-pointer items-center divide-x divide-line-subtle/70 border-b border-line-subtle text-sm last:border-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-500 ${active ? "bg-brand-50 shadow-[inset_3px_0_0_rgb(var(--brand-500))]" : "hover:bg-surface-soft/50"}`} style={side ? ROW_COMPACT : ROW}>
               <DayCell date={m.bookingDate} />
-              <span className="min-w-0 px-3 py-2"><span className="block truncate font-medium text-navy-900">{m.normalizedDescription || m.description}</span>{m.normalizedDescription && m.normalizedDescription !== m.description && <span className="block truncate text-xs text-ink-muted">{m.description}</span>}</span>
+              {/* Descrição completa (2026-12-11): quebra de linha em vez de cortar cedo. */}
+              <span className="min-w-0 px-3 py-2"><span className="block break-words font-medium leading-snug text-navy-900">{m.normalizedDescription || m.description}</span>{m.normalizedDescription && m.normalizedDescription !== m.description && <span className="block break-words text-xs text-ink-muted">{m.description}</span>}</span>
               <span className={`whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums ${debit ? "text-navy-900" : "text-emerald-700"}`}>{eurC(debit ? -m.amount : m.amount)}</span>
-              <span className="min-w-0 px-3 py-2">
+              {!side && <span className="min-w-0 px-3 py-2">
                 {m.isResolved ? (
                   <StatusBadge tone="success">{RECONCILIATION_STATUS_LABELS[m.reconciliationStatus] ?? "Conciliado"}</StatusBadge>
                 ) : sug ? (
@@ -133,12 +130,10 @@ export function MonthPage() {
                 ) : (
                   <span className="text-xs text-ink-muted">{m.reconciliationStatus === "pendente_de_documento" ? "Classificado · aguarda fatura" : m.reconciliationStatus === "devolucao_por_classificar" ? "Devolução por classificar" : "Sem sugestão"}</span>
                 )}
-              </span>
-              <span className="px-3 py-2 text-right" onClick={(e) => e.stopPropagation()}>
-                {m.isResolved ? null : sug ? (
-                  <Button size="sm" variant={sug.safe ? "primary" : "secondary"} disabled={busy} title={sug.safe ? "Aplica já (sugestão segura)" : "Abre o painel preenchido para rever"} onClick={() => confirm(m, sug)}>{sug.safe ? "Confirmar" : "Rever…"}</Button>
-                ) : (
-                  <Button size="sm" variant="secondary" onClick={() => r.setClassifying(m)}>Resolver…</Button>
+              </span>}
+              <span className="px-3 py-2 text-right">
+                {m.isResolved || !sug ? null : (
+                  <Button size="sm" variant={sug.safe ? "primary" : "secondary"} disabled={busy} title={sug.safe ? `Aplica já (sugestão segura): ${sug.title}` : `Abre o painel preenchido para rever: ${sug.title}`} onClick={(e) => { e.stopPropagation(); confirm(m, sug); }} onKeyDown={(e) => e.stopPropagation()}>{sug.safe ? "Confirmar" : "Rever…"}</Button>
                 )}
               </span>
             </div>
@@ -178,17 +173,16 @@ export function MonthPage() {
       </div>
       <p className="text-xs text-ink-secondary" aria-live="polite">{rows.length} {rows.length === 1 ? "movimento" : "movimentos"}{tab === "pending" && safeCount ? ` · ${safeCount} com sugestão segura` : ""}</p>
 
-      {wide && panelSlot ? (
+      {side ? (
         <div className="grid items-start gap-4" style={{ gridTemplateColumns: "minmax(0,1fr) 500px" }}>
           {list}
           {/* Fixo ao rolar: com a lista longa, o painel do movimento aberto fica sempre à vista ao lado (scroll próprio). */}
-          {!r.drawerProps ? <div aria-hidden /> : (
+          {r.drawerProps && (
           <aside className="fv2-card sticky top-4 flex h-[calc(100vh-2rem)] flex-col overflow-hidden">
             {offscreen === r.drawerProps.movement.id && (
-              <button type="button" onClick={() => goToRow(r.drawerProps!.movement.id)} className="flex w-full shrink-0 items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-left text-xs text-amber-900 hover:bg-amber-100">
+              <button type="button" onClick={() => goToRow(r.drawerProps!.movement.id)} className="flex w-full shrink-0 items-center gap-2 border-b border-line-subtle bg-surface-soft px-4 py-2 text-left text-xs text-ink-secondary hover:bg-navy-900/5">
                 <span className="font-semibold">↑ Ir para a linha</span>
                 <span className="truncate">{r.drawerProps.movement.bookingDate.split("-").reverse().join("/")} · {eurC(r.drawerProps.movement.amount)} · {r.drawerProps.movement.description}</span>
-                <span className="ml-auto shrink-0 text-amber-700">alterações por gravar</span>
               </button>
             )}
             <div className="min-h-0 flex-1">
@@ -196,9 +190,6 @@ export function MonthPage() {
                 key={r.drawerProps.movement.id}
                 inline
                 {...r.drawerProps}
-                onDirtyChange={(dirty) => {
-                  dirtyRef.current = { id: r.drawerProps!.movement.id, dirty };
-                }}
               />
             </div>
           </aside>
