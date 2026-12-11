@@ -11,7 +11,7 @@ const contract = (o: Partial<RecurrenceContract> = {}): RecurrenceContract => ({
 const occ = (period: string, realCents: number | null, o: Partial<RecurrenceOccurrence> = {}): RecurrenceOccurrence => ({
   id: `o-${period}`, recurrenceId: "rec-1", period, dueDate: `${period}-10`, estimatedCents: 60_000, realCents, status: realCents === null ? "awaiting_invoice" : "paid", invoiceId: null, paidAt: null, ...o,
 });
-const row = (o: RecurrenceOccurrence, c: RecurrenceContract | null, overdue = false): RecurrenceMonthRow => ({ occurrence: o, contract: c, payeeName: c?.payeeName ?? "", amountCents: o.realCents ?? o.estimatedCents, overdue, suggestion: null });
+const row = (o: RecurrenceOccurrence, c: RecurrenceContract | null, overdue = false): RecurrenceMonthRow => ({ occurrence: o, contract: c, payeeName: c?.payeeName ?? "", amountCents: o.realCents ?? o.estimatedCents, overdue, suggestion: null, candidates: [] });
 
 describe("Recorrências — fase 3 (2026-12-06)", () => {
   it("ajustar o previsto: 3 meses com valor real, todos ≥10 % no mesmo sentido → a média, ao euro", () => {

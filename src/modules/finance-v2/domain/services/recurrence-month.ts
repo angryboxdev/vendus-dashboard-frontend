@@ -18,6 +18,11 @@ export interface RecurrenceMonthRow {
   overdue: boolean;
   /** Fatura que muito provavelmente é desta ocorrência (associa-se com um clique). */
   suggestion: FinanceInvoice | null;
+  /**
+   * Todas as faturas do fornecedor que ainda podem ser desta ocorrência, de qualquer mês (rendas pagas fora do
+   * prazo: o pagamento de dezembro é a fatura de outubro). Escolhe-se à mão; mais antigas primeiro.
+   */
+  candidates: FinanceInvoice[];
 }
 
 export interface RecurrenceMonth {
@@ -60,6 +65,14 @@ export function suggestInvoice(occ: RecurrenceOccurrence, contract: RecurrenceCo
   return Math.abs(best!.totalCents - target) < Math.abs(second!.totalCents - target) ? best! : null;
 }
 
+/** Faturas do fornecedor da recorrência ainda livres (confirmadas, não notas de crédito, sem ocorrência), de qualquer data. */
+export function invoiceCandidates(occ: RecurrenceOccurrence, contract: RecurrenceContract | null, invoices: readonly FinanceInvoice[], linked: ReadonlySet<string>): FinanceInvoice[] {
+  if (!contract?.supplierId || occ.invoiceId || (occ.status !== "forecast" && occ.status !== "awaiting_invoice")) return [];
+  return invoices
+    .filter((i) => i.reviewStatus === "confirmed" && i.documentType === "invoice" && i.supplier.id === contract.supplierId && !linked.has(i.id))
+    .sort((a, b) => a.issueDate.localeCompare(b.issueDate) || a.number.localeCompare(b.number));
+}
+
 export function buildRecurrenceMonth(
   period: string,
   contracts: readonly RecurrenceContract[],
@@ -86,6 +99,7 @@ export function buildRecurrenceMonth(
         amountCents: o.realCents ?? o.estimatedCents,
         overdue: o.dueDate < today && o.status !== "paid" && o.status !== "cancelled",
         suggestion,
+        candidates: invoiceCandidates(o, contract, invoices, linked),
       };
     });
   const counted = rows.filter((r) => r.occurrence.status !== "cancelled");

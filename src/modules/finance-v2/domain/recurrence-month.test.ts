@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FinanceInvoice } from "./entities/invoice.ts";
 import type { RecurrenceContract, RecurrenceOccurrence } from "./entities/recurrence.ts";
-import { buildRecurrenceMonth, shiftMonth, suggestInvoice } from "./services/recurrence-month.ts";
+import { buildRecurrenceMonth, invoiceCandidates, shiftMonth, suggestInvoice } from "./services/recurrence-month.ts";
 
 // Dados fictícios.
 const contract = (o: Partial<RecurrenceContract> = {}): RecurrenceContract => ({
@@ -66,5 +66,31 @@ describe("Recorrências — «Este mês» (2026-12-06)", () => {
   it("mudar de mês atravessa o ano", () => {
     expect(shiftMonth("2026-12", 1)).toBe("2027-01");
     expect(shiftMonth("2026-01", -1)).toBe("2025-12");
+  });
+});
+
+describe("Recorrências — «Fatura»: escolher à mão, de qualquer mês (2026-12-11)", () => {
+  const renda = contract({ name: "Renda", payeeName: "Senhorio Exemplo", kind: "fixed_contract", estimatedCents: 293_399, requiresInvoice: false });
+  const dec = occ({ estimatedCents: 293_399, status: "forecast" });
+
+  it("renda paga fora do prazo: mostra as faturas do fornecedor de meses anteriores, mais antigas primeiro", () => {
+    const aug = invoice({ id: "aug", number: "FT 656", issueDate: "2026-08-01", totalCents: 293_399 });
+    const oct = invoice({ id: "oct", number: "FT 815", issueDate: "2026-10-01", totalCents: 293_399 });
+    expect(suggestInvoice(dec, renda, [oct, aug], none)).toBeNull(); // fora da janela da sugestão
+    expect(invoiceCandidates(dec, renda, [oct, aug], none).map((i) => i.id)).toEqual(["aug", "oct"]);
+  });
+
+  it("fora: já associadas, notas de crédito, por rever, de outro fornecedor; e nenhuma para ocorrências pagas ou com fatura", () => {
+    const list = [
+      invoice({ id: "linked" }),
+      invoice({ id: "nc", documentType: "credit_note" }),
+      invoice({ id: "draft", reviewStatus: "to_review" }),
+      invoice({ id: "other", supplier: { id: "sup-2", name: "Outro", nif: null } }),
+      invoice({ id: "ok" }),
+    ];
+    expect(invoiceCandidates(dec, renda, list, new Set(["linked"])).map((i) => i.id)).toEqual(["ok"]);
+    expect(invoiceCandidates(occ({ status: "paid" }), renda, list, none)).toEqual([]);
+    expect(invoiceCandidates(occ({ invoiceId: "x", status: "invoice_linked" }), renda, list, none)).toEqual([]);
+    expect(invoiceCandidates(dec, contract({ supplierId: null }), list, none)).toEqual([]);
   });
 });

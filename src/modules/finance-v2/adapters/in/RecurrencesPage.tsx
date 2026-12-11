@@ -28,7 +28,7 @@ const STEP_TONE: Record<OccurrenceStatus, StatusTone> = { forecast: "neutral", a
 const CONTRACT_TONE: Record<RecurrenceStatus, StatusTone> = { active: "success", paused: "warning", closed: "neutral" };
 
 /** Colunas fixas iguais em todas as linhas (regra do projeto): Dia | Quem | Categoria | Previsto | Real | Estado | Ação. */
-const MONTH_ROW = "grid grid-cols-[56px_minmax(0,1.6fr)_minmax(0,1fr)_110px_110px_150px_120px] items-center divide-x divide-line-subtle/70";
+const MONTH_ROW = "grid grid-cols-[56px_minmax(0,1.6fr)_minmax(0,1fr)_110px_110px_150px_190px] items-center divide-x divide-line-subtle/70";
 const ALL_ROW = "grid grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1fr)_120px_70px_120px_150px] items-center divide-x divide-line-subtle/70";
 
 type Tab = "month" | "all";
@@ -123,6 +123,8 @@ function MonthView({ period, onPeriod, onEdit }: { period: string; onPeriod: (p:
   const [linking, setLinking] = useState<string | null>(null);
   const [linkError, setLinkError] = useState<string | null>(null);
   const [salariesOpen, setSalariesOpen] = useState(false);
+  // «Associar fatura»: escolher à mão uma fatura do fornecedor, de qualquer mês (rendas pagas fora do prazo).
+  const [picking, setPicking] = useState<string | null>(null);
 
   const itemFor = useMemo(() => {
     const by = new Map((payables?.items ?? []).map((i) => [i.key, i]));
@@ -130,12 +132,13 @@ function MonthView({ period, onPeriod, onEdit }: { period: string; onPeriod: (p:
   }, [payables]);
   const categoryName = (id: string | null) => (id ? (categories.find((c) => c.id === id)?.name ?? "—") : "—");
 
-  const link = async (row: RecurrenceMonthRow) => {
-    if (!row.suggestion) return;
+  const link = async (row: RecurrenceMonthRow, invoiceId = row.suggestion?.id) => {
+    if (!invoiceId) return;
     setLinking(row.occurrence.id);
     setLinkError(null);
     try {
-      await mod.linkOccurrenceInvoice.execute(row.occurrence.id, row.suggestion.id);
+      await mod.linkOccurrenceInvoice.execute(row.occurrence.id, invoiceId);
+      setPicking(null);
     } catch (e) {
       setLinkError(e instanceof Error && e.message ? e.message : "Não foi possível associar a fatura.");
     } finally {
@@ -170,7 +173,10 @@ function MonthView({ period, onPeriod, onEdit }: { period: string; onPeriod: (p:
                       <StatusBadge tone={r.overdue ? "danger" : STEP_TONE[o.status]}>{r.overdue ? "Em atraso" : OCCURRENCE_STATUS_LABEL[o.status]}</StatusBadge>
                       {r.overdue && <span className="pl-1 text-xs text-ink-muted">{OCCURRENCE_STATUS_LABEL[o.status].toLowerCase()}</span>}
                     </span>
-                    <span className="px-3 py-2 text-right">
+                    <span className="flex justify-end gap-1.5 px-3 py-2">
+                      {r.candidates.length > 0 && (
+                        <Button size="sm" variant="tertiary" aria-expanded={picking === o.id} onClick={() => setPicking(picking === o.id ? null : o.id)}>Fatura</Button>
+                      )}
                       {canPay && <Button size="sm" variant="secondary" onClick={() => setPaying([item])}>Pagar</Button>}
                     </span>
                   </div>
@@ -182,6 +188,21 @@ function MonthView({ period, onPeriod, onEdit }: { period: string; onPeriod: (p:
                         {Math.abs(r.suggestion.totalCents - o.estimatedCents) > 0 && <span className="text-ink-muted"> (previsto {eur(o.estimatedCents)})</span>}
                       </span>
                       <Button size="sm" variant="primary" loading={linking === o.id} onClick={() => void link(r)}>Associar</Button>
+                    </div>
+                  )}
+                  {picking === o.id && (
+                    <div className="border-t border-dashed border-line-subtle bg-surface-soft/40 px-4 py-2 text-sm" aria-label={`Faturas de ${r.payeeName}`}>
+                      <p className="pb-1 text-xs text-ink-secondary">Faturas de {shortName(r.payeeName)} ainda sem recorrência — de qualquer mês (ex.: renda paga fora do prazo).</p>
+                      <ul className="divide-y divide-line-subtle/70">
+                        {r.candidates.map((inv) => (
+                          <li key={inv.id} className="grid grid-cols-[minmax(0,1fr)_100px_110px_90px] items-center gap-2 py-1.5">
+                            <span className="truncate font-medium text-navy-900">{inv.number}</span>
+                            <span className="tabular-nums text-ink-secondary">{dmy(inv.issueDate)}</span>
+                            <span className="text-right font-semibold tabular-nums text-navy-900">{eur(inv.totalCents)}</span>
+                            <span className="text-right"><Button size="sm" variant="primary" loading={linking === o.id} onClick={() => void link(r, inv.id)}>Associar</Button></span>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   )}
                 </li>
