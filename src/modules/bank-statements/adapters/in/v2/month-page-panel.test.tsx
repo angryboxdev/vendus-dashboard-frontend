@@ -46,10 +46,10 @@ function setup() {
   );
 }
 
-describe("Conciliação — painel ao lado da lista (2026-12-07)", () => {
+describe("Conciliação — painel ao lado da lista (2026-12-11)", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("a linha sai do ecrã → o painel fecha sozinho; com alterações por gravar fica e mostra «↑ Ir para a linha»", async () => {
+  it("a linha inteira abre o painel; ao rolar o painel fica aberto (só «↑ Ir para a linha»); sem «Sugestão» com o painel aberto", async () => {
     // Ecrã largo (painel ao lado) e um IntersectionObserver controlado pelo teste.
     vi.stubGlobal("matchMedia", (q: string) => ({ matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }));
     const observers: ((entries: { isIntersecting: boolean }[]) => void)[] = [];
@@ -60,25 +60,28 @@ describe("Conciliação — painel ao lado da lista (2026-12-07)", () => {
     });
     const user = userEvent.setup();
     setup();
+    const list = () => screen.getByLabelText("Movimentos do mês");
     await within(await screen.findByLabelText("Movimentos do mês")).findByText("COMPRA LOJA EXEMPLO");
-    // Com o painel aberto a lista muda de contentor: procurar sempre de novo.
-    const row = () => within(screen.getByLabelText("Movimentos do mês")).getByText("COMPRA LOJA EXEMPLO").closest("[data-movement-row]") as HTMLElement;
+    const row = (t: string) => within(list()).getByText(t).closest("[data-movement-row]") as HTMLElement;
 
-    await user.click(row());
+    expect(within(list()).getByText("Sugestão")).toBeInTheDocument();
+    expect(within(list()).queryByRole("button", { name: /Resolver/ })).not.toBeInTheDocument();
+
+    await user.click(row("COMPRA LOJA EXEMPLO"));
     expect(await screen.findByText("Painel de COMPRA LOJA EXEMPLO")).toBeInTheDocument();
-    expect(row()).toHaveAttribute("aria-current", "true");
-    const listWithPanel = screen.getByLabelText("Movimentos do mês");
-    act(() => observers.at(-1)!([{ isIntersecting: false }]));
-    expect(screen.queryByText("Painel de COMPRA LOJA EXEMPLO")).not.toBeInTheDocument();
-    // A coluna do painel fica reservada: a lista não muda de lugar nem de largura.
-    expect(screen.getByLabelText("Movimentos do mês")).toBe(listWithPanel);
+    expect(row("COMPRA LOJA EXEMPLO")).toHaveAttribute("aria-current", "true");
+    expect(within(list()).queryByText("Sugestão")).not.toBeInTheDocument();
 
-    await user.click(row());
-    await user.click(await screen.findByRole("button", { name: "Escrever uma nota" }));
+    // A linha sai do ecrã: o painel não fecha; aparece o atalho para voltar à linha.
     act(() => observers.at(-1)!([{ isIntersecting: false }]));
     expect(screen.getByText("Painel de COMPRA LOJA EXEMPLO")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Ir para a linha/ })).toBeInTheDocument();
     act(() => observers.at(-1)!([{ isIntersecting: true }]));
     expect(screen.queryByRole("button", { name: /Ir para a linha/ })).not.toBeInTheDocument();
+
+    // Outro movimento (por teclado) troca o painel.
+    row("COMPRA OUTRA LOJA").focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("Painel de COMPRA OUTRA LOJA")).toBeInTheDocument();
   });
 });
