@@ -107,7 +107,7 @@ export const toPayloadLine = (l: InvoiceLine) => {
 };
 
 const stockOverride = (inv: FinanceInvoice) =>
-  inv.sendToStock === true ? { stockReviewOverride: "force_review", stockReviewOverrideReason: null } : inv.sendToStock === false ? { stockReviewOverride: "force_skip", stockReviewOverrideReason: "Decidido na revisão (novo ecrã)." } : { stockReviewOverride: "auto", stockReviewOverrideReason: null };
+  inv.sendToStock === true ? { stockReviewOverride: "force_create", stockReviewOverrideReason: null } : inv.sendToStock === false ? { stockReviewOverride: "force_skip", stockReviewOverrideReason: "Decidido na revisão (novo ecrã)." } : { stockReviewOverride: "auto", stockReviewOverrideReason: null };
 
 /** Campos comuns a confirmar e a editar. Com linhas, a categoria vai nas linhas (como na página atual). */
 function invoiceFields(inv: FinanceInvoice, groupOf: (categoryId: string | null) => string | null) {
