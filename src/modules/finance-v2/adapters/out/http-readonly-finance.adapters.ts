@@ -50,7 +50,7 @@ export interface InvoiceDto {
   costCenterCategoryId: string | null;
   reconciliationStatus: "none" | "pending_reconciliation" | "partially_reconciled" | "reconciled";
   paymentMethod: string | null;
-  stockReviewOverride: "auto" | "force_review" | "force_skip" | string;
+  stockReviewOverride: "auto" | "force_create" | "force_skip" | string;
   createdAt: string;
   updatedAt: string;
   obligation?: unknown;
@@ -128,7 +128,7 @@ export function toFinanceInvoice(i: InvoiceDto, lines: LineDto[], openCents: num
     lowConfidenceFields: [],
     documentName: i.attachmentUrl ? decodeURIComponent(i.attachmentUrl.split("/").pop() ?? "documento") : `${i.invoiceNumber}.pdf`,
     documentUrl: i.attachmentUrl,
-    sendToStock: i.stockReviewOverride === "force_review" ? true : i.stockReviewOverride === "force_skip" ? false : null,
+    sendToStock: i.stockReviewOverride === "force_create" ? true : i.stockReviewOverride === "force_skip" ? false : null,
     possibleDuplicateOf: i.isPossibleDuplicate ? "?" : null,
     bankMatchedCents: matched,
     manualPayment: paidNoBank ? { method: manualMethod(i.paymentMethod), date: ymd(i.paidAt) ?? ymd(i.updatedAt)! } : null,
