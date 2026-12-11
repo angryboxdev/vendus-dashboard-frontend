@@ -41,6 +41,7 @@ export function toOccurrence(o: OccurrenceDto): RecurrenceOccurrence {
     status: o.status,
     invoiceId: o.invoiceId,
     paidAt: o.paidAt,
+    missingInvoice: o.missingInvoice ?? false,
   };
 }
 

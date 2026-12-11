@@ -55,7 +55,7 @@ export function estimateSuggestion(contract: RecurrenceContract, history: readon
 }
 
 export type RecurrenceAlert =
-  | { kind: "awaiting_invoice"; occurrenceId: string; contractId: string; name: string; days: number }
+  | { kind: "awaiting_invoice"; occurrenceId: string; contractId: string; name: string; days: number; paid?: boolean }
   | { kind: "ending"; contractId: string; name: string; days: number; endDate: string };
 
 /** Até quantos dias antes do fim se avisa. */
@@ -68,8 +68,9 @@ export const ENDING_NOTICE_DAYS = 30;
  */
 export function recurrenceAlerts(rows: readonly RecurrenceMonthRow[], contracts: readonly RecurrenceContract[], today: string): RecurrenceAlert[] {
   const awaiting = rows
-    .filter((r) => r.occurrence.status === "awaiting_invoice" && !r.occurrence.invoiceId && r.occurrence.dueDate < today)
-    .map((r): RecurrenceAlert => ({ kind: "awaiting_invoice", occurrenceId: r.occurrence.id, contractId: r.occurrence.recurrenceId, name: r.contract?.name ?? r.payeeName, days: daysBetween(r.occurrence.dueDate, today) }))
+    // À espera da fatura, ou já paga sem ela («falta a fatura» — débito direto antes de a fatura chegar).
+    .filter((r) => (r.occurrence.status === "awaiting_invoice" || r.occurrence.missingInvoice) && !r.occurrence.invoiceId && r.occurrence.dueDate < today)
+    .map((r): RecurrenceAlert => ({ kind: "awaiting_invoice", occurrenceId: r.occurrence.id, contractId: r.occurrence.recurrenceId, name: r.contract?.name ?? r.payeeName, days: daysBetween(r.occurrence.dueDate, today), ...(r.occurrence.missingInvoice && { paid: true }) }))
     .sort((a, b) => b.days - a.days);
   const ending = contracts
     .filter((c) => c.status === "active" && c.plannedEndDate && c.plannedEndDate >= today && daysBetween(today, c.plannedEndDate) <= ENDING_NOTICE_DAYS)

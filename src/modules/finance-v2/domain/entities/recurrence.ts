@@ -92,6 +92,8 @@ export interface RecurrenceOccurrence {
   status: OccurrenceStatus;
   invoiceId: string | null;
   paidAt: string | null;
+  /** Paga sem a fatura que o contrato exige (ex.: débito direto antes de a fatura chegar). */
+  missingInvoice?: boolean;
 }
 
 export const RECURRENCE_KIND_LABEL: Record<RecurrenceKind, string> = {
