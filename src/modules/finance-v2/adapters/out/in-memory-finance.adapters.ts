@@ -13,7 +13,7 @@ import type { ManualPayment, PaymentMethod } from "../../domain/entities/payment
 import type { PayablesPort } from "../../domain/ports/out/payables.port.ts";
 import type { BatchPlan } from "../../domain/services/batch-payment.ts";
 import { DEMO_ACCOUNT, DEMO_USER, FAKE_STATEMENTS_COVER_UNTIL, FAKE_SUPPLIERS, fakeCatalog, fakeFreeMovements, fakeObligations, SUPPLIER_HISTORY, buildHistory, qrVatFor, seedInvoices } from "./fake-data.ts";
-import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
+import type { BankPaymentSuggestion, BankSuggestionsPort, PendingBankConfirmation } from "../../domain/ports/out/bank-suggestions.port.ts";
 import { outstandingCents } from "../../domain/entities/payment-state.ts";
 import { paymentStateOf } from "../../domain/services/invoice-sheet.ts";
 import { simulatedInvoicePdf } from "./simulated-invoice-pdf.ts";
@@ -566,9 +566,11 @@ export class InMemoryBankSuggestionsAdapter implements BankSuggestionsPort {
     const today = this.today();
     const pairs: Array<{ invoiceId: string; s: BankPaymentSuggestion; days: number }> = [];
     for (const inv of this.store.invoices.filter((i) => invoiceIds.includes(i.id))) {
-      const open = outstandingCents(paymentStateOf(inv, today));
+      const state = paymentStateOf(inv, today);
+      // «A confirmar no banco»: procura-se o que o banco ainda não cobriu (o pagamento à mão).
+      const open = state.kind === "paid_pending_bank" ? Math.max(0, inv.totalCents - inv.bankMatchedCents) : outstandingCents(state);
       const tokens = inv.supplier.name.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/[^A-Z0-9]+/).filter((t) => t.length > 3);
-      const dates = [inv.dueDate, inv.issueDate].filter((d): d is string => !!d);
+      const dates = [state.kind === "paid_pending_bank" ? state.paidOn : null, inv.dueDate, inv.issueDate].filter((d): d is string => !!d);
       for (const m of this.store.freeMovements) {
         if (Math.abs(m.amountCents - open) > 100 || dayOf(m.date) < dayOf(inv.issueDate) - 3 * DAY) continue;
         const days = Math.min(...dates.map((d) => Math.abs(dayOf(m.date) - dayOf(d)) / DAY));
@@ -588,6 +590,21 @@ export class InMemoryBankSuggestionsAdapter implements BankSuggestionsPort {
       list.push(p.s);
     }
     return out;
+  }
+  /** Como o servidor: movimento compatível → confirmar; extrato até 5 dias depois do pagamento sem ele → aviso. */
+  async pendingConfirmations(): Promise<PendingBankConfirmation[]> {
+    const today = this.today();
+    const pending = this.store.invoices.filter((i) => i.documentType === "invoice" && paymentStateOf(i, today).kind === "paid_pending_bank");
+    const found = await this.suggest(pending.map((i) => i.id));
+    const cover = this.store.statementsCoverUntil;
+    return pending.map((inv) => {
+      const st = paymentStateOf(inv, today);
+      const paidAt = st.kind === "paid_pending_bank" ? st.paidOn : inv.issueDate;
+      const until = new Date(dayOf(paidAt) + 5 * DAY).toISOString().slice(0, 10);
+      const suggestions = found[inv.id] ?? [];
+      const state = suggestions.length > 0 ? "movement_found" : cover && cover >= until ? "no_movement_in_statement" : "waiting_statement";
+      return { invoiceId: inv.id, supplierId: inv.supplier.id, supplierName: inv.supplier.name, invoiceNumber: inv.number, paidAt, openCents: Math.max(0, inv.totalCents - inv.bankMatchedCents), state, suggestions };
+    });
   }
   async confirm(invoiceId: string, s: BankPaymentSuggestion): Promise<void> {
     const inv = this.store.invoices.find((i) => i.id === invoiceId);

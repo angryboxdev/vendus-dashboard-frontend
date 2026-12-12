@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isStrongCandidate, safeSuggestions, suggestionFor } from "./suggestions.ts";
+import type { MovementCandidateDTO } from "../entities/bank-statement.ts";
+import { awaitingPaymentMatch, isStrongCandidate, safeSuggestions, suggestionFor } from "./suggestions.ts";
 
 describe("isStrongCandidate", () => {
   it("needs name, amount and ≥ 70%", () => {
@@ -77,5 +78,18 @@ describe("Devoluções (2026-12-07)", () => {
       }],
     } as never;
     expect(suggestionFor("r1", list)).toMatchObject({ kind: "repeat", safe: false, title: "Devolução de DD Seguradora Exemplo (07/09/2026)" });
+  });
+});
+
+describe("awaitingPaymentMatch (F4, D5)", () => {
+  const cand = (o: Partial<MovementCandidateDTO>): MovementCandidateDTO => ({
+    entityType: "invoice", entityId: "i1", entityLabel: "Fornecedor — FT 1", supplierId: null, amountCents: 1000, openBalanceCents: 1000,
+    date: "2026-12-02", confidence: 0.8, amountMatched: true, ...o,
+  });
+  it("só a fatura à espera de confirmação com o valor certo; a de maior confiança", () => {
+    expect(awaitingPaymentMatch([cand({})])).toBeNull();
+    expect(awaitingPaymentMatch([cand({ awaitingBankConfirmation: true, amountMatched: false })])).toBeNull();
+    const best = cand({ entityId: "i3", awaitingBankConfirmation: true, confidence: 0.9 });
+    expect(awaitingPaymentMatch([cand({ entityId: "i2", awaitingBankConfirmation: true, confidence: 0.6 }), best])).toBe(best);
   });
 });

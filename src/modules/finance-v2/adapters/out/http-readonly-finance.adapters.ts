@@ -15,7 +15,7 @@ import type { BatchPlan } from "../../domain/services/batch-payment.ts";
 import type { CategorySuggestion, DeleteDraftOptions, InvoiceApiPort, InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import { linkDuplicates } from "../../domain/services/duplicates.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
-import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
+import type { BankPaymentSuggestion, BankSuggestionsPort, PendingBankConfirmation } from "../../domain/ports/out/bank-suggestions.port.ts";
 
 /**
  * Dados REAIS (API do backend), SÓ DE LEITURA — para ver o protótipo com as faturas verdadeiras de um
@@ -555,6 +555,9 @@ export class HttpReadOnlyBankSuggestionsAdapter implements BankSuggestionsPort {
       Object.assign(out, await apiGet<Record<string, BankPaymentSuggestion[]>>(`/api/bank-statements/invoices/payment-suggestions?ids=${invoiceIds.slice(k, k + 80).map(encodeURIComponent).join(",")}`));
     }
     return out;
+  }
+  pendingConfirmations(): Promise<PendingBankConfirmation[]> {
+    return apiGet<PendingBankConfirmation[]>(`/api/bank-statements/invoices/pending-bank-confirmations`);
   }
   async confirm(invoiceId: string, s: BankPaymentSuggestion): Promise<void> {
     const inv = (await this.src.invoices()).find((i) => i.id === invoiceId);

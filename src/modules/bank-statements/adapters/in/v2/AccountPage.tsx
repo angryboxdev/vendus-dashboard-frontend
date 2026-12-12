@@ -9,6 +9,7 @@ import type { AccountMonthStatDTO } from "../../../domain/entities/bank-statemen
 import { MONTH_NAMES_PT, monthReconciliation, summarizeYear } from "../../../domain/services/account-year.ts";
 import { closableStatements, lastKnownBalance, monthClosed } from "../../../domain/services/statement-overview.ts";
 import { ImportModal } from "../ImportModal.tsx";
+import { PENDING_BANK_CONFIRMATIONS_KEY, PendingPaymentsPanel } from "./PendingPaymentsPanel.tsx";
 import { Page, ReconBar } from "./parts.tsx";
 import { BANKS_PATH, accountPath, dmyIso, eurC, legacy, monthPath } from "./paths.ts";
 
@@ -58,6 +59,7 @@ export function AccountPage() {
       if (result.bankAccountId !== accountId) await accountsApi.linkStatement(result.id, accountId).catch(() => undefined);
       void qc.invalidateQueries({ queryKey: ["bank-calendar", accountId] });
       void qc.invalidateQueries({ queryKey: ["bank-statements"] });
+      void qc.invalidateQueries({ queryKey: PENDING_BANK_CONFIRMATIONS_KEY });
       setImporting(false);
       showToast(`Extrato importado: ${result.importedMovementsCount} movimentos.`);
     },
@@ -80,6 +82,7 @@ export function AccountPage() {
       crumbs={[{ label: "Bancos", to: BANKS_PATH }, { label: bank?.name ?? "Banco" }, { label: name }]}
       actions={<Link to={legacy(accountPath(bankId, accountId))} className="text-xs font-medium text-ink-secondary hover:text-navy-900 hover:underline">Editar extratos · página anterior</Link>}
     >
+      <PendingPaymentsPanel />
       <section className="fv2-card flex flex-wrap items-center gap-6 p-4 text-sm" aria-label="Resumo do ano">
         {balance && <span className="text-ink-secondary">Saldo <span className="font-semibold text-navy-900">{eurC(balance.cents)}</span> a {dmyIso(balance.date)}</span>}
         {summary && <span className="flex items-center gap-2">Conciliação do ano <ReconBar pct={summary.reconciledPercent} className="w-28" /></span>}

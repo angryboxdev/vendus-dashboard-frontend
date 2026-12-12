@@ -3,7 +3,7 @@ import type { Holiday } from "../../entities/holiday.ts";
 import type { RecurrenceContract, RecurrenceDraft, RecurrenceEmployee, RecurrenceOccurrence } from "../../entities/recurrence.ts";
 import type { RecurrenceMonth } from "../../services/recurrence-month.ts";
 import type { BankBalance } from "../../services/payment-calendar.ts";
-import type { BankPaymentSuggestion } from "../out/bank-suggestions.port.ts";
+import type { BankPaymentSuggestion, PendingBankConfirmation } from "../out/bank-suggestions.port.ts";
 import type { Category, FinanceInvoice, Supplier } from "../../entities/invoice.ts";
 import type { FileRejection, ReceivedDocument } from "../../entities/received-document.ts";
 import type { IncomingFile } from "../out/document-intake.port.ts";
@@ -135,8 +135,13 @@ export interface SetInvoiceDueDatePort {
 }
 
 export interface GetBankSuggestionsPort {
-  /** «Possíveis pagamentos no banco» das faturas pedidas que estão há mais de 30 dias em atraso. */
+  /** «Possíveis pagamentos no banco» das faturas pedidas (mais de 30 dias em atraso ou a confirmar no banco). */
   execute(invoiceIds: string[]): Promise<Record<string, BankPaymentSuggestion[]>>;
+}
+
+/** F4: faturas «Paga · a confirmar no banco» e o estado do extrato de cada uma. */
+export interface GetPendingBankConfirmationsPort {
+  execute(): Promise<PendingBankConfirmation[]>;
 }
 
 export interface ConfirmBankSuggestionPort {
