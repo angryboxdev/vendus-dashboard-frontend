@@ -7,8 +7,9 @@ import { BankSuggestions } from "./BankSuggestions.tsx";
 
 const TODAY = "2026-12-04";
 
-function renderFor(id: string) {
+function renderFor(id: string, prepare: (store: InMemoryFinanceStore) => void = () => {}) {
   const store = new InMemoryFinanceStore({ schedule: () => {} });
+  prepare(store);
   const invoice = store.invoices.find((i) => i.id === id)!;
   render(
     <FinanceV2Provider module={buildFinanceV2Module(store)}>
@@ -35,4 +36,25 @@ describe("BankSuggestions na ficha da fatura", () => {
     renderFor("inv-c4");
     expect(screen.queryByLabelText("Possíveis pagamentos no banco")).toBeNull();
   });
+
+  it("a confirmar no banco: «Confirmar» com 1 clique (nunca sozinho)", async () => {
+    const store = renderFor("inv-o4", (st) => {
+      st.invoices = st.invoices.map((i) => (i.id === "inv-o4" ? { ...i, manualPayment: { method: "company_account" as const, date: "2026-12-02" } } : i));
+    });
+    const block = await screen.findByLabelText("Possíveis pagamentos no banco");
+    expect(within(block).getByText("Confirmar o pagamento no banco")).toBeTruthy();
+    expect(store.invoices.find((i) => i.id === "inv-o4")!.bankMatchedCents).toBe(0);
+    await userEvent.click(within(block).getAllByRole("button", { name: "Confirmar" })[0]!);
+    expect(store.invoices.find((i) => i.id === "inv-o4")!.bankMatchedCents).toBe(23_370);
+  });
+
+  it("a confirmar no banco, extrato já chegou sem o movimento: avisa", async () => {
+    renderFor("inv-o4", (st) => {
+      st.invoices = st.invoices.map((i) => (i.id === "inv-o4" ? { ...i, manualPayment: { method: "company_account" as const, date: "2026-12-02" } } : i));
+      st.freeMovements = [];
+      st.statementsCoverUntil = "2026-12-31";
+    });
+    expect(await screen.findByText("O extrato chegou sem este pagamento")).toBeTruthy();
+  });
 });
+

@@ -15,7 +15,7 @@ import type { FinanceSettingsPort } from "./domain/ports/out/finance-settings.po
 import type { CategoryCatalogPort } from "./domain/ports/out/category-catalog.port.ts";
 import type { PayablesPort } from "./domain/ports/out/payables.port.ts";
 import type { BankSuggestionsPort } from "./domain/ports/out/bank-suggestions.port.ts";
-import { ConfirmBankSuggestionUseCase, GetBankSuggestionsUseCase } from "./application/use-cases/bank-suggestions.use-cases.ts";
+import { ConfirmBankSuggestionUseCase, GetBankSuggestionsUseCase, GetPendingBankConfirmationsUseCase } from "./application/use-cases/bank-suggestions.use-cases.ts";
 import {
   CancelObligationUseCase,
   CreateCommitmentUseCase,
@@ -27,11 +27,13 @@ import {
 } from "./application/use-cases/payables.use-cases.ts";
 import { GetCategoryCatalogUseCase, RemoveSubcategoryUseCase, SaveCategoryGroupUseCase, SaveSubcategoryUseCase } from "./application/use-cases/category-catalog.use-cases.ts";
 import { ListReceivedDocumentsUseCase, ReadWithAiUseCase, RetryReadingUseCase, StartManualEntryUseCase, SubmitDocumentsUseCase } from "./application/use-cases/intake.use-cases.ts";
-import { BatchConfirmUseCase, ConfirmInvoiceUseCase, DeleteDraftInvoiceUseCase, ReadInvoiceLinesUseCase, SuggestCategoriesUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
+import { BatchConfirmUseCase, ConfirmInvoiceUseCase, DeleteDraftInvoiceUseCase, ReadInvoiceLinesUseCase, SuggestCategoriesUseCase, GetInvoiceUseCase, GetDataWarningsUseCase,
+  ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
 import { GetFinanceSettingsUseCase, UpdateFinanceSettingsUseCase } from "./application/use-cases/settings.use-cases.ts";
 import type {
   ConfirmBankSuggestionPort,
   GetBankSuggestionsPort,
+  GetPendingBankConfirmationsPort,
   ConfirmInvoicePort,
   CancelObligationPort,
   CreateCommitmentPort,
@@ -46,6 +48,7 @@ import type {
   SaveCategoryGroupPort,
   SaveSubcategoryPort,
   GetInvoicePort,
+  GetDataWarningsPort,
   ListInvoicesPort,
   ListReceivedDocumentsPort,
   ListReferenceDataPort,
@@ -108,6 +111,7 @@ export interface FinanceV2Module {
   subscribeRecurrences: (listener: () => void) => () => void;
   startManualEntry: StartManualEntryPort;
   listInvoices: ListInvoicesPort;
+  getDataWarnings: GetDataWarningsPort;
   getInvoice: GetInvoicePort;
   saveInvoiceDraft: SaveInvoiceDraftPort;
   confirmInvoice: ConfirmInvoicePort;
@@ -129,6 +133,7 @@ export interface FinanceV2Module {
   setInvoiceDueDate: SetInvoiceDueDatePort;
   getBankSuggestions: GetBankSuggestionsPort;
   confirmBankSuggestion: ConfirmBankSuggestionPort;
+  getPendingBankConfirmations: GetPendingBankConfirmationsPort;
   /** Avisa quando os dados mudaram (fila, faturas, configurações). */
   subscribe: (listener: () => void) => () => void;
 }
@@ -192,6 +197,7 @@ function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApi
     deleteDraftInvoice: new DeleteDraftInvoiceUseCase(api),
     startManualEntry: new StartManualEntryUseCase(intake),
     listInvoices: new ListInvoicesUseCase(api),
+    getDataWarnings: new GetDataWarningsUseCase(api),
     getInvoice: new GetInvoiceUseCase(api),
     saveInvoiceDraft: new SaveInvoiceDraftUseCase(api),
     confirmInvoice: new ConfirmInvoiceUseCase(api),
@@ -223,6 +229,7 @@ function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApi
     setInvoiceDueDate: new SetInvoiceDueDateUseCase(payables),
     getBankSuggestions: new GetBankSuggestionsUseCase(api, bank, today),
     confirmBankSuggestion: new ConfirmBankSuggestionUseCase(api, bank, today),
+    getPendingBankConfirmations: new GetPendingBankConfirmationsUseCase(bank),
     subscribe,
   };
 }

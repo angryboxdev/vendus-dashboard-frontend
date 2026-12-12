@@ -12,6 +12,15 @@ export function isStrongCandidate(c: Pick<MovementCandidateDTO, "confidence" | "
   return c.confidence >= SUGGESTION_MIN_CONFIDENCE && c.nameMatched === true && c.amountMatched === true;
 }
 
+/**
+ * F4 (D5): a fatura paga à mão que espera por ESTE movimento (valor a ≤ 1 €). Classificar o movimento
+ * «sem fatura» deixava-a por confirmar para sempre — o painel avisa antes. A de maior confiança.
+ */
+export function awaitingPaymentMatch(candidates: readonly MovementCandidateDTO[]): MovementCandidateDTO | null {
+  const hits = candidates.filter((c) => c.entityType === "invoice" && c.awaitingBankConfirmation === true && c.amountMatched === true);
+  return hits.sort((a, b) => b.confidence - a.confidence)[0] ?? null;
+}
+
 /** Um pedido de conciliação (o mesmo que o painel envia) para uma sugestão de fatura/conta a pagar. */
 export interface BulkReconcileItem {
   movementId: string;

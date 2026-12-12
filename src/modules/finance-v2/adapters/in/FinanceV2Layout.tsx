@@ -10,6 +10,7 @@ import { INVOICES_PATH, PAYABLES_PATH, SETTINGS_BASE } from "./routes.ts";
 import { urgencyGroup, isOpen } from "../../domain/services/payables.ts";
 import { usePayables } from "./use-payables.ts";
 import { useFinanceData } from "./use-finance-data.ts";
+import { DataWarnings } from "./DataWarnings.tsx";
 
 /**
  * Moldura do protótipo: módulo + período comum + barra de leitura + aparência. A aparência
@@ -27,7 +28,7 @@ export function FinanceV2Layout() {
 }
 
 function PrototypeFrame() {
-  const { documents } = useFinanceData();
+  const { documents, warnings, error } = useFinanceData();
   const { dataMode } = useFinanceV2Module();
   const payables = usePayables();
   const [params, setParams] = useSearchParams();
@@ -69,6 +70,7 @@ function PrototypeFrame() {
           <NavLink to={SETTINGS_BASE} className={tab}>Configurações</NavLink>
         </nav>
       </div>
+      <DataWarnings warnings={warnings} error={error} />
       <div className="flex-1">
         <Outlet />
       </div>

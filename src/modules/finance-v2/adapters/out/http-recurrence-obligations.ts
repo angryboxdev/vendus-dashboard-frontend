@@ -39,6 +39,8 @@ export interface OccurrenceDto {
   paymentMethod: string | null;
   paidAmountCents: number;
   createdAt: string;
+  /** Paga sem a fatura que o contrato exige — «falta a fatura» (backend 2026-12-11). */
+  missingInvoice?: boolean;
 }
 
 /** Meses pedidos: 6 para trás (atrasados) e 3 para a frente (o que vem aí). */

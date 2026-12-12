@@ -1,7 +1,8 @@
 import { Download, Plus } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button, FIELD, PageShell, SearchInput } from "../../../../components/ui/index.ts";
+import type { BankPaymentSuggestion, PendingBankConfirmation } from "../../domain/ports/out/bank-suggestions.port.ts";
 import {
   filterPayables,
   groupBySupplier,
@@ -49,7 +50,8 @@ export function PayablesPage() {
   const view = usePayables();
   const { invoices, categories, suppliers } = useFinanceData();
   const navigate = useNavigate();
-  const { paths } = useFinanceV2Module();
+  const mod = useFinanceV2Module();
+  const { paths } = mod;
   const [tab, setTab] = useState<Tab>("open");
   const [mode, setMode] = useState<View>("due");
   // Link direto: `?vista=calendario`.
@@ -60,6 +62,30 @@ export function PayablesPage() {
   const [paying, setPaying] = useState<PayableItem[] | null>(null);
   const [newCommitment, setNewCommitment] = useState(false);
   const [drawer, setDrawer] = useState<string | null>(null);
+  // F4 (D3/D4): o que o extrato diz de cada fatura «a confirmar no banco» — decidido no servidor.
+  const [confirmations, setConfirmations] = useState<Map<string, PendingBankConfirmation> | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    if (tab !== "bank") return;
+    let alive = true;
+    mod.getPendingBankConfirmations
+      .execute()
+      .then((list) => alive && setConfirmations(new Map(list.map((c) => [c.invoiceId, c]))))
+      .catch(() => alive && setConfirmations(null));
+    return () => {
+      alive = false;
+    };
+  }, [tab, mod, view, reload]);
+  const confirmPayment = async (invoiceId: string, s: BankPaymentSuggestion) => {
+    setConfirmError(null);
+    try {
+      await mod.confirmBankSuggestion.execute(invoiceId, s);
+      setReload((n) => n + 1);
+    } catch (e) {
+      setConfirmError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const items = useMemo(() => (view ? filterPayables(view.items, filter) : []), [view, filter]);
   const supplierOptions = useMemo(() => {
@@ -140,7 +166,7 @@ export function PayablesPage() {
       {tab === "open" && display === "calendar" ? (
         <PaymentCalendarView items={items} today={today} onOpen={openRow} onPay={setPaying} />
       ) : tab === "bank" ? (
-        <AwaitingBank items={awaiting} statementsCoverUntil={view.statementsCoverUntil} onOpen={openRow} />
+        <AwaitingBank items={awaiting} statementsCoverUntil={view.statementsCoverUntil} confirmations={confirmations} error={confirmError} onConfirm={confirmPayment} onOpen={openRow} />
       ) : open.length === 0 ? (
         <p className={`${GLASS_CARD} p-6 text-center text-sm text-ink-secondary`}>Nada em dívida{filter.supplierKey || filter.search ? " com estes filtros" : ""}.</p>
       ) : mode === "due" ? (
@@ -351,12 +377,33 @@ function SupplierBand({ items, name }: { items: PayableItem[]; name: string }) {
   );
 }
 
-/** Separador «A confirmar no banco» (Q1): pago à mão com a conta da empresa, à espera do movimento. */
-function AwaitingBank({ items, statementsCoverUntil, onOpen }: { items: PayableItem[]; statementsCoverUntil: string | null; onOpen: (i: PayableItem) => void }) {
+/**
+ * Separador «A confirmar no banco» (Q1): pago à mão com a conta da empresa, à espera do movimento.
+ * Faturas (F4): o servidor diz se há movimento (confirmar com 1 clique; só o valor coincide → abrir a
+ * fatura), se o extrato já cobre a data sem ele, ou se ainda falta o extrato. Recorrências e faturas
+ * sem resposta do servidor: a cobertura geral dos extratos, como antes.
+ */
+function AwaitingBank({
+  items,
+  statementsCoverUntil,
+  confirmations,
+  error,
+  onConfirm,
+  onOpen,
+}: {
+  items: PayableItem[];
+  statementsCoverUntil: string | null;
+  confirmations: Map<string, PendingBankConfirmation> | null;
+  error: string | null;
+  onConfirm: (invoiceId: string, s: BankPaymentSuggestion) => Promise<void>;
+  onOpen: (i: PayableItem) => void;
+}) {
+  const [busy, setBusy] = useState<string | null>(null);
   const grid = "grid grid-cols-1 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_130px_130px_minmax(0,1.4fr)] sm:items-stretch";
   if (items.length === 0) return <p className={`${GLASS_CARD} p-6 text-center text-sm text-ink-secondary`}>Nada à espera do banco.</p>;
   return (
     <section aria-label="A confirmar no banco" className={`${GLASS_CARD} overflow-hidden`}>
+      {error && <p role="alert" className="border-b border-line-subtle bg-red-50 px-5 py-2 text-sm text-red-700">Não foi possível confirmar: {error}</p>}
       <div role="table" aria-label="A confirmar no banco">
         <div role="row" className={`${grid} hidden border-b border-line-subtle text-[11px] font-medium uppercase tracking-wide text-ink-muted sm:grid`}>
           <span role="columnheader" className={`${CELL} sm:pl-5`}>A quem</span>
@@ -368,6 +415,8 @@ function AwaitingBank({ items, statementsCoverUntil, onOpen }: { items: PayableI
         {items.map((i) => {
           const paidOn = i.state.kind === "paid_pending_bank" ? i.state.paidOn : null;
           const missing = !!(paidOn && statementsCoverUntil && statementsCoverUntil >= paidOn);
+          const server = i.kind === "invoice" ? confirmations?.get(i.sourceId) : undefined;
+          const best = server?.suggestions[0];
           return (
             <div role="row" key={i.key} className={`${grid} border-b border-line-subtle last:border-b-0`}>
               <span role="cell" className={`${CELL} min-w-0 sm:pl-5`}>
@@ -380,7 +429,40 @@ function AwaitingBank({ items, statementsCoverUntil, onOpen }: { items: PayableI
               <span role="cell" className={`${CELL} ${COL} text-sm text-navy-900`}>{dmy(paidOn)}</span>
               <span role="cell" className={`${CELL} ${COL} text-right text-sm font-semibold tabular-nums text-navy-900`}>{eur(i.totalCents)}</span>
               <span role="cell" className={`${CELL} ${COL} text-sm`}>
-                {missing ? (
+                {server ? (
+                  server.state === "movement_found" && best ? (
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-0 text-ink">
+                        Movimento de {dmy(best.date)} · {eur(best.amountCents)}
+                        {best.tier === 3 && <span className="block text-xs text-amber-700">Só o valor coincide: confira na fatura</span>}
+                      </span>
+                      {best.tier === 3 ? (
+                        <Button size="sm" variant="secondary" onClick={() => onOpen(i)}>Abrir</Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          loading={busy === i.key}
+                          disabled={busy !== null}
+                          onClick={async () => {
+                            setBusy(i.key);
+                            try {
+                              await onConfirm(i.sourceId, best);
+                            } finally {
+                              setBusy(null);
+                            }
+                          }}
+                        >
+                          Confirmar
+                        </Button>
+                      )}
+                    </span>
+                  ) : server.state === "no_movement_in_statement" ? (
+                    <span className="text-red-700">O extrato já cobre este pagamento e não tem o movimento</span>
+                  ) : (
+                    <span className="text-ink-muted">À espera do extrato</span>
+                  )
+                ) : missing ? (
                   <span className="text-red-700">O extrato até {dmy(statementsCoverUntil)} chegou sem este movimento</span>
                 ) : (
                   <span className="text-ink-muted">À espera do extrato</span>

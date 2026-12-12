@@ -9,6 +9,7 @@ import { statementsOverview } from "../../../domain/services/statement-overview.
 import { maskIban } from "../../../domain/services/statement-account.ts";
 import { ImportModal } from "../ImportModal.tsx";
 import { Page } from "./parts.tsx";
+import { PENDING_BANK_CONFIRMATIONS_KEY, PendingPaymentsPanel } from "./PendingPaymentsPanel.tsx";
 import { BANKS_PATH, accountPath, dmyIso, eurC, legacy } from "./paths.ts";
 
 const ROW = { gridTemplateColumns: "minmax(0,1.2fr) minmax(0,1fr) 130px 150px 170px 90px" };
@@ -49,6 +50,7 @@ export function BanksPage() {
       void qc.invalidateQueries({ queryKey: ["bank-accounts:banks"] });
       void qc.invalidateQueries({ queryKey: ["bank-statements"] });
       void qc.invalidateQueries({ queryKey: ["bank-calendar"] });
+      void qc.invalidateQueries({ queryKey: PENDING_BANK_CONFIRMATIONS_KEY });
       setShowImport(false);
       const r = result.accountResolution;
       showToast(
@@ -72,6 +74,7 @@ export function BanksPage() {
         </>
       }
     >
+      <PendingPaymentsPanel />
       <section className="fv2-card flex flex-wrap items-center gap-6 p-4 text-sm" aria-label="Resumo">
         <span><span className="text-xl font-semibold text-navy-900">{banks.length}</span> {banks.length === 1 ? "banco" : "bancos"} · <span className="font-semibold text-navy-900">{accounts.length}</span> {accounts.length === 1 ? "conta" : "contas"}</span>
         <span><span className={`text-xl font-semibold ${totalPending ? "text-brand-600" : "text-emerald-700"}`}>{totalPending}</span> movimentos por conciliar em {year}</span>

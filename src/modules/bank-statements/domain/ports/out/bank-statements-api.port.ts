@@ -1,4 +1,5 @@
 import type {
+  PendingBankConfirmationDTO,
   AccountMonthStatDTO,
   ApplyRulesResult,
   BankStatementDetailDTO,
@@ -114,6 +115,9 @@ export interface BankStatementsApiPort {
    * Result key is invoiceId; invoices with no links have openBalance = totalWithVat.
    */
   getInvoiceOpenBalances(invoiceIds: string[]): Promise<Record<string, number>>;
+
+  /** F4: faturas «Paga · a confirmar no banco» e o que o extrato diz de cada uma. */
+  pendingBankConfirmations(): Promise<PendingBankConfirmationDTO[]>;
 
   /** Cancels reconciliation for a movement: removes all entity links and resets its status. */
   unreconcileMovement(movementId: string): Promise<void>;

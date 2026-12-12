@@ -44,6 +44,14 @@ describe("Recorrências — fase 3 (2026-12-06)", () => {
     ]);
   });
 
+  it("paga sem a fatura que o contrato exige → aviso «falta a fatura»; com a fatura já associada, nada", () => {
+    const paidNoInvoice = row(occ("2026-11", 61_000, { paidAt: "2026-11-10", missingInvoice: true }), contract());
+    const paidWithInvoice = row(occ("2026-10", 61_000, { id: "o-10", paidAt: "2026-10-10", invoiceId: "inv-1" }), contract());
+    expect(recurrenceAlerts([paidNoInvoice, paidWithInvoice], [], "2026-12-04")).toEqual([
+      { kind: "awaiting_invoice", occurrenceId: "o-2026-11", contractId: "rec-1", name: "Eletricidade", days: 24, paid: true },
+    ]);
+  });
+
   it("salários agrupados: dois ou mais numa linha (no lugar do primeiro); um só fica como está", () => {
     const ana = contract({ id: "s1", kind: "payroll", payeeName: "Ana" });
     const bruno = contract({ id: "s2", kind: "fixed_contract", employeeId: "e2", payeeName: "Bruno" });

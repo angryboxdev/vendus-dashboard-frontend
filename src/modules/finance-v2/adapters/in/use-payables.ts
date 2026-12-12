@@ -6,7 +6,14 @@ import { useFinanceV2Module } from "../../finance-v2.module.tsx";
 export function usePayables(): PayablesView | null {
   const mod = useFinanceV2Module();
   const [view, setView] = useState<PayablesView | null>(null);
-  const load = useCallback(async () => setView(await mod.listPayables.execute()), [mod]);
+  // Uma falha não deixa promessa por tratar: fica a última vista (o aviso aparece na moldura, F6).
+  const load = useCallback(async () => {
+    try {
+      setView(await mod.listPayables.execute());
+    } catch {
+      /* a moldura mostra o erro da leitura */
+    }
+  }, [mod]);
   useEffect(() => {
     void Promise.resolve().then(load);
     return mod.subscribe(() => void load());

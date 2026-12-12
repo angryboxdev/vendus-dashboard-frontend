@@ -311,6 +311,22 @@ export interface MovementCandidateDTO {
   nameMatched?: boolean;
   /** Total ou saldo em aberto a ≤ 1 € do movimento (backend). */
   amountMatched?: boolean;
+  /** Fatura «Paga · a confirmar no banco»: este movimento é provavelmente esse pagamento (F4, D5). */
+  awaitingBankConfirmation?: boolean;
+}
+
+/** F4 (D3/D4): fatura paga à mão pela conta da empresa à espera do extrato (backend `pending-bank-confirmations`). */
+export interface PendingBankConfirmationDTO {
+  invoiceId: string;
+  supplierId: string | null;
+  supplierName: string;
+  invoiceNumber: string;
+  /** YYYY-MM-DD */
+  paidAt: string;
+  openCents: number;
+  /** Movimento encontrado | extrato já cobre a data sem ele | extrato ainda não chegou. */
+  state: "movement_found" | "no_movement_in_statement" | "waiting_statement";
+  suggestions: Array<{ movementId: string; date: string; description: string; amountCents: number; tier: 1 | 2 | 3; confidence: number }>;
 }
 
 // ── Account calendar ──────────────────────────────────────────────────────────

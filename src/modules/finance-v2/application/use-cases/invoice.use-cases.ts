@@ -9,6 +9,7 @@ import type {
   RegisterPaymentPort,
   ConfirmInvoicePort,
   GetInvoicePort,
+  GetDataWarningsPort,
   ListInvoicesPort,
   ListReferenceDataPort,
   SaveInvoiceDraftPort,
@@ -27,6 +28,16 @@ export class ListInvoicesUseCase implements ListInvoicesPort {
   }
   execute(): Promise<FinanceInvoice[]> {
     return this.api.list();
+  }
+}
+
+export class GetDataWarningsUseCase implements GetDataWarningsPort {
+  private readonly api: InvoiceApiPort;
+  constructor(api: InvoiceApiPort) {
+    this.api = api;
+  }
+  async execute(): Promise<string[]> {
+    return (await this.api.warnings?.()) ?? [];
   }
 }
 

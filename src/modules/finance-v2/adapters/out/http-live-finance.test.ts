@@ -334,3 +334,26 @@ describe("Linha → pedido (o servidor recalcula pelo preço sem IVA × quantida
     expect(toPayloadLine({ ...base, quantity: 1, unitCents: 2_267, vatRate: 0, totalCents: 2_267 })).toMatchObject({ unitCostWithoutVat: 2_267, vatAmount: 0 });
   });
 });
+
+describe("F6 — uma área em falha não derruba as Faturas", () => {
+  it("Bancos sem resposta: as faturas carregam e fica o aviso com a mensagem exata", async () => {
+    routeGets([dto()]);
+    const base = api.apiGet.getMockImplementation()!;
+    api.apiGet.mockImplementation(async (path: string) => {
+      if (path.startsWith("/api/bank-statements/invoices/open-balances")) throw new Error("Bancos indisponível (503)");
+      return base(path);
+    });
+    const adapter = new HttpLiveInvoiceApiAdapter(new HttpLiveFinanceSource());
+    expect((await adapter.list()).map((i) => i.id)).toEqual(["i1"]);
+    expect(await adapter.warnings()).toEqual([expect.stringContaining("Bancos indisponível (503)")]);
+  });
+
+  it("uma leitura falhada não fica guardada: a seguinte volta a tentar", async () => {
+    api.apiGet.mockRejectedValueOnce(new Error("Sem rede"));
+    routeGets([dto()]);
+    api.apiGet.mockRejectedValueOnce(new Error("Sem rede"));
+    const src = new HttpLiveFinanceSource();
+    await expect(src.invoices()).rejects.toThrow("Sem rede");
+    expect((await src.invoices()).map((i) => i.id)).toEqual(["i1"]);
+  });
+});

@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { NumericInput } from "../../../../components/NumericInput.tsx";
 import { createPortal } from "react-dom";
 import { Link, useParams } from "react-router-dom";
-import { isStrongCandidate } from "../../domain/services/suggestions.ts";
+import { awaitingPaymentMatch, isStrongCandidate } from "../../domain/services/suggestions.ts";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import {
   canBeRecurring,
@@ -327,6 +327,8 @@ export function ClassifyDrawer({
   const [activeTab, setActiveTab] = useState<ClassifyTab>(defaultTab);
   /** «Classificar» e «Justificar» partilham o formulário; os campos dependem disto. */
   const formTab = activeTab === "classificar" || activeTab === "justificar";
+  /** D5: o utilizador já viu o aviso da fatura à espera deste movimento e quer classificar mesmo assim. */
+  const [pendingAck, setPendingAck] = useState(false);
 
   // Reset to summary view whenever a different movement is selected.
   // Note: the other form fields below (allocations, subType, notes, cost
@@ -747,6 +749,11 @@ export function ClassifyDrawer({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // D5: classificar sem fatura um movimento que é o pagamento de uma fatura «a confirmar no banco» pede confirmação.
+    if (formTab && pendingPayment && !pendingAck) {
+      setPendingAck(true);
+      return;
+    }
     if (activeTab === "sistema") {
       if (allocations.length > 0 && !overAllocated) {
         if (needsGroupedEndpoint) {
@@ -818,6 +825,7 @@ export function ClassifyDrawer({
   ].filter((x): x is string => x !== null);
   const canSubmitB = formTab && missingB.length === 0 && !uploading;
   const canSubmit = canSubmitA || canSubmitB;
+  const pendingPayment = formTab ? awaitingPaymentMatch(candidates) : null;
 
   // Só as sugestões fortes (nome + valor, ≥ 90%) aparecem como «Sugestões automáticas»; as restantes
   // continuam a aparecer nos resultados da pesquisa manual.
@@ -1560,6 +1568,16 @@ export function ClassifyDrawer({
           </div>
 
           {/* Footer */}
+          {pendingPayment && (
+            <div role="alert" className="border-t border-[#F5C992]/40 bg-amber-50 px-6 py-3 text-xs text-amber-800">
+              <p className="font-semibold">Este movimento parece ser o pagamento de {pendingPayment.entityLabel}</p>
+              <p className="mt-0.5">
+                A fatura foi marcada paga à mão e está à espera de confirmação no banco. Se classificar sem fatura, continua por confirmar.
+                Para a confirmar, use o separador «Com documento».
+              </p>
+              {pendingAck && <p className="mt-1 font-medium">Carregue outra vez para classificar mesmo assim.</p>}
+            </div>
+          )}
           {formTab && missingB.length > 0 && (
             <p className="border-t border-[#F5C992]/40 px-6 pt-3 text-xs text-amber-700">
               Para classificar, falta: {missingB.join(", ")}.
@@ -1572,7 +1590,7 @@ export function ClassifyDrawer({
             </button>
             <button type="submit" disabled={saving || uploading || !canSubmit || groupedSettlementMut.isPending}
               className="flex-1 rounded-md bg-gradient-to-r from-[#ED5C32] to-[#EF8935] px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40">
-              {groupedSettlementMut.isPending ? "A confirmar liquidação…" : saving ? "A guardar…" : uploading ? "A carregar ficheiro…" : activeTab === "sistema" ? "Conciliar" : "Classificar"}
+              {groupedSettlementMut.isPending ? "A confirmar liquidação…" : saving ? "A guardar…" : uploading ? "A carregar ficheiro…" : activeTab === "sistema" ? "Conciliar" : pendingPayment && pendingAck ? "Classificar mesmo assim" : "Classificar"}
             </button>
           </div>
         </form>

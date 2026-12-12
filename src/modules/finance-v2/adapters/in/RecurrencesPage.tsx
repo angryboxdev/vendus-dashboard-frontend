@@ -385,7 +385,11 @@ function Insights({ month, onEdit }: { month: RecurrenceMonth; onEdit: (c: Recur
             <span className={`h-2 w-2 shrink-0 rounded-full ${a.kind === "awaiting_invoice" ? "bg-amber-500" : "bg-brand-500"}`} aria-hidden />
             <span className="min-w-0 flex-1 text-ink">
               {a.kind === "awaiting_invoice" ? (
-                <><span className="font-medium">{a.name}</span> aguarda fatura há {a.days} {a.days === 1 ? "dia" : "dias"}.</>
+                a.paid ? (
+                  <><span className="font-medium">{a.name}</span> está paga, mas falta a fatura (há {a.days} {a.days === 1 ? "dia" : "dias"}).</>
+                ) : (
+                  <><span className="font-medium">{a.name}</span> aguarda fatura há {a.days} {a.days === 1 ? "dia" : "dias"}.</>
+                )
               ) : (
                 <><span className="font-medium">{a.name}</span> termina {a.days === 0 ? "hoje" : `em ${a.days} ${a.days === 1 ? "dia" : "dias"}`} ({dmy(a.endDate)}) — renovar ou deixar acabar?</>
               )}

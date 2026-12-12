@@ -24,6 +24,7 @@ import type {
   MonthlySuggestionsDTO,
   MovementCandidateDTO,
   OccurrenceCandidateDTO,
+  PendingBankConfirmationDTO,
   ReconciliationRuleDTO,
   ReconciliationRuleWriteResultDTO,
   UpdateRulePayload,
@@ -72,6 +73,10 @@ export class HttpBankStatementsApiAdapter implements BankStatementsApiPort {
 
   async closeStatement(statementId: string): Promise<void> {
     await apiPost(`${BASE}/${encodeURIComponent(statementId)}/close`, {});
+  }
+
+  pendingBankConfirmations(): Promise<PendingBankConfirmationDTO[]> {
+    return apiGet<PendingBankConfirmationDTO[]>("/api/bank-statements/invoices/pending-bank-confirmations");
   }
 
   async reconcileMovement(

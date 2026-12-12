@@ -15,7 +15,7 @@ import type { BatchPlan } from "../../domain/services/batch-payment.ts";
 import type { CategorySuggestion, DeleteDraftOptions, InvoiceApiPort, InvoiceDocument } from "../../domain/ports/out/invoice-api.port.ts";
 import { linkDuplicates } from "../../domain/services/duplicates.ts";
 import type { RegisterPaymentCommand } from "../../domain/services/invoice-sheet.ts";
-import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
+import type { BankPaymentSuggestion, BankSuggestionsPort, PendingBankConfirmation } from "../../domain/ports/out/bank-suggestions.port.ts";
 
 /**
  * Dados REAIS (API do backend), SÓ DE LEITURA — para ver o protótipo com as faturas verdadeiras de um
@@ -163,6 +163,8 @@ export class HttpReadOnlyFinanceSource {
    * desliga: pede-os só ao abrir a ficha (2026-12-06: eram 95 pedidos, 16 rondas, por cada entrada).
    */
   protected eagerBankMovements = true;
+  /** F6: o que de outra área não carregou (mensagem exata), para a página avisar em vez de cair. */
+  private bankWarning: string | null = null;
 
   constructor(from: string, to: string) {
     this.from = from;
@@ -178,8 +180,20 @@ export class HttpReadOnlyFinanceSource {
   }
 
   load() {
-    this.cache ??= this.fetchAll();
+    if (!this.cache) {
+      // Uma falha não fica guardada: a próxima leitura volta a tentar.
+      const attempt: Promise<Awaited<ReturnType<HttpReadOnlyFinanceSource["fetchAll"]>>> = this.fetchAll().catch((e: unknown) => {
+        if (this.cache === attempt) this.cache = null;
+        throw e;
+      });
+      this.cache = attempt;
+    }
     return this.cache;
+  }
+
+  /** Avisos da última leitura (ex.: Bancos sem resposta). */
+  warnings(): string[] {
+    return this.bankWarning ? [this.bankWarning] : [];
   }
 
   /**
@@ -238,10 +252,17 @@ export class HttpReadOnlyFinanceSource {
     for (const i of invoiceDtos) if (i.status !== "cancelled" && !i.obligation) byId.set(i.id, i);
     const dtos = [...byId.values()];
 
+    // Saldos pelo banco (outra área): se falharem, as faturas aparecem na mesma, com aviso (F6).
     const open: Record<string, number> = {};
     const ids = dtos.filter((i) => i.documentType === "invoice").map((i) => i.id);
-    for (let k = 0; k < ids.length; k += 80) {
-      Object.assign(open, await apiGet<Record<string, number>>(`/api/bank-statements/invoices/open-balances?ids=${ids.slice(k, k + 80).join(",")}`));
+    this.bankWarning = null;
+    try {
+      for (let k = 0; k < ids.length; k += 80) {
+        Object.assign(open, await apiGet<Record<string, number>>(`/api/bank-statements/invoices/open-balances?ids=${ids.slice(k, k + 80).join(",")}`));
+      }
+    } catch (e) {
+      for (const k of Object.keys(open)) delete open[k];
+      this.bankWarning = `Não foi possível ler os pagamentos do banco (${e instanceof Error ? e.message : String(e)}). As faturas pagas pelo banco podem aparecer como por pagar ou a confirmar até voltar a carregar.`;
     }
     const linesBy = new Map<string, LineDto[]>();
     for (const l of allLines) if (byId.has(l.invoiceId)) linesBy.set(l.invoiceId, [...(linesBy.get(l.invoiceId) ?? []), l]);
@@ -302,6 +323,9 @@ export class HttpReadOnlyInvoiceApiAdapter implements InvoiceApiPort {
   }
   list(): Promise<FinanceInvoice[]> {
     return this.src.invoices();
+  }
+  async warnings(): Promise<string[]> {
+    return this.src.warnings();
   }
   async get(id: string): Promise<FinanceInvoice | null> {
     return (await this.src.invoices()).find((i) => i.id === id) ?? null;
@@ -555,6 +579,9 @@ export class HttpReadOnlyBankSuggestionsAdapter implements BankSuggestionsPort {
       Object.assign(out, await apiGet<Record<string, BankPaymentSuggestion[]>>(`/api/bank-statements/invoices/payment-suggestions?ids=${invoiceIds.slice(k, k + 80).map(encodeURIComponent).join(",")}`));
     }
     return out;
+  }
+  pendingConfirmations(): Promise<PendingBankConfirmation[]> {
+    return apiGet<PendingBankConfirmation[]>(`/api/bank-statements/invoices/pending-bank-confirmations`);
   }
   async confirm(invoiceId: string, s: BankPaymentSuggestion): Promise<void> {
     const inv = (await this.src.invoices()).find((i) => i.id === invoiceId);

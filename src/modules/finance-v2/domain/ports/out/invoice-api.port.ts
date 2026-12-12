@@ -27,6 +27,8 @@ export interface DeleteDraftOptions {
 
 export interface InvoiceApiPort {
   list(): Promise<FinanceInvoice[]>;
+  /** F6: partes de outras áreas que não carregaram na última leitura (mensagens exatas). Sem isto: nenhuma. */
+  warnings?(): Promise<string[]>;
   get(id: string): Promise<FinanceInvoice | null>;
   /** Guarda o rascunho sem confirmar. */
   saveDraft(invoice: FinanceInvoice): Promise<FinanceInvoice>;

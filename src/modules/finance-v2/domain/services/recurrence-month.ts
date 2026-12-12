@@ -67,7 +67,7 @@ export function suggestInvoice(occ: RecurrenceOccurrence, contract: RecurrenceCo
 
 /** Faturas do fornecedor da recorrência ainda livres (confirmadas, não notas de crédito, sem ocorrência), de qualquer data. */
 export function invoiceCandidates(occ: RecurrenceOccurrence, contract: RecurrenceContract | null, invoices: readonly FinanceInvoice[], linked: ReadonlySet<string>): FinanceInvoice[] {
-  if (!contract?.supplierId || occ.invoiceId || (occ.status !== "forecast" && occ.status !== "awaiting_invoice")) return [];
+  if (!contract?.supplierId || occ.invoiceId || (occ.status !== "forecast" && occ.status !== "awaiting_invoice" && !occ.missingInvoice)) return [];
   return invoices
     .filter((i) => i.reviewStatus === "confirmed" && i.documentType === "invoice" && i.supplier.id === contract.supplierId && !linked.has(i.id))
     .sort((a, b) => a.issueDate.localeCompare(b.issueDate) || a.number.localeCompare(b.number));
