@@ -13,6 +13,7 @@ import { ReviewPage } from "./ReviewPage.tsx";
 import { RecurrencesPage } from "./RecurrencesPage.tsx";
 import { LIVE_PATHS } from "./routes.ts";
 import { useFinanceData } from "./use-finance-data.ts";
+import { DataWarnings } from "./DataWarnings.tsx";
 
 /**
  * O que fica guardado em memória entre entradas em Faturas, por utilizador e empresa (2026-12-06,
@@ -154,10 +155,11 @@ function LiveLayout({ keep, children }: { keep: Kept; children?: ReactNode }) {
  * no servidor (as empresas ainda desligadas veem a página anterior); desligar é pelo script do backend.
  */
 function LiveFrame({ children }: { children?: ReactNode }) {
-  const { documents } = useFinanceData();
+  const { documents, warnings, error } = useFinanceData();
   const [theme] = useAppearance();
   return (
     <div data-fv2-theme={isAppearance(theme) ? theme : undefined} className="fv2-backdrop flex min-h-full flex-col">
+      <DataWarnings warnings={warnings} error={error} />
       <div className="flex-1">
         {children ?? <Outlet />}
       </div>

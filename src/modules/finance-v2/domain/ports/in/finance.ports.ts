@@ -42,6 +42,11 @@ export interface ListInvoicesPort {
   execute(): Promise<FinanceInvoice[]>;
 }
 
+/** F6: avisos da leitura (ex.: Bancos sem resposta) — a página mostra-os em vez de cair. */
+export interface GetDataWarningsPort {
+  execute(): Promise<string[]>;
+}
+
 export interface GetInvoicePort {
   execute(id: string): Promise<FinanceInvoice | null>;
 }

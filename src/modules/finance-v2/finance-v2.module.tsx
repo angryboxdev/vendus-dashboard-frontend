@@ -27,7 +27,8 @@ import {
 } from "./application/use-cases/payables.use-cases.ts";
 import { GetCategoryCatalogUseCase, RemoveSubcategoryUseCase, SaveCategoryGroupUseCase, SaveSubcategoryUseCase } from "./application/use-cases/category-catalog.use-cases.ts";
 import { ListReceivedDocumentsUseCase, ReadWithAiUseCase, RetryReadingUseCase, StartManualEntryUseCase, SubmitDocumentsUseCase } from "./application/use-cases/intake.use-cases.ts";
-import { BatchConfirmUseCase, ConfirmInvoiceUseCase, DeleteDraftInvoiceUseCase, ReadInvoiceLinesUseCase, SuggestCategoriesUseCase, GetInvoiceUseCase, ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
+import { BatchConfirmUseCase, ConfirmInvoiceUseCase, DeleteDraftInvoiceUseCase, ReadInvoiceLinesUseCase, SuggestCategoriesUseCase, GetInvoiceUseCase, GetDataWarningsUseCase,
+  ListInvoicesUseCase, ListReferenceDataUseCase, OpenDocumentUseCase, RegisterPaymentUseCase, SaveInvoiceDraftUseCase } from "./application/use-cases/invoice.use-cases.ts";
 import { GetFinanceSettingsUseCase, UpdateFinanceSettingsUseCase } from "./application/use-cases/settings.use-cases.ts";
 import type {
   ConfirmBankSuggestionPort,
@@ -47,6 +48,7 @@ import type {
   SaveCategoryGroupPort,
   SaveSubcategoryPort,
   GetInvoicePort,
+  GetDataWarningsPort,
   ListInvoicesPort,
   ListReceivedDocumentsPort,
   ListReferenceDataPort,
@@ -109,6 +111,7 @@ export interface FinanceV2Module {
   subscribeRecurrences: (listener: () => void) => () => void;
   startManualEntry: StartManualEntryPort;
   listInvoices: ListInvoicesPort;
+  getDataWarnings: GetDataWarningsPort;
   getInvoice: GetInvoicePort;
   saveInvoiceDraft: SaveInvoiceDraftPort;
   confirmInvoice: ConfirmInvoicePort;
@@ -194,6 +197,7 @@ function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApi
     deleteDraftInvoice: new DeleteDraftInvoiceUseCase(api),
     startManualEntry: new StartManualEntryUseCase(intake),
     listInvoices: new ListInvoicesUseCase(api),
+    getDataWarnings: new GetDataWarningsUseCase(api),
     getInvoice: new GetInvoiceUseCase(api),
     saveInvoiceDraft: new SaveInvoiceDraftUseCase(api),
     confirmInvoice: new ConfirmInvoiceUseCase(api),
