@@ -1,7 +1,7 @@
 import { apiGet } from "../../../../lib/api.ts";
 import type { Category, FinanceInvoice, InvoiceLine, OriginChannel, Supplier } from "../../domain/entities/invoice.ts";
 import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
-import type { ReceivedDocument, ReceivedDocumentStatus } from "../../domain/entities/received-document.ts";
+import type { FileRejection, ReceivedDocument, ReceivedDocumentStatus } from "../../domain/entities/received-document.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
 import type { FinanceSettings, FinanceSettingsPort } from "../../domain/ports/out/finance-settings.port.ts";
 import type { CategoryCatalogPort } from "../../domain/ports/out/category-catalog.port.ts";
@@ -392,7 +392,7 @@ export class HttpReadOnlyIntakeAdapter implements DocumentIntakePort {
   constructor(src: HttpReadOnlyFinanceSource) {
     this.src = src;
   }
-  async submit(files: IncomingFile[]): Promise<ReceivedDocument[]> {
+  async submit(files: IncomingFile[]): Promise<{ accepted: ReceivedDocument[]; rejected: FileRejection[] }> {
     void files;
     throw new Error("Com dados reais o protótipo é só de leitura: carregar faturas está desligado.");
   }

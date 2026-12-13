@@ -1,4 +1,4 @@
-import type { ReceivedDocument } from "../../entities/received-document.ts";
+import type { ReceivedDocument, FileRejection } from "../../entities/received-document.ts";
 
 /**
  * Ficheiro a enviar para leitura. `handle` é opaco para o domínio (no browser, o `File`); só os
@@ -13,7 +13,8 @@ export interface IncomingFile {
 
 /** A fila de leitura vive no servidor (Q4/Q11); este port só envia, observa e pede nova tentativa. */
 export interface DocumentIntakePort {
-  submit(files: IncomingFile[]): Promise<ReceivedDocument[]>;
+  /** Os aceites entram na fila; os recusados pelo servidor voltam com a mensagem exata (nunca em silêncio). */
+  submit(files: IncomingFile[]): Promise<{ accepted: ReceivedDocument[]; rejected: FileRejection[] }>;
   list(): Promise<ReceivedDocument[]>;
   retry(documentId: string): Promise<void>;
   /** «É fatura — ler com IA»: ler pela IA um documento recusado por não ter QR da AT. */

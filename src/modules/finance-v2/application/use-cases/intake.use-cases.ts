@@ -11,8 +11,8 @@ export class SubmitDocumentsUseCase implements SubmitDocumentsPort {
   async execute(files: IncomingFile[]): Promise<SubmitDocumentsResult> {
     const { accepted, rejected, tooMany } = validateFiles(files);
     const toSend = accepted.map((i) => files[i]!);
-    const submitted = toSend.length > 0 ? await this.intake.submit(toSend) : [];
-    return { submitted, rejected, truncated: tooMany };
+    const sent = toSend.length > 0 ? await this.intake.submit(toSend) : { accepted: [], rejected: [] };
+    return { submitted: sent.accepted, rejected: [...rejected, ...sent.rejected], truncated: tooMany };
   }
 }
 

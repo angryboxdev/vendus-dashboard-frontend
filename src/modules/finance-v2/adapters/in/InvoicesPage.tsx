@@ -171,7 +171,7 @@ export function InvoicesPage() {
           <AlertBanner tone="warning" title={`${feedback.sent} ${feedback.sent === 1 ? "ficheiro enviado" : "ficheiros enviados"} para leitura`} action={<Button size="sm" variant="tertiary" onClick={clearFeedback}>Fechar</Button>}>
             {feedback.truncated && <p>Só são lidos 50 ficheiros de cada vez — envie os restantes a seguir.</p>}
             {feedback.rejected.map((r) => (
-              <p key={r.fileName}>«{r.fileName}»: {r.reason === "type" ? "só PDF, JPG ou PNG" : "maior que 20 MB"}.</p>
+              <p key={r.fileName}>«{r.fileName}»: {r.message ?? (r.reason === "type" ? "só PDF, JPG ou PNG." : r.reason === "size" ? "maior que 20 MB." : "não foi aceite.")}</p>
             ))}
           </AlertBanner>
         )}
