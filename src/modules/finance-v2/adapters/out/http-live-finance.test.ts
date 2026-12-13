@@ -129,6 +129,16 @@ describe("Escritas do ecrã a sério (fase 4)", () => {
     expect(r.rejected).toEqual([{ fileName: "IMG_1.jpg", reason: "content", message: "O conteúdo não é um PDF, JPG ou PNG válido." }]);
   });
 
+  it("fotografia → enviada com o canal «photo» (a origem da fatura diz fotografia)", async () => {
+    routeGets([]);
+    api.apiPostFormData.mockResolvedValue({ accepted: [] });
+    const intake = new HttpLiveIntakeAdapter(new HttpLiveFinanceSource());
+    vi.useFakeTimers();
+    await intake.submit([{ name: "IMG_1.jpg", type: "image/jpeg", size: 10, handle: new Blob(["x"], { type: "image/jpeg" }) }], "photo");
+    vi.useRealTimers();
+    expect((api.apiPostFormData.mock.calls[0]![1] as FormData).get("channel")).toBe("photo");
+  });
+
   it("conciliar uma sugestão do banco → PATCH do movimento com a fatura", async () => {
     routeGets([dto()]);
     const src = new HttpLiveFinanceSource();

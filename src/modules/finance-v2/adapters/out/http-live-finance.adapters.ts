@@ -272,13 +272,14 @@ export class HttpLiveIntakeAdapter implements DocumentIntakePort {
     this.src = src;
   }
 
-  async submit(files: IncomingFile[]): Promise<{ accepted: ReceivedDocument[]; rejected: FileRejection[] }> {
+  async submit(files: IncomingFile[], channel: "upload" | "photo" = "upload"): Promise<{ accepted: ReceivedDocument[]; rejected: FileRejection[] }> {
     const accepted: ReceivedDocument[] = [];
     const rejected: FileRejection[] = [];
     // O servidor aceita até 20 ficheiros por pedido (memória): lotes maiores vão em vários pedidos.
     for (let k = 0; k < files.length; k += BATCH) {
       const form = new FormData();
       for (const f of files.slice(k, k + BATCH)) if (f.handle instanceof Blob) form.append("files", f.handle, f.name);
+      if (channel === "photo") form.append("channel", "photo");
       const r = await apiPostFormData<{ accepted: InboxDto["recent"]; rejected?: Array<{ filename: string; reason: FileRejection["reason"]; message?: string }> }>(`/api/invoices/inbox`, form);
       accepted.push(...r.accepted.map(toReceived));
       for (const x of r.rejected ?? []) rejected.push({ fileName: x.filename, reason: x.reason, ...(x.message && { message: x.message }) });

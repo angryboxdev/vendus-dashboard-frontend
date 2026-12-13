@@ -40,6 +40,8 @@ import { sortByArrival } from "../../domain/services/review.ts";
 import { PeriodSelector } from "./PeriodSelector.tsx";
 import { usePeriod } from "./period-context.tsx";
 import { useFinanceData } from "./use-finance-data.ts";
+import { PhotoCheckDialog } from "./PhotoCheckDialog.tsx";
+import type { IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
 import { useSubmitFiles } from "./use-submit-files.ts";
 import { usePayables } from "./use-payables.ts";
 import { PaymentCalendarView } from "./calendar/PaymentCalendarView.tsx";
@@ -60,9 +62,18 @@ export function InvoicesPage() {
   const navigate = useNavigate();
   const { invoices, documents, categories, loading } = useFinanceData();
   const { period, setPeriod } = usePeriod();
-  const { submit, feedback, clearFeedback } = useSubmitFiles();
+  const { submit, submitPhoto, submitPhotos, feedback, clearFeedback } = useSubmitFiles();
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
+  // «Escolher fotografia» (2026-12-13): uma fotografia já tirada, da galeria ou dos ficheiros.
+  const galleryInput = useRef<HTMLInputElement>(null);
+  // Uma fotografia de cada vez passa pela verificação do QR da AT antes de ser enviada.
+  const [photo, setPhoto] = useState<IncomingFile | null>(null);
+  const pickPhotos = (list: FileList | null) => {
+    const files = Array.from(list ?? []);
+    if (files.length === 1) setPhoto({ name: files[0]!.name, type: files[0]!.type, size: files[0]!.size, handle: files[0]! });
+    else if (files.length > 1) void submitPhotos(files);
+  };
   const [dragging, setDragging] = useState(false);
   const [search, setSearch] = useState("");
   // Abre em «Por pagar» (pedido de 2026-12-10).
@@ -135,7 +146,14 @@ export function InvoicesPage() {
       onDrop={onDrop}
     >
       <input ref={fileInput} type="file" multiple accept={ACCEPTED_TYPES.join(",")} className="hidden" onChange={(e) => { void submit(e.target.files); e.target.value = ""; }} />
-      <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { void submit(e.target.files); e.target.value = ""; }} />
+      <input ref={cameraInput} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { pickPhotos(e.target.files); e.target.value = ""; }} />
+      <input ref={galleryInput} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { pickPhotos(e.target.files); e.target.value = ""; }} />
+      <PhotoCheckDialog
+        file={photo}
+        onClose={() => setPhoto(null)}
+        onSend={(prepared) => { setPhoto(null); void submitPhoto(prepared); }}
+        onRetake={() => { setPhoto(null); cameraInput.current?.click(); }}
+      />
       <PageShell
         title="Faturas"
         description="Os documentos dos seus fornecedores. Arraste ficheiros para qualquer ponto desta página."
@@ -145,6 +163,7 @@ export function InvoicesPage() {
           ) : (
             <>
               <Button variant="secondary" icon={<AppIcon name="camera" size={16} />} onClick={() => cameraInput.current?.click()}>Tirar fotografia</Button>
+              <Button variant="secondary" icon={<AppIcon name="gallery" size={16} />} onClick={() => galleryInput.current?.click()}>Escolher fotografia</Button>
               <Button variant="primary" icon={<AppIcon name="upload" size={16} />} onClick={() => fileInput.current?.click()}>Adicionar faturas</Button>
             </>
           )

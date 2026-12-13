@@ -1,3 +1,4 @@
+import type { PhotoCheck } from "../../services/photo-qr.ts";
 import type { BatchExclusion } from "../../services/batch-confirm.ts";
 import type { Holiday } from "../../entities/holiday.ts";
 import type { RecurrenceContract, RecurrenceDraft, RecurrenceEmployee, RecurrenceOccurrence } from "../../entities/recurrence.ts";
@@ -23,7 +24,15 @@ export interface SubmitDocumentsResult {
 }
 
 export interface SubmitDocumentsPort {
-  execute(files: IncomingFile[]): Promise<SubmitDocumentsResult>;
+  /** `photo`: tiradas/escolhidas como fotografia (a origem da fatura diz «fotografia»). */
+  execute(files: IncomingFile[], channel?: "upload" | "photo"): Promise<SubmitDocumentsResult>;
+}
+
+export type CheckPhotoResult = { ok: true; file: IncomingFile; check: PhotoCheck } | { ok: false; message: string };
+
+/** Preparar e verificar uma fotografia antes de a enviar (QR da AT lido no telemóvel). */
+export interface CheckPhotoPort {
+  execute(file: IncomingFile): Promise<CheckPhotoResult>;
 }
 
 export interface ListReceivedDocumentsPort {

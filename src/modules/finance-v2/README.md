@@ -65,8 +65,10 @@ menu (rota `/prototipo/*`, só Admin).
   `LinkInvoiceToObligation`, `DismissSuggestion`, `SetInvoiceDueDate`.
 - `GetBankSuggestions` (só as faturas com mais de 30 dias de atraso), `ConfirmBankSuggestion` (concilia;
   recusa com `BankSuggestionNotAllowedError` fora da regra).
+- `CheckPhoto` — prepara a fotografia (HEIC/WebP/muito grande → JPG) e lê o QR da AT no browser antes de enviar.
 ### Saída (dependências do domínio)
-- `DocumentIntakePort` — submit/list/retry/startManualEntry/subscribe (a fila vive no servidor).
+- `DocumentIntakePort` — submit/list/retry/startManualEntry/subscribe (a fila vive no servidor); `submit(files, channel?)` devolve `{accepted, rejected}` — as recusas do servidor (tipo/tamanho/vazio/conteúdo) chegam ao ecrã com a mensagem exata.
+- `PhotoToolsPort` — `prepare` e `readQrs`: `BrowserPhotoToolsAdapter` (`zxing-wasm` carregado só quando é preciso, WASM empacotado pelo Vite — sem CDN) / `NoPhotoToolsAdapter` (protótipo).
 - `InvoiceApiPort` — faturas, categorias, fornecedores, subscribe; `deleteDraft` (lança
   `StockReviewRemovalRequiredError` quando o servidor pede para apagar também a compra no Stock).
 - `FinanceSettingsPort` — `get`/`save`: envio ao Stock, confirmação automática, email de entrada,
@@ -206,6 +208,7 @@ menu (rota `/prototipo/*`, só Admin).
 
   Lógica em `domain/services/payment-calendar.ts`. Foram experimentados três desenhos (grelha, fluxo de caixa, mapa + semana); o utilizador não viu grande diferença e ficou a **grelha**.
   Link direto: `?vista=calendario`. Dados reais: o saldo vem do último extrato de cada conta (`GET /api/bank-statements`).
+- **Fotografias (2026-12-13).** «Tirar fotografia» (câmara) e «Escolher fotografia» (galeria/ficheiros, várias de uma vez). Uma fotografia → janela de verificação (`PhotoCheckDialog`): mostra o QR lido (documento, data, NIF, total) ou o aviso (sem QR / QR que não é de fatura), com «Tirar outra» e «Enviar» / «Enviar na mesma». Várias → vão direto (as que não convertem ficam nas recusas). A verificação no browser é só ajuda: o servidor volta a ler tudo e decide (`domain/services/photo-qr.ts`).
 - **Testes de ficheiro no protótipo:** nomes com «erro», «recibo» ou «dup» simulam erro de leitura,
   «não é fatura» e duplicado; um PDF/imagem real aparece na revisão (object URL).
 
