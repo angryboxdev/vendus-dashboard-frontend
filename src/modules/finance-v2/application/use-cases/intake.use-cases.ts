@@ -8,11 +8,11 @@ export class SubmitDocumentsUseCase implements SubmitDocumentsPort {
     this.intake = intake;
   }
 
-  async execute(files: IncomingFile[]): Promise<SubmitDocumentsResult> {
+  async execute(files: IncomingFile[], channel: "upload" | "photo" = "upload"): Promise<SubmitDocumentsResult> {
     const { accepted, rejected, tooMany } = validateFiles(files);
     const toSend = accepted.map((i) => files[i]!);
-    const submitted = toSend.length > 0 ? await this.intake.submit(toSend) : [];
-    return { submitted, rejected, truncated: tooMany };
+    const sent = toSend.length > 0 ? await this.intake.submit(toSend, channel) : { accepted: [], rejected: [] };
+    return { submitted: sent.accepted, rejected: [...rejected, ...sent.rejected], truncated: tooMany };
   }
 }
 

@@ -1,3 +1,5 @@
+import { BrowserPhotoToolsAdapter, NoPhotoToolsAdapter } from "./adapters/out/browser-photo-tools.adapter.ts";
+import { CheckPhotoUseCase } from "./application/use-cases/photo.use-cases.ts";
 import { HttpRecurrencesAdapter } from "./adapters/out/http-recurrences.adapter.ts";
 import { InMemoryRecurrencesAdapter } from "./adapters/out/in-memory-recurrences.adapter.ts";
 import { GetRecurrenceHistoryUseCase, ChangeRecurrenceStatusUseCase, GetRecurrenceMonthUseCase, LinkOccurrenceInvoiceUseCase, ListRecurrenceEmployeesUseCase, ListRecurrencesUseCase, SaveRecurrenceUseCase } from "./application/use-cases/recurrence.use-cases.ts";
@@ -71,6 +73,7 @@ import type {
   SaveInvoiceDraftPort,
   StartManualEntryPort,
   SubmitDocumentsPort,
+  CheckPhotoPort,
   UpdateFinanceSettingsPort,
 } from "./domain/ports/in/finance.ports.ts";
 import type { IncomingFile } from "./domain/ports/out/document-intake.port.ts";
@@ -92,6 +95,8 @@ export interface FinanceV2Module {
   /** Onde vivem as páginas (protótipo ou ecrã a sério). */
   paths: FinancePaths;
   submitDocuments: SubmitDocumentsPort;
+  /** Fotografia: formato aceite + QR da AT lido no telemóvel antes de enviar (2026-12-13). */
+  checkPhoto: CheckPhotoPort;
   listReceivedDocuments: ListReceivedDocumentsPort;
   retryReading: RetryReadingPort;
   readWithAi: ReadWithAiPort;
@@ -168,7 +173,7 @@ export function buildLiveFinanceV2Module(): FinanceV2Module {
   const src = new HttpLiveFinanceSource();
   const intake = new HttpLiveIntakeAdapter(src);
   // A UI ouve a fila (a ler / lida) E as faturas: o subscribe da fila já inclui o das faturas.
-  return { ...compose("live", intake, new HttpLiveInvoiceApiAdapter(src), new HttpLiveSettingsAdapter(), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpLivePayablesAdapter(src, today), new HttpLiveBankSuggestionsAdapter(src), new HttpHolidaysAdapter(), new HttpRecurrencesAdapter(src), (l) => intake.subscribe(l), LIVE_PATHS), revalidate: () => src.revalidate() };
+  return { ...compose("live", intake, new HttpLiveInvoiceApiAdapter(src), new HttpLiveSettingsAdapter(), new HttpReadOnlyCategoryCatalogAdapter(src), new HttpLivePayablesAdapter(src, today), new HttpLiveBankSuggestionsAdapter(src), new HttpHolidaysAdapter(), new HttpRecurrencesAdapter(src), (l) => intake.subscribe(l), LIVE_PATHS), checkPhoto: new CheckPhotoUseCase(new BrowserPhotoToolsAdapter()), revalidate: () => src.revalidate() };
 }
 
 /** Interruptor do novo ecrã por empresa (piloto): lido antes de montar o ecrã. */
@@ -189,6 +194,7 @@ function compose(dataMode: DataMode, intake: DocumentIntakePort, api: InvoiceApi
     dataMode,
     paths,
     submitDocuments: new SubmitDocumentsUseCase(intake),
+    checkPhoto: new CheckPhotoUseCase(new NoPhotoToolsAdapter()),
     listReceivedDocuments: new ListReceivedDocumentsUseCase(intake),
     retryReading: new RetryReadingUseCase(intake),
     readWithAi: new ReadWithAiUseCase(intake),

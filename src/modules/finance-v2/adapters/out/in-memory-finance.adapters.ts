@@ -1,5 +1,5 @@
 import type { Category, FinanceInvoice, Supplier } from "../../domain/entities/invoice.ts";
-import { MAX_READ_ATTEMPTS, type ReceivedDocument } from "../../domain/entities/received-document.ts";
+import { MAX_READ_ATTEMPTS, type FileRejection, type ReceivedDocument } from "../../domain/entities/received-document.ts";
 import { canAutoConfirm, normalizeNif } from "../../domain/services/review.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
 import type { CategorySuggestion, DeleteDraftOptions, InvoiceApiPort } from "../../domain/ports/out/invoice-api.port.ts";
@@ -270,8 +270,8 @@ export class InMemoryDocumentIntakeAdapter implements DocumentIntakePort {
   constructor(store: InMemoryFinanceStore) {
     this.store = store;
   }
-  async submit(files: IncomingFile[]): Promise<ReceivedDocument[]> {
-    return this.store.enqueue(files, "upload");
+  async submit(files: IncomingFile[]): Promise<{ accepted: ReceivedDocument[]; rejected: FileRejection[] }> {
+    return { accepted: this.store.enqueue(files, "upload"), rejected: [] };
   }
   async list(): Promise<ReceivedDocument[]> {
     return this.store.documents;

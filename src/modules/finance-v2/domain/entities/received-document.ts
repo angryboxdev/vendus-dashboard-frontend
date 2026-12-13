@@ -104,7 +104,8 @@ export function summarizeIntake(docs: readonly ReceivedDocument[]): IntakeProgre
   };
 }
 
-export type FileRejection = { fileName: string; reason: "type" | "size" };
+/** Ficheiro recusado: pelo browser (tipo, tamanho) ou pelo servidor (ex.: conteúdo que não é PDF/JPG/PNG), com a mensagem exata. */
+export type FileRejection = { fileName: string; reason: "type" | "size" | "empty" | "content"; message?: string };
 
 /** Validação do lado do cliente antes de enviar (o servidor valida outra vez). */
 export function validateFiles(files: ReadonlyArray<{ name: string; type: string; size: number }>): {

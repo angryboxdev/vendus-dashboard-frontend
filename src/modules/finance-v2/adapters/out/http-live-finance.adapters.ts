@@ -1,6 +1,6 @@
 import { ApiError, apiDeleteNoContent, apiGet, apiPatch, apiPatchNoContent, apiPost, apiPostFormData, apiPut } from "../../../../lib/api.ts";
 import type { FinanceInvoice, InvoiceEvent, InvoiceLine, OriginChannel, QrVatRow, ReadSource } from "../../domain/entities/invoice.ts";
-import { isStillWorking, type ReceivedDocument, type ReceivedDocumentStatus } from "../../domain/entities/received-document.ts";
+import { isStillWorking, type FileRejection, type ReceivedDocument, type ReceivedDocumentStatus } from "../../domain/entities/received-document.ts";
 import type { PaymentMethod } from "../../domain/entities/payment-state.ts";
 import type { BankPaymentSuggestion, BankSuggestionsPort } from "../../domain/ports/out/bank-suggestions.port.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
@@ -272,19 +272,22 @@ export class HttpLiveIntakeAdapter implements DocumentIntakePort {
     this.src = src;
   }
 
-  async submit(files: IncomingFile[]): Promise<ReceivedDocument[]> {
+  async submit(files: IncomingFile[], channel: "upload" | "photo" = "upload"): Promise<{ accepted: ReceivedDocument[]; rejected: FileRejection[] }> {
     const accepted: ReceivedDocument[] = [];
+    const rejected: FileRejection[] = [];
     // O servidor aceita até 20 ficheiros por pedido (memória): lotes maiores vão em vários pedidos.
     for (let k = 0; k < files.length; k += BATCH) {
       const form = new FormData();
       for (const f of files.slice(k, k + BATCH)) if (f.handle instanceof Blob) form.append("files", f.handle, f.name);
-      const r = await apiPostFormData<{ accepted: InboxDto["recent"] }>(`/api/invoices/inbox`, form);
+      if (channel === "photo") form.append("channel", "photo");
+      const r = await apiPostFormData<{ accepted: InboxDto["recent"]; rejected?: Array<{ filename: string; reason: FileRejection["reason"]; message?: string }> }>(`/api/invoices/inbox`, form);
       accepted.push(...r.accepted.map(toReceived));
+      for (const x of r.rejected ?? []) rejected.push({ fileName: x.filename, reason: x.reason, ...(x.message && { message: x.message }) });
     }
     // Já na fila: a barra de leitura mostra-os logo, e vai-se acompanhando até estarem lidos.
     this.emit();
     this.poll();
-    return accepted;
+    return { accepted, rejected };
   }
 
   async list(): Promise<ReceivedDocument[]> {

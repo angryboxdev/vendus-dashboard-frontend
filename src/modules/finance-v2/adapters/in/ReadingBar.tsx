@@ -98,6 +98,13 @@ export function ReadingBar({ documents }: { documents: ReceivedDocument[] }) {
                   {d.status === "ready" && d.linesPending ? " · a ler as linhas…" : ""}
                   {d.channel === "email" ? " · por email" : ""}
                 </p>
+                {/* A mensagem exata do servidor (aviso da leitura, ou porque falhou e vai tentar de novo). */}
+                {d.errorMessage && (
+                  <p className="text-xs text-amber-700">
+                    {d.errorMessage}
+                    {d.status === "reading" ? " Vai tentar de novo sozinho." : ""}
+                  </p>
+                )}
               </div>
               {d.status === "ready" && !d.autoConfirmed && d.invoiceId && (
                 <button type="button" className="text-xs font-semibold text-brand-600 hover:underline" onClick={() => openReview(d.invoiceId!)}>Rever</button>

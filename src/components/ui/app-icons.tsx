@@ -1,5 +1,6 @@
 import type { LucideIcon, LucideProps } from "lucide-react";
 import {
+  Images,
   Flag,
   List,
   ZoomIn,
@@ -140,6 +141,7 @@ export const APP_ICONS = {
   suppliers: wrap(Truck),
   /** Financeiro V2 (protótipo): fotografar fatura, tentar de novo a leitura, leitura de documentos. */
   camera: wrap(Camera),
+  gallery: wrap(Images),
   retry: wrap(RefreshCw),
   scan: wrap(ScanLine),
   /** Visualizador de documentos (Financeiro V2). */
