@@ -164,7 +164,7 @@ export function InvoicesPage() {
 
         {feedback?.error && (
           <AlertBanner tone="danger" title="Os ficheiros não foram enviados" action={<Button size="sm" variant="tertiary" onClick={clearFeedback}>Fechar</Button>}>
-            <p>{feedback.error} Tente de novo; se continuar, use a página anterior de Faturas.</p>
+            <p>{feedback.error}</p>
           </AlertBanner>
         )}
         {feedback && !feedback.error && (feedback.rejected.length > 0 || feedback.truncated) && (
