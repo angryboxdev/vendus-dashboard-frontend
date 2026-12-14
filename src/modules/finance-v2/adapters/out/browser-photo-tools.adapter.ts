@@ -21,6 +21,19 @@ const OPTIONS: ReaderOptions = { formats: ["QRCode"], tryHarder: true, tryRotate
 const SERVER_TYPES = ["image/jpeg", "image/png"];
 const MAX_BYTES = 20 * 1024 * 1024;
 
+/**
+ * Escada de escalas (2026-12-14, igual à do servidor): num talão real o zxing lia a 3100 px e falhava a 3000,
+ * 2000 e 1600 px. Começa no máximo de 16 MP e desce 12% de cada vez até 600 px.
+ */
+const MAX_DECODE_PIXELS = 16_000_000;
+const LADDER_BUDGET_MS = 5000;
+export function scaleLadder(width: number, height: number): number[] {
+  const first = Math.round(width * Math.min(1, Math.sqrt(MAX_DECODE_PIXELS / (width * height))));
+  const widths = [first];
+  for (let w = first * 0.88; w >= 600; w *= 0.88) widths.push(Math.round(w));
+  return widths;
+}
+
 const isHeic = (f: IncomingFile) => /heic|heif/i.test(f.type) || /\.(heic|heif)$/i.test(f.name);
 
 async function toJpeg(blob: Blob, maxSide: number, quality: number): Promise<Blob> {
@@ -61,8 +74,34 @@ export class BrowserPhotoToolsAdapter implements PhotoToolsPort {
   async readQrs(file: IncomingFile): Promise<string[]> {
     if (!(file.handle instanceof Blob)) return [];
     const { readBarcodes } = await loadReader();
-    const results = await readBarcodes(file.handle, OPTIONS);
-    return [...new Set(results.filter((r) => r.isValid && r.text).map((r) => r.text))];
+    const valid = (results: Awaited<ReturnType<typeof readBarcodes>>) => [...new Set(results.filter((r) => r.isValid && r.text).map((r) => r.text))];
+    // 1.º a fotografia tal como está (resolução toda).
+    const direct = valid(await readBarcodes(file.handle, OPTIONS));
+    if (direct.length) return direct;
+    // Depois a escada de escalas, como no servidor (o padrão do QR interfere com a grelha de píxeis conforme a escala).
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await createImageBitmap(file.handle, { imageOrientation: "from-image" });
+    } catch {
+      return [];
+    }
+    try {
+      const t0 = Date.now();
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      if (!ctx) return [];
+      for (const w of scaleLadder(bitmap.width, bitmap.height)) {
+        if (Date.now() - t0 > LADDER_BUDGET_MS) break;
+        canvas.width = w;
+        canvas.height = Math.round((bitmap.height * w) / bitmap.width);
+        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const found = valid(await readBarcodes(ctx.getImageData(0, 0, canvas.width, canvas.height), OPTIONS));
+        if (found.length) return found;
+      }
+      return [];
+    } finally {
+      bitmap.close();
+    }
   }
 }
 
