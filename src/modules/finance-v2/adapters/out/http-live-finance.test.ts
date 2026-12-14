@@ -237,6 +237,34 @@ describe("«Linhas por ler» em segundo plano (2026-12-06)", () => {
   });
 });
 
+describe("«Tentar agora» na fila (2026-12-14)", () => {
+  const doc = (over: Record<string, unknown>) => ({ id: "d1", channel: "photo", filename: "talao.jpg", status: "read_error", retrying: true, nextAttemptAt: "2026-12-14T10:10:00Z", attempts: 3, invoiceId: null, autoConfirmed: false, message: "A leitura pela IA está indisponível.", receivedAt: "2026-12-13T22:26:00Z", ...over });
+
+  it("falha que ainda vai tentar sozinha: «a ler» com a hora da próxima tentativa; falha final sem hora", async () => {
+    api.apiGet.mockResolvedValue({ recent: [doc({}), doc({ id: "d2", retrying: false, nextAttemptAt: null })] });
+    vi.useFakeTimers();
+    try {
+      const [a, b] = await new HttpLiveIntakeAdapter(new HttpLiveFinanceSource()).list();
+      expect(a).toMatchObject({ status: "reading", nextAttemptAt: "2026-12-14T10:10:00Z" });
+      expect(b).toMatchObject({ status: "read_error", nextAttemptAt: null });
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("«Cancelar» um documento da fila (2026-12-14)", () => {
+  it("pede DELETE à fila e passa a mensagem exata do servidor quando recusa", async () => {
+    api.apiDeleteNoContent.mockResolvedValueOnce(undefined);
+    const intake = new HttpLiveIntakeAdapter(new HttpLiveFinanceSource());
+    await intake.cancel("doc 1");
+    expect(api.apiDeleteNoContent).toHaveBeenCalledWith("/api/invoices/inbox/doc%201");
+    api.apiDeleteNoContent.mockRejectedValueOnce(new ApiError("Este documento já foi lido e está nas faturas: abra-o em «Por rever» para o apagar.", 409));
+    await expect(intake.cancel("doc-2")).rejects.toThrow("já foi lido e está nas faturas");
+  });
+});
+
 describe("Apagar um rascunho (2026-12-06)", () => {
   it("DELETE com o motivo; o Stock pede confirmação → erro próprio e repete com a confirmação; já apagada → nada", async () => {
     routeGets([dto({ status: "draft_ai" })]);

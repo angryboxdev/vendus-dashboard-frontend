@@ -118,6 +118,12 @@ export class InMemoryFinanceStore {
     return docs;
   }
 
+  /** «Cancelar»: sai da fila; uma leitura em curso acaba sem efeito (finishAttempt já não o encontra). */
+  cancel(id: string): void {
+    this.documents = this.documents.filter((d) => d.id !== id);
+    this.emit();
+  }
+
   retry(id: string): void {
     this.patchDoc(id, { status: "received", attempts: 0, errorMessage: null });
     this.timing.schedule(() => this.pump(), this.timing.queueMs);
@@ -278,6 +284,9 @@ export class InMemoryDocumentIntakeAdapter implements DocumentIntakePort {
   }
   async retry(documentId: string): Promise<void> {
     this.store.retry(documentId);
+  }
+  async cancel(documentId: string): Promise<void> {
+    this.store.cancel(documentId);
   }
   async readWithAi(documentId: string): Promise<void> {
     this.store.retry(documentId);

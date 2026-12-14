@@ -29,6 +29,8 @@ export interface ReceivedDocument {
   receivedAt: string;
   /** A ler desde (ISO 8601), quando o servidor o diz. */
   readingSince?: string | null;
+  /** Falhou e volta a tentar sozinho a esta hora (ISO); «Tentar agora» antecipa-a. */
+  nextAttemptAt?: string | null;
   /** Porque não foi lida (ex.: `no_qr` = sem QR da AT). */
   errorCode?: string | null;
   /** Já em «Por rever» (lida pelo QR); as linhas ainda se estão a ler em segundo plano (2026-12-06). */

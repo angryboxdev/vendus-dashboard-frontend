@@ -413,6 +413,9 @@ export class HttpReadOnlyIntakeAdapter implements DocumentIntakePort {
   async retry(): Promise<void> {
     throw new Error("Só leitura.");
   }
+  async cancel(): Promise<void> {
+    throw new Error("Só leitura.");
+  }
   async readWithAi(): Promise<void> {
     throw new Error("Só leitura.");
   }

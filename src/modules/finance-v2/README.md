@@ -209,6 +209,7 @@ menu (rota `/prototipo/*`, só Admin).
   Lógica em `domain/services/payment-calendar.ts`. Foram experimentados três desenhos (grelha, fluxo de caixa, mapa + semana); o utilizador não viu grande diferença e ficou a **grelha**.
   Link direto: `?vista=calendario`. Dados reais: o saldo vem do último extrato de cada conta (`GET /api/bank-statements`).
 - **Fotografias (2026-12-13).** «Tirar fotografia» (câmara) e «Escolher fotografia» (galeria/ficheiros, várias de uma vez). Uma fotografia → janela de verificação (`PhotoCheckDialog`): mostra o QR lido (documento, data, NIF, total) ou o aviso (sem QR / QR que não é de fatura), com «Tirar outra» e «Enviar» / «Enviar na mesma». Várias → vão direto (as que não convertem ficam nas recusas). A verificação no browser é só ajuda: o servidor volta a ler tudo e decide (`domain/services/photo-qr.ts`).
+- **Fila: «Cancelar» e «Tentar agora» (2026-12-14).** Na barra de leitura (detalhe aberto à partida) cada documento que ainda não deu fatura tem «Cancelar» (`CancelReading` → `DELETE /api/invoices/inbox/:id`; a meio da leitura, o servidor descarta o resultado). Pausar = cancelar e voltar a enviar. Uma falha que ainda vai tentar sozinha mostra a hora («Vai tentar de novo sozinho às 10:10») e «Tentar agora» (antecipa a tentativa, sem a zerar). Erros com a mensagem exata do servidor.
 - **Testes de ficheiro no protótipo:** nomes com «erro», «recibo» ou «dup» simulam erro de leitura,
   «não é fatura» e duplicado; um PDF/imagem real aparece na revisão (object URL).
 
