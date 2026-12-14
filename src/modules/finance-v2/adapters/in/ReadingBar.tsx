@@ -22,7 +22,10 @@ export function ReadingBar({ documents }: { documents: ReceivedDocument[] }) {
   const mod = useFinanceV2Module();
   const navigate = useNavigate();
   const [batch, setBatch] = useState<ReadonlySet<string>>(new Set());
-  const [expanded, setExpanded] = useState(false);
+  // Detalhe aberto à partida: cada documento tem «Cancelar» (ex.: uma fotografia enviada sem querer).
+  const [expanded, setExpanded] = useState(true);
+  const [cancelling, setCancelling] = useState<ReadonlySet<string>>(new Set());
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   // Entra no lote tudo o que esteja (ou volte a estar) na fila — ajuste de estado durante o render.
   const active = documents.filter(isInProgress).map((d) => d.id);
@@ -40,6 +43,18 @@ export function ReadingBar({ documents }: { documents: ReceivedDocument[] }) {
   };
   const openReview = (invoiceId: string) => navigate(mod.paths.review(invoiceId));
   const manual = async (docId: string) => openReview(await mod.startManualEntry.execute(docId));
+  const cancel = async (docId: string) => {
+    setCancelError(null);
+    setCancelling((c) => new Set([...c, docId]));
+    try {
+      await mod.cancelReading.execute(docId);
+    } catch (e) {
+      // A mensagem exata do servidor (ex.: já foi lido e está em «Por rever»).
+      setCancelError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setCancelling((c) => new Set([...c].filter((id) => id !== docId)));
+    }
+  };
 
   return (
     <section
@@ -102,28 +117,48 @@ export function ReadingBar({ documents }: { documents: ReceivedDocument[] }) {
                 {d.errorMessage && (
                   <p className="text-xs text-amber-700">
                     {d.errorMessage}
-                    {d.status === "reading" ? " Vai tentar de novo sozinho." : ""}
+                    {d.status === "reading" ? (d.nextAttemptAt ? ` Vai tentar de novo sozinho às ${new Date(d.nextAttemptAt).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" })}.` : " Vai tentar de novo sozinho.") : ""}
                   </p>
                 )}
               </div>
-              {d.status === "ready" && !d.autoConfirmed && d.invoiceId && (
-                <button type="button" className="text-xs font-semibold text-brand-600 hover:underline" onClick={() => openReview(d.invoiceId!)}>Rever</button>
-              )}
-              {d.status === "read_error" && (
-                <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline" onClick={() => void mod.retryReading.execute(d.id)}>
-                  <AppIcon name="retry" size={13} /> Tentar de novo
-                </button>
-              )}
-              {canReadWithAi(d) && (
-                <button type="button" className="text-xs font-semibold text-brand-600 hover:underline" onClick={() => void mod.readWithAi.execute(d.id)}>É fatura — ler com IA</button>
-              )}
-              {needsAttention(d) && !canReadWithAi(d) && (
-                <button type="button" className="text-xs font-medium text-ink-secondary hover:text-navy-900 hover:underline" onClick={() => void manual(d.id)}>Lançar à mão</button>
-              )}
+              <div className="flex shrink-0 flex-col items-end gap-1">
+                {d.status === "ready" && !d.autoConfirmed && d.invoiceId && (
+                  <button type="button" className="text-xs font-semibold text-brand-600 hover:underline" onClick={() => openReview(d.invoiceId!)}>Rever</button>
+                )}
+                {canCancel(d) && (
+                  <button type="button" disabled={cancelling.has(d.id)} aria-label={`Cancelar a leitura de ${d.fileName}`} className="inline-flex items-center gap-1 text-xs font-medium text-ink-secondary hover:text-red-700 hover:underline disabled:opacity-50" onClick={() => void cancel(d.id)}>
+                    <IconClose size={13} /> {cancelling.has(d.id) ? "A cancelar…" : "Cancelar"}
+                  </button>
+                )}
+                {d.status === "reading" && d.nextAttemptAt && (
+                  <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline" onClick={() => void mod.retryReading.execute(d.id)}>
+                    <AppIcon name="retry" size={13} /> Tentar agora
+                  </button>
+                )}
+                {d.status === "read_error" && (
+                  <button type="button" className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline" onClick={() => void mod.retryReading.execute(d.id)}>
+                    <AppIcon name="retry" size={13} /> Tentar de novo
+                  </button>
+                )}
+                {canReadWithAi(d) && (
+                  <button type="button" className="text-xs font-semibold text-brand-600 hover:underline" onClick={() => void mod.readWithAi.execute(d.id)}>É fatura — ler com IA</button>
+                )}
+                {needsAttention(d) && !canReadWithAi(d) && (
+                  <button type="button" className="text-xs font-medium text-ink-secondary hover:text-navy-900 hover:underline" onClick={() => void manual(d.id)}>Lançar à mão</button>
+                )}
+              </div>
             </li>
           ))}
         </ul>
       )}
+      {expanded && cancelError && (
+        <p role="alert" className="border-t border-line-subtle px-4 py-2 text-xs text-red-700">{cancelError}</p>
+      )}
     </section>
   );
+}
+
+/** «Cancelar» (2026-12-14): o que ainda não deu fatura — o que já está nas faturas apaga-se em «Por rever». */
+function canCancel(d: ReceivedDocument): boolean {
+  return !d.autoConfirmed && (d.status === "received" || d.status === "reading" || d.status === "read_error" || d.status === "not_invoice");
 }

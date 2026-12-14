@@ -1,5 +1,5 @@
 import { validateFiles, type ReceivedDocument } from "../../domain/entities/received-document.ts";
-import type { ListReceivedDocumentsPort, ReadWithAiPort, RetryReadingPort, StartManualEntryPort, SubmitDocumentsPort, SubmitDocumentsResult } from "../../domain/ports/in/finance.ports.ts";
+import type { CancelReadingPort, ListReceivedDocumentsPort, ReadWithAiPort, RetryReadingPort, StartManualEntryPort, SubmitDocumentsPort, SubmitDocumentsResult } from "../../domain/ports/in/finance.ports.ts";
 import type { DocumentIntakePort, IncomingFile } from "../../domain/ports/out/document-intake.port.ts";
 
 export class SubmitDocumentsUseCase implements SubmitDocumentsPort {
@@ -24,6 +24,18 @@ export class ListReceivedDocumentsUseCase implements ListReceivedDocumentsPort {
 
   execute(): Promise<ReceivedDocument[]> {
     return this.intake.list();
+  }
+}
+
+/** «Cancelar» um documento da fila (2026-12-14): ex.: uma fotografia que não é fatura, enviada sem querer. */
+export class CancelReadingUseCase implements CancelReadingPort {
+  private readonly intake: DocumentIntakePort;
+  constructor(intake: DocumentIntakePort) {
+    this.intake = intake;
+  }
+
+  execute(documentId: string): Promise<void> {
+    return this.intake.cancel(documentId);
   }
 }
 

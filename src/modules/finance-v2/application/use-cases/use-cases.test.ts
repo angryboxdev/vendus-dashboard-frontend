@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { InMemoryDocumentIntakeAdapter, InMemoryFinanceStore, InMemoryInvoiceApiAdapter, type FakeTiming } from "../../adapters/out/in-memory-finance.adapters.ts";
 import { InvoiceNotConfirmableError } from "../../domain/entities/errors.ts";
 import { BatchConfirmUseCase, ConfirmInvoiceUseCase, DeleteDraftInvoiceUseCase } from "./invoice.use-cases.ts";
-import { SubmitDocumentsUseCase } from "./intake.use-cases.ts";
+import { CancelReadingUseCase, SubmitDocumentsUseCase } from "./intake.use-cases.ts";
 
 // Dados fictícios. Relógio manual: cada `tick()` corre o que estava agendado.
 function manualClock() {
@@ -56,6 +56,25 @@ describe("Fila de leitura no «servidor» (protótipo)", () => {
     expect(failed.attempts).toBe(3);
     store.retry(doc!.id);
     expect(store.documents.find((d) => d.id === doc!.id)!.status).toBe("received");
+  });
+
+  it("«Cancelar» (2026-12-14): por ler ou a meio da leitura, sai da fila e não cria fatura; os outros seguem", async () => {
+    const clock = manualClock();
+    const store = new InMemoryFinanceStore(clock.timing);
+    const cancel = new CancelReadingUseCase(new InMemoryDocumentIntakeAdapter(store));
+    const invoicesBefore = store.invoices.length;
+    const [a, b, c] = store.enqueue([pdf("um.pdf"), pdf("foto-sem-querer.pdf"), pdf("tres.pdf")], "upload");
+    clock.tick(); // dois a ler
+    const reading = store.documents.find((d) => d.status === "reading")!;
+    await cancel.execute(reading.id);
+    const waiting = store.documents.find((d) => d.status === "received")!;
+    await cancel.execute(waiting.id);
+    clock.tick(5);
+    expect(store.documents).toHaveLength(1);
+    expect(store.documents[0]!.status).toBe("ready");
+    const left = [a, b, c].filter((d) => d!.id !== reading.id && d!.id !== waiting.id).map((d) => d!.id);
+    expect(store.documents.map((d) => d.id)).toEqual(left);
+    expect(store.invoices.length).toBe(invoicesBefore + 1); // só a que não foi cancelada
   });
 
   it("«Lançar à mão» cria um rascunho vazio com o ficheiro", () => {

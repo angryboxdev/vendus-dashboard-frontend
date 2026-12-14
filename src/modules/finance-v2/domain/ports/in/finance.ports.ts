@@ -39,6 +39,10 @@ export interface ListReceivedDocumentsPort {
   execute(): Promise<ReceivedDocument[]>;
 }
 
+export interface CancelReadingPort {
+  execute(documentId: string): Promise<void>;
+}
+
 export interface RetryReadingPort {
   execute(documentId: string): Promise<void>;
 }

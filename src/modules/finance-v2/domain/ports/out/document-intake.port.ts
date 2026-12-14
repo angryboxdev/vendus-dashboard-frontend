@@ -17,6 +17,8 @@ export interface DocumentIntakePort {
   submit(files: IncomingFile[], channel?: "upload" | "photo"): Promise<{ accepted: ReceivedDocument[]; rejected: FileRejection[] }>;
   list(): Promise<ReceivedDocument[]>;
   retry(documentId: string): Promise<void>;
+  /** «Cancelar» (2026-12-14): tira da fila um documento que ainda não deu fatura. */
+  cancel(documentId: string): Promise<void>;
   /** «É fatura — ler com IA»: ler pela IA um documento recusado por não ter QR da AT. */
   readWithAi(documentId: string): Promise<void>;
   /** «Lançar à mão»: rascunho vazio com o ficheiro anexado (a fatura nunca existe sem documento). Devolve o id da fatura. */

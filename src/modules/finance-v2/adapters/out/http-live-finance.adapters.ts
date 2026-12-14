@@ -259,7 +259,7 @@ export class HttpLiveInvoiceApiAdapter extends HttpReadOnlyInvoiceApiAdapter imp
 // ── Fila de documentos recebidos (fase 3) ──
 
 interface InboxDto {
-  recent: Array<{ id: string; channel: "upload" | "photo"; filename: string; status: ReceivedDocumentStatus; retrying: boolean; attempts: number; invoiceId: string | null; autoConfirmed: boolean; message: string | null; receivedAt: string; readingSince?: string | null; errorCode?: string | null; linesPending?: boolean }>;
+  recent: Array<{ id: string; channel: "upload" | "photo"; filename: string; status: ReceivedDocumentStatus; retrying: boolean; attempts: number; invoiceId: string | null; autoConfirmed: boolean; message: string | null; receivedAt: string; readingSince?: string | null; nextAttemptAt?: string | null; errorCode?: string | null; linesPending?: boolean }>;
 }
 
 const BATCH = 20;
@@ -302,6 +302,11 @@ export class HttpLiveIntakeAdapter implements DocumentIntakePort {
     await apiPost(`/api/invoices/inbox/${encodeURIComponent(documentId)}/retry`, {});
     this.emit();
     this.poll();
+  }
+
+  async cancel(documentId: string): Promise<void> {
+    await apiDeleteNoContent(`/api/invoices/inbox/${encodeURIComponent(documentId)}`);
+    this.emit();
   }
 
   async readWithAi(documentId: string): Promise<void> {
@@ -364,6 +369,7 @@ function toReceived(d: InboxDto["recent"][number]): ReceivedDocument {
     autoConfirmed: d.autoConfirmed,
     receivedAt: d.receivedAt,
     readingSince: d.readingSince ?? null,
+    nextAttemptAt: d.status === "read_error" && d.retrying ? (d.nextAttemptAt ?? null) : null,
     errorCode: d.errorCode ?? null,
     ...(d.linesPending && { linesPending: true }),
   };
